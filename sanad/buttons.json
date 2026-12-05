@@ -1,0 +1,81 @@
+[
+  {
+    "id": "chrome",
+    "label": "Chrome",
+    "icon": "globe",
+    "action": "open_app",
+    "args": {
+      "name": "Google Chrome"
+    }
+  },
+  {
+    "id": "antigravity",
+    "label": "Antigravity",
+    "icon": "code",
+    "action": "open_app",
+    "args": {
+      "name": "Antigravity"
+    }
+  },
+  {
+    "id": "claude",
+    "label": "Claude",
+    "icon": "spark",
+    "action": "open_app",
+    "args": {
+      "name": "Claude"
+    }
+  },
+  {
+    "id": "terminal",
+    "label": "Terminal",
+    "icon": "terminal",
+    "action": "open_app",
+    "args": {
+      "name": "Terminal"
+    }
+  },
+  {
+    "id": "projects",
+    "label": "Documents",
+    "icon": "folder",
+    "action": "open_path",
+    "args": {
+      "path": "~\\Documents"
+    }
+  },
+  {
+    "id": "downloads",
+    "label": "Downloads",
+    "icon": "download",
+    "action": "open_path",
+    "args": {
+      "path": "~\\Downloads"
+    }
+  },
+  {
+    "id": "mute",
+    "label": "Mute",
+    "icon": "mute",
+    "action": "media",
+    "args": {
+      "key": "mute",
+      "times": 1
+    }
+  },
+  {
+    "id": "dictation",
+    "label": "Dictation",
+    "icon": "mic",
+    "action": "dictation",
+    "args": {}
+  },
+  {
+    "id": "soundboard",
+    "label": "Soundboard",
+    "icon": "pads",
+    "action": "soundboard",
+    "args": {},
+    "say": "soundboard, sound board"
+  }
+]

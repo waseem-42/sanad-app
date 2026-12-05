@@ -1,0 +1,16 @@
+{
+  "name": "Sanad",
+  "short_name": "Sanad",
+  "description": "Your little cloud beside the PC: Jarvis, the phone panel, buttons, Drive and Share.",
+  "id": "/admin",
+  "start_url": "/admin",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0a0c0f",
+  "theme_color": "#0a0c0f",
+  "icons": [
+    {"src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/brand/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

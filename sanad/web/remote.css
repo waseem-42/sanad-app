@@ -1,0 +1,131 @@
+/* Sanad Remote (2026-12-04): the PC's screen, full bleed on true black; a small floating toolbar in the Mila look.
+   Sanad Blue accent, text on blue is Ink. Touch targets >= 44 px. */
+:root {
+  --bg: var(--s-bg); --card: var(--s-card); --card2: var(--s-raised); --line: var(--s-line); --line2: var(--s-line-strong);
+  --text: var(--s-text); --muted: var(--s-muted); --blue: var(--s-accent); --ink: var(--s-on-accent); --bad: var(--s-bad); --good: var(--s-ok);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; overscroll-behavior: none; }
+body { font: 15px/1.45 var(--t-font); }
+svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.muted { color: var(--muted); }
+.sub { color: var(--muted); font-size: 13px; margin: 0; }
+code { font: 12.5px var(--t-mono); color: var(--text); }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+.b { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px;
+     border: 1px solid rgba(255,255,255,.08); background: rgba(23,24,28,.9); color: var(--text); font: 600 14.5px var(--t-font); cursor: pointer;
+     transition: transform var(--t-in) var(--t-ease), background var(--t-in); }
+.b:hover { transform: translateY(-1px); }
+.b:active { transform: translateY(1px); }
+.b.primary { background: var(--blue); border-color: var(--blue); color: var(--ink); }
+.b.danger { background: rgba(255,138,128,.14); border-color: rgba(255,138,128,.4); color: var(--bad); }
+.b.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+.b.sm { min-height: 38px; padding: 0 14px; font-size: 13.5px; }
+.b.sm svg { width: 17px; height: 17px; }
+.b.wide { width: 100%; }
+.b[disabled] { opacity: .5; pointer-events: none; }
+
+/* ---------------------------------------------------------------- sign in */
+.gate { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px 16px; overflow: auto; }
+.gate-card { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 14px; align-items: stretch; text-align: center;
+             background: linear-gradient(180deg, var(--s-card-top), var(--card) 4rem); border: 1px solid var(--line); border-radius: 22px; padding: 28px 22px 18px; }
+.gate-cloud { align-self: center; width: 72px; height: 72px; }
+.gate h1 { margin: 0; font: 700 26px/1.15 var(--t-brand); letter-spacing: -.01em; color: var(--text); }
+.gate p { margin: 0; }
+.gate form { display: flex; flex-direction: column; gap: 10px; }
+.gate input { min-height: 48px; border-radius: 14px; border: 1px solid var(--line2); background: var(--s-control-well); color: var(--text); padding: 0 16px;
+              font: 16px var(--t-font); text-align: center; letter-spacing: .04em; }
+.gate input:focus { border-color: var(--blue); outline: 2px solid var(--blue); outline-offset: 2px; }
+.gate .b, .msg .b { min-height: 48px; }
+.gate .err { color: var(--bad); min-height: 1.2em; font-size: 14px; }
+.gate .b.ghost { align-self: center; }
+
+/* ---------------------------------------------------------------- the screen */
+.view { position: fixed; inset: 0; }
+.stage { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; cursor: default; }
+.stage canvas { position: absolute; left: 0; top: 0; image-rendering: auto; background: #050608; }
+.view:not(.live) .stage { visibility: hidden; }
+/* no frame around the whole screen (user, 2026-12-04: "a blue line over the whole screen" on the phone): the stage is
+   focused on open so a laptop's keys reach the PC, and Android drew :focus-visible's blue outline round it */
+.stage:focus, .stage:focus-visible { outline: none; }
+.ptr { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; pointer-events: none;
+       border: 2px solid #fff; background: rgba(76,154,255,.55); box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
+.view.mouse .ptr { display: none; }                                    /* a laptop has its own pointer */
+.ring { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; pointer-events: none;
+        border: 2px solid var(--blue); animation: ring .45s var(--t-ease) forwards; }
+@keyframes ring { from { transform: scale(.4); opacity: 1; } to { transform: scale(1); opacity: .25; } }
+
+.bar { position: absolute; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 5;
+       display: flex; align-items: center; gap: 2px; padding: 4px; max-width: calc(100% - 16px);
+       background: rgba(14,15,18,.86); border: 1px solid rgba(255,255,255,.08); border-radius: 999px;
+       backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 8px 30px rgba(0,0,0,.45); }
+.ib { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 22px;
+      background: transparent; color: var(--muted); cursor: pointer; flex: none; }
+.ib:hover { color: var(--text); }
+.ib:active, .ib.on { background: rgba(76,154,255,.14); color: var(--blue); }
+.st { display: flex; align-items: center; gap: 7px; padding: 0 10px; font-size: 13px; color: var(--muted); min-width: 0; white-space: nowrap; }
+.st span { overflow: hidden; text-overflow: ellipsis; }
+.st .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--muted); flex: none; }
+.st.ok .dot { background: var(--good); }
+.st.bad .dot { background: var(--bad); }
+.grip { width: 30px; cursor: grab; touch-action: none; }
+.grip svg { width: 20px; height: 20px; stroke-width: 2.2; }
+/* moved by the user (drag the grip or the bubble): remote.js sets left/top, remembered per device */
+.bar.placed, .bubble.placed { transform: none; }
+.bar.dragging, .bubble.dragging { cursor: grabbing; box-shadow: 0 12px 40px rgba(0,0,0,.6); }
+.bubble { position: absolute; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 5;
+          width: 52px; height: 52px; padding: 0; border-radius: 26px; display: flex; align-items: center; justify-content: center;
+          border: 1px solid rgba(255,255,255,.1); background: rgba(14,15,18,.82); color: var(--text); cursor: pointer; touch-action: none;
+          opacity: .8; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 8px 30px rgba(0,0,0,.45);
+          transition: opacity var(--t-in); }
+.bubble:hover, .bubble:active, .bubble.dragging { opacity: 1; }
+.bubble svg { width: 24px; height: 24px; }
+.bubble .bdot { position: absolute; top: 9px; right: 9px; width: 8px; height: 8px; border-radius: 4px; background: var(--muted);
+                box-shadow: 0 0 0 2px rgba(14,15,18,.9); }
+.bubble.ok .bdot { background: var(--good); }
+.bubble.bad .bdot { background: var(--bad); }
+/* standing against the left/right edge of a sideways phone (remote.js placeDock) */
+.bar.vert { flex-direction: column; max-width: none; max-height: calc(100% - 16px); overflow-y: auto; scrollbar-width: none; }
+.bar.vert::-webkit-scrollbar { display: none; }
+.bar.vert .grip { width: 44px; height: 30px; }
+.bar.vert .st { padding: 8px 0; }
+.bar.vert .st span { display: none; }
+@media (max-width: 420px) { .st { padding: 0 6px; } .st span { display: none; } }    /* a phone: the dot says it, the bar stays short */
+
+.more { position: absolute; top: calc(64px + env(safe-area-inset-top)); right: 8px; z-index: 6; width: min(300px, calc(100% - 16px));
+        overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; padding: 14px; background: rgba(14,15,18,.96); border: 1px solid rgba(255,255,255,.08);
+        border-radius: 18px; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+.more label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--muted); }
+.more select { min-height: 38px; border-radius: 12px; border: 1px solid var(--line2); background: #08090b; color: var(--text); padding: 0 10px; font: 14px var(--t-font); }
+.more .sub { line-height: 1.5; }
+.more.placed { right: auto; }                                          /* next to wherever the toolbar is */
+.seg { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--muted); }
+.seg-b { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: #08090b; border: 1px solid var(--line2); }
+.seg-b button { min-height: 34px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--muted);
+                font: 600 13px var(--t-font); cursor: pointer; white-space: nowrap; }
+.seg-b button.on { background: var(--blue); color: var(--ink); }
+
+.keys { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+        background: rgba(14,15,18,.92); border-top: 1px solid rgba(255,255,255,.06); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+        display: flex; flex-direction: column; gap: 6px; }
+.krow { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.krow::-webkit-scrollbar { display: none; }
+.krow button { flex: none; min-width: 44px; min-height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.08);
+               background: #17181c; color: var(--text); font: 600 13.5px var(--t-font); cursor: pointer; }
+.krow button:active { transform: translateY(1px); }
+.krow button.mod.on { background: var(--blue); border-color: var(--blue); color: var(--ink); }
+
+.msg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 7; width: min(340px, calc(100% - 32px));
+       display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px; text-align: center;
+       background: rgba(14,15,18,.95); border: 1px solid rgba(255,255,255,.08); border-radius: 18px; }
+.msg p { margin: 0; }
+
+.kb { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }
+
+.toast { position: fixed; z-index: 20; left: 50%; top: calc(66px + env(safe-area-inset-top)); transform: translate(-50%, -10px); opacity: 0;
+         max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 999px; background: #17181c; border: 1px solid var(--line2);
+         font-size: 14px; pointer-events: none; transition: opacity .2s, transform .2s var(--t-ease); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }

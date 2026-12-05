@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- true black like the Mila look; Sanad Blue (#4c9aff) is the accent (dialog buttons, the cursor, progress) -->
+    <style name="Pocket" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">#000000</item>
+        <item name="android:colorPrimaryDark">#000000</item>
+        <item name="android:colorAccent">#4c9aff</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:textColorPrimary">#e9ebf1</item>
+        <item name="android:textColorSecondary">#a4a9b6</item>
+        <item name="android:alertDialogTheme">@style/PocketDialog</item>
+        <item name="android:popupMenuStyle">@style/PocketPopup</item>
+    </style>
+    <style name="PocketDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#4c9aff</item>
+        <item name="android:colorBackground">#17181c</item>
+        <item name="android:textColorPrimary">#e9ebf1</item>
+        <item name="android:textColorSecondary">#a4a9b6</item>
+    </style>
+    <style name="PocketPopup" parent="@android:style/Widget.Material.PopupMenu">
+        <item name="android:popupBackground">@drawable/popup_bg</item>
+    </style>
+</resources>

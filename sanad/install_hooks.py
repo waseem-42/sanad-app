@@ -1,0 +1,85 @@
+"""Add Sanad hooks to every Claude Code profile and to Codex, next to existing hooks:
+status pings (async) + a blocking PermissionRequest hook so prompts can be answered on the phone (Claude only).
+
+Usage:  uv run --project hub python install_hooks.py [--remove]
+Backups of each file go to sanad/backups/ before any change. Re-running is safe (idempotent).
+"""
+import json
+import shutil
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+APP = Path(__file__).resolve().parent
+MARK = "/api/agent-event"   # identifies our status hook entries
+APPROVAL_MARK = "/api/hooks/permission"   # the blocking Allow / Deny hook (Claude Code only)
+APPROVAL_WAIT = 620          # seconds; the hub gives up first (approvals.timeout_seconds, max 600)
+
+TARGETS = {
+    "default": HOME / ".claude" / "settings.json",
+    "work": HOME / ".claude-work" / "settings.json",
+    "home": HOME / ".claude-home" / "settings.json",
+    "codex": HOME / ".codex" / "hooks.json",
+}
+
+CLAUDE_EVENTS = ["UserPromptSubmit", "PostToolUse", "PermissionRequest", "Notification", "Stop", "SessionEnd"]
+CODEX_EVENTS = ["UserPromptSubmit", "PostToolUse", "PermissionRequest", "Stop", "SessionEnd"]
+
+
+def hook_cmd(src: str) -> str:
+    # fails silently (exit 0) when the hub is not running; 204 response => prints nothing
+    if src == "codex":
+        # Codex runs hooks through PowerShell, which can't parse the curl line below (`@-`, `||`)
+        return f'node "{(APP / "codex_hook.js").as_posix()}" "{MARK}?src={src}"'
+    return f'curl.exe -s -m 2 --data-binary @- "http://127.0.0.1:8765/api/agent-event?src={src}" || exit 0'
+
+
+def approval_cmd(src: str) -> str:
+    # blocks until the phone answers; hub down / no answer -> empty output = Claude Code asks in the terminal
+    return (f'curl.exe -s -m {APPROVAL_WAIT} --data-binary @- '
+            f'"http://127.0.0.1:8765/api/hooks/permission?src={src}" || exit 0')
+
+
+def is_ours(group: dict) -> bool:
+    return any(MARK in h.get("command", "") or APPROVAL_MARK in h.get("command", "") for h in group.get("hooks", []))
+
+
+def update(src: str, path: Path, remove: bool) -> None:
+    if not path.exists():
+        print(f"skip {src}: {path} not found")
+        return
+    backup_dir = APP / "backups"
+    backup_dir.mkdir(exist_ok=True)
+    shutil.copy2(path, backup_dir / f"{src}-{path.name}.{time.strftime('%Y%m%d-%H%M%S')}.bak")
+
+    data = json.loads(path.read_text(encoding="utf-8"))
+    hooks = data.setdefault("hooks", {})
+    events = CODEX_EVENTS if src == "codex" else CLAUDE_EVENTS
+
+    # drop our old entries everywhere, keep everything else untouched
+    for ev in list(hooks):
+        hooks[ev] = [g for g in hooks[ev] if not is_ours(g)]
+        if not hooks[ev]:
+            del hooks[ev]
+
+    if not remove:
+        for ev in events:
+            # Codex caps SessionEnd hooks at 3 s (and warns when asked for more)
+            h = {"type": "command", "command": hook_cmd(src), "timeout": 3 if ev == "SessionEnd" else 5}
+            if src != "codex":
+                h["async"] = True   # Claude Code: never block the agent on the status ping
+            hooks.setdefault(ev, []).append({"matcher": "", "hooks": [h]} if ev in ("PostToolUse", "PermissionRequest")
+                                            else {"hooks": [h]})
+        if src != "codex":   # Allow / Deny from the phone
+            hooks["PermissionRequest"].append({"matcher": "", "hooks": [
+                {"type": "command", "command": approval_cmd(src), "timeout": APPROVAL_WAIT + 10}]})
+
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"{'removed' if remove else 'installed'} {src}: {path}")
+
+
+if __name__ == "__main__":
+    remove = "--remove" in sys.argv
+    for src, path in TARGETS.items():
+        update(src, path, remove)

@@ -1,0 +1,255 @@
+"""Shared fixtures: a Brain whose tools, hub and app index are fakes, so tests never touch the PC, the phone,
+Bionic or Claude, and never write to the user's real memory / task / command files."""
+import asyncio
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+HUB = Path(__file__).resolve().parent.parent
+os.environ["SANAD_TESTS"] = "1"     # server.py: no handler on the real logs/hub.log
+sys.path.insert(0, str(HUB))
+
+import actions  # noqa: E402
+import assist  # noqa: E402
+import brain  # noqa: E402
+import commands  # noqa: E402
+import groq  # noqa: E402
+import memory  # noqa: E402
+import brainbox  # noqa: E402
+import brainvec  # noqa: E402
+import journal  # noqa: E402
+import connections  # noqa: E402
+import tasklist  # noqa: E402
+import reminders  # noqa: E402
+import screen  # noqa: E402
+import remote_view  # noqa: E402
+
+# Apps "installed" on the fake PC (lower-case name -> (display name, path))
+APPS = {n.lower(): (n, f"C:/fake/{n}.lnk") for n in [
+    "Chrome", "Discord", "Spotify", "Calculator", "Steam", "OBS Studio", "Terminal", "Notepad", "Stremio",
+    "Claude", "Antigravity", "DaVinci Resolve", "Soundly", "VM Streamer View", "Deadlock", "File Explorer"]}
+ALIASES = {"obs": "obs studio", "stream io": "stremio", "explorer": "file explorer", "term": "terminal"}
+
+
+def fake_find_app(name: str, _retry: bool = True):
+    q = name.lower().strip().rstrip(".!?")
+    for pre in ("the ", "my "):
+        q = q.removeprefix(pre)
+    for suf in (" app", " application", " program"):
+        q = q.removesuffix(suf)
+    q = ALIASES.get(q, q)
+    if q in APPS:
+        return APPS[q]
+    hits = [v for k, v in APPS.items() if k.replace(" ", "") == q.replace(" ", "")]
+    return hits[0] if hits else None
+
+
+class Reply(str):
+    """A string that can also be awaited, so a fake hub method works whether brain awaits it or not."""
+    def __await__(self):
+        return asyncio.sleep(0, result=self).__await__()
+
+
+class FakeAgents:
+    def snapshot(self):
+        return {"sessions": [], "apps": []}
+
+
+class FakeHub:
+    """Records every hub call brain makes; returns '<name> ok'."""
+    def __init__(self):
+        self.calls: list[tuple] = []
+        self.now_playing = None          # media state unknown -> play/pause keys are pressed blind
+        self.agents = FakeAgents()
+        self.webcam_on = False
+        self.quota = None
+
+    def brain_context(self) -> str:
+        return ""
+
+    async def has_sound_named(self, name: str) -> bool:
+        """Safi's sounds on the fake PC: "has has", "bye bye" (the real check is soundboard.find_by_name)."""
+        self.calls.append(("has_sound_named", (name,), {}))
+        return name.replace(" ", "") in ("hashas", "byebye")
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+
+        def call(*args, **kwargs):
+            self.calls.append((name, args, kwargs))
+            return Reply(f"{name} ok")
+        return call
+
+
+PC_EFFECTS = ("open_app", "close_app", "open_path", "reveal_path", "open_url", "web_search", "set_volume", "lock_pc")
+
+
+@pytest.fixture(autouse=True)
+def no_real_pc(monkeypatch, tmp_path_factory):
+    """Every test: nothing really happens on the PC. Before this (2026-11-21/22) the brain's quick path pressed
+    real keys during the tests: Win+Shift+S opened the snipping tool, Alt+F4 / Ctrl+W closed the user's programs,
+    Win+D hid everything. Keys still go through hotkey()'s real parsing; only the final press is recorded."""
+    pressed: list[tuple[int, int]] = []
+    monkeypatch.setattr(actions, "_keybd", lambda vk, flags: pressed.append((vk, flags)))
+    monkeypatch.setattr(actions, "_send_input", lambda inputs: pressed.append(("text", len(inputs))))
+    for name in PC_EFFECTS:
+        fake = (lambda n: lambda *a, **k: f"(test) {n} skipped")(name)
+        monkeypatch.setattr(actions, name, fake)
+        if name in actions.ACTIONS:             # reveal_path is not a button action, only a PC effect
+            monkeypatch.setitem(actions.ACTIONS, name, fake)
+    monkeypatch.setattr(actions, "pc_power", lambda *a, **k: True)
+    monkeypatch.setattr(actions, "pc_power_abort", lambda *a, **k: True)
+    monkeypatch.setattr(brain.Brain, "start_bionic", lambda self: False)
+    # ...and never the real Bionic (2026-12-05: a learning test got a real answer from the loaded local model):
+    # tests that want a local model fake these (or _stream_round) themselves
+    monkeypatch.setattr(brain.Brain, "_lm_port_open", staticmethod(lambda: False))
+
+    async def no_lm_state(self):
+        return {"server": False, "loaded": False}
+    monkeypatch.setattr(brain.Brain, "_lm_state", no_lm_state)
+    # never the real Groq key (no cloud calls, no rate limit used): tests that need Groq fake its answers
+    monkeypatch.setattr(groq, "KEY_FILE", HUB / "tests" / "no-such-groq.key")
+    monkeypatch.setattr(groq, "_busy", {})
+    # the 2026-11-26 tools: the user's real clipboard, and real `claude -p` calls (web lookup, ask Claude)
+    clip = {"text": "(test clipboard)"}
+    monkeypatch.setattr(assist, "read_clipboard", lambda limit=4000: "Clipboard text: " + clip["text"])
+    monkeypatch.setattr(assist, "copy_to_clipboard", lambda text: (clip.update(text=text), "Copied to the clipboard.")[1])
+
+    async def no_claude(self, prompt, model="haiku", web=False, timeout=60, tool="", stdin=False):
+        return f"(test) claude {model}{' web' if web else ''}{' ' + tool if tool else ''} answer"
+    monkeypatch.setattr(brain.Brain, "_claude_once", no_claude)
+
+    async def no_codex(self, prompt, image, timeout=60):
+        return "(test) codex answer"
+    monkeypatch.setattr(brain.Brain, "_codex_once", no_codex)
+
+    async def no_eyes(self, path, text):
+        return "(test) claude eyes answer"
+    monkeypatch.setattr(brain.Brain, "_see_claude", no_eyes)
+
+    async def no_local_eyes(self, path, text, speak=None):
+        return "(test) local eyes answer"
+    monkeypatch.setattr(brain.Brain, "_see_local", no_local_eyes)
+
+    async def no_local_text(self, prompt, speak=None):
+        return "(test) local text answer"
+    monkeypatch.setattr(brain.Brain, "_text_local", no_local_text)
+    monkeypatch.setattr(brain.Brain, "warm_eyes", lambda self: None)     # never a real kept-open Claude in tests
+    # ...and never a screenshot of the user's real screen
+    monkeypatch.setattr(screen, "SEEN_DIR", tmp_path_factory.mktemp("seen"))     # chat copies: never the real folder
+    # the Brain (2026-12-04): never the real memory.json, and "find my projects" reads an empty fake folder
+    monkeypatch.setattr(memory, "FILE", tmp_path_factory.mktemp("brain") / "memory.json")
+    monkeypatch.setattr(memory, "PROJECTS_ROOT", tmp_path_factory.mktemp("projects"))
+    monkeypatch.setattr(brainbox, "DIR", tmp_path_factory.mktemp("brain_box"))       # the Box: never the real one
+    monkeypatch.setattr(brainbox, "_get_settings", lambda: {})   # "auto", not the user's real "Who sorts it"
+    monkeypatch.setattr(connections, "FILE", tmp_path_factory.mktemp("conn") / "connections.json")
+    # the Brain's meaning search (2026-12-05): never the real Bionic or the real memory_vectors.json; tests that
+    # want meaning scores fake brainvec._models / _post themselves
+    monkeypatch.setattr(brainvec, "FILE", tmp_path_factory.mktemp("vec") / "memory_vectors.json")
+    monkeypatch.setattr(brainvec, "_index", None)
+    monkeypatch.setattr(brainvec, "_cache", {"model": None, "ts": 0.0, "loaded": False})
+
+    async def no_models():
+        return []
+    monkeypatch.setattr(brainvec, "_models", no_models)
+
+    async def no_embed(model, texts, timeout):
+        raise RuntimeError("no real embeddings in tests")
+    monkeypatch.setattr(brainvec, "_post", no_embed)
+    monkeypatch.setattr(memory, "BACKUP_DIR", tmp_path_factory.mktemp("brain_backups"))
+    monkeypatch.setattr(journal, "FILE", tmp_path_factory.mktemp("journal") / "journal.jsonl")   # never the real diary
+    import share                       # the shelf lives in Drive's folder now: never the real share.json / folders
+    sh = tmp_path_factory.mktemp("share")
+    monkeypatch.setattr(share, "SHARE_DIR", sh / "drive")
+    monkeypatch.setattr(share, "OLD_SHARE_DIR", sh / "old")
+    monkeypatch.setattr(share, "INDEX", sh / "share.json")
+
+    def no_gh(*a, **k):
+        raise RuntimeError("no real GitHub in tests")
+    monkeypatch.setattr(connections, "_gh", no_gh)                     # never the user's real GitHub
+
+    async def no_local_organize(self, system, user):
+        return None                                  # never the real local model for the Box
+    monkeypatch.setattr(brain.Brain, "_organize_local", no_local_organize)
+    monkeypatch.setattr(screen, "capture", lambda region="full": (
+        str(screen.SHOT_DIR / "test-not-written.png"), screen.SPOKEN.get(region, "the screen"), region == "mouse"))
+    # the mouse (2026-11-26): never really moved or clicked; a blank fake screen, the pointer at (500, 400)
+    monkeypatch.setattr(actions, "_mouse", lambda x, y, button="left", clicks=1: pressed.append(("mouse", x, y,
+                                                                                                    button, clicks)))
+    from PIL import Image
+    monkeypatch.setattr(screen, "grab_plain", lambda region="full": (Image.new("RGB", (2560, 1440)), (0, 0, 2560, 1440)))
+    monkeypatch.setattr(screen, "pointer_place", lambda: ((500, 400), "near the top left of the screen"))
+    # Sanad Remote (remote_view.py, 2026-12-04): never a screenshot of the real screen, never the real mouse, never
+    # the real password or signed-in devices file; a fake 2560x1440 monitor with the pointer at (500, 400)
+    rd = tmp_path_factory.mktemp("remote")
+    monkeypatch.setattr(remote_view, "KEY_FILE", rd / "remote.key")
+    monkeypatch.setattr(actions, "_pointer", lambda op, x=None, y=None, data=0: pressed.append(("pointer", op, x, y,
+                                                                                                 data)))
+    monkeypatch.setattr(remote_view, "_grab", lambda box: Image.new("RGB", (box[2] - box[0], box[3] - box[1])))
+    monkeypatch.setattr(remote_view, "_monitors", lambda: [(0, 0, 2560, 1440)])
+    monkeypatch.setattr(remote_view, "_cursor", lambda: (500, 400))
+    monkeypatch.setattr(remote_view, "DEVICES_FILE", rd / "remote_devices.json")
+    monkeypatch.setattr(remote_view, "sessions", {})
+    monkeypatch.setattr(remote_view, "_fails", [])
+    # PC sound (pcaudio.py; the panel's "sound on the phone" and Sanad Remote's Sound button): never the real
+    # loopback capture, never the real PC mute
+    import pcaudio
+    monkeypatch.setattr(pcaudio.PCAudio, "_open", lambda self: (setattr(self, "_stream", "fake"),
+                                                                 pressed.append(("audio", "open"))))
+    monkeypatch.setattr(pcaudio.PCAudio, "_close", lambda self: (setattr(self, "_stream", None),
+                                                                  pressed.append(("audio", "close"))))
+    monkeypatch.setattr(pcaudio, "_mute", lambda on: pressed.append(("mute", on)) and False)
+    monkeypatch.setattr(pcaudio, "FLAG", tmp_path_factory.mktemp("pcaudio") / "pcaudio_muted.flag")
+    # the phone's storage in Drives / "how much free space" (pcstats.phone_disks): never the real phone over adb
+    import pcstats
+    monkeypatch.setattr(pcstats, "phone_disks", lambda max_age=60: [])
+    # GitHub (github_sync.py): never the real git (a test must not commit, pull or push the real repo) or a build
+    import github_sync
+    monkeypatch.setattr(github_sync, "_git", lambda *a, **k: (pressed.append(("git",) + a), (1, "git is off in tests"))[1])
+    monkeypatch.setattr(github_sync, "_run", lambda cmd, **k: (pressed.append(("run", cmd[-1])), (1, "off in tests"))[1])
+
+    async def no_image_eyes(self, img, text, max_tokens=120):
+        if "bbox_2d" in text:                    # found, in the middle of the image
+            return '[{"bbox_2d": [490, 490, 510, 510], "label": "it"}]'
+        return "Test button"
+    monkeypatch.setattr(brain.Brain, "_ask_image", no_image_eyes)
+    monkeypatch.setattr(brain.Brain, "_show_click", lambda self, img, pt, where: _nothing())
+    return pressed
+
+
+async def _nothing():
+    return None
+
+
+@pytest.fixture
+def jarvis(tmp_path, monkeypatch):
+    monkeypatch.setattr(tasklist, "DB", tmp_path / "tasks.sqlite3")
+    monkeypatch.setattr(memory, "FILE", tmp_path / "memory.json")
+    monkeypatch.setattr(reminders, "FILE", tmp_path / "reminders.json")
+    monkeypatch.setattr(commands, "FILE", tmp_path / "commands.json")
+    monkeypatch.setattr(commands, "_cache", None, raising=False)
+    monkeypatch.setattr(actions, "find_app", fake_find_app)
+    hub = FakeHub()
+    b = brain.Brain(hub)
+    tools: list[tuple[str, dict]] = []
+
+    async def call_tool(name, args):
+        tools.append((name, dict(args)))
+        if name in ("open_app", "close_app"):
+            return f"{'Opened' if name == 'open_app' else 'Closed'} {args.get('name', '?').title()}."
+        return "ok"
+    monkeypatch.setattr(b, "call_tool", call_tool)
+    b.tools, b.fake_hub = tools, hub
+    return b
+
+
+async def ask(b, said: str):
+    """What the hub does with a transcript before the LLM: built-in corrections, then the quick path.
+    Returns (reply or None = goes to the LLM, [tool names], [hub method names])."""
+    b.tools.clear()
+    b.fake_hub.calls.clear()
+    reply = await b.quick(brain.fix_heard(said))
+    return reply, [t[0] for t in b.tools], [c[0] for c in b.fake_hub.calls]

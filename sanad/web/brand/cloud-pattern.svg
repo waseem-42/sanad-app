@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="260" height="260" viewBox="0 0 260 260">
+<!-- Each Cloud silhouette fits inside the tile so the background can drift without a seam. -->
+<defs>
+  <g id="c">
+    <g fill="#4c9aff"><circle cx="32" cy="35" r="15"/><circle cx="21" cy="29" r="10.5"/><circle cx="34" cy="22" r="12"/><circle cx="46" cy="32" r="10.5"/><circle cx="41" cy="45" r="10"/><circle cx="23" cy="44" r="10"/></g>
+    <g fill="#000"><ellipse cx="27" cy="33" rx="3.4" ry="4.4"/><ellipse cx="38" cy="33" rx="3.4" ry="4.4"/></g>
+  </g>
+</defs>
+<g opacity=".075">
+  <use xlink:href="#c" transform="translate(18 20) rotate(-10 32 32)"/>
+  <use xlink:href="#c" transform="translate(150 52) scale(.62) rotate(14 32 32)"/>
+  <use xlink:href="#c" transform="translate(96 150) scale(.82) rotate(6 32 32)"/>
+  <use xlink:href="#c" transform="translate(196 178) scale(.48) rotate(-18 32 32)"/>
+  <use xlink:href="#c" transform="translate(12 182) scale(.42) rotate(20 32 32)"/>
+</g>
+</svg>

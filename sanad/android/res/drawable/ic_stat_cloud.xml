@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the Sanad cloud (web/brand/cloud.svg's circles) as a status-bar icon: white on transparent, Android tints it -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M6.38,12.53a5.62,5.62 0 1,0 11.25,0a5.62,5.62 0 1,0 -11.25,0zM3.94,10.28a3.94,3.94 0 1,0 7.88,0a3.94,3.94 0 1,0 -7.88,0zM8.25,7.65a4.50,4.50 0 1,0 9.00,0a4.50,4.50 0 1,0 -9.00,0zM13.31,11.40a3.94,3.94 0 1,0 7.88,0a3.94,3.94 0 1,0 -7.88,0zM11.62,16.27a3.75,3.75 0 1,0 7.50,0a3.75,3.75 0 1,0 -7.50,0zM4.88,15.90a3.75,3.75 0 1,0 7.50,0a3.75,3.75 0 1,0 -7.50,0z" />
+</vector>

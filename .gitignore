@@ -1,0 +1,65 @@
+# NEVER commit: phone backup (contains EFS/IMEI) and flashing tools/binaries
+a7/backup-2026-11-17/
+backup-*/
+root-tools/
+
+# Secrets / machine-local state
+sanad/router_login.dat
+sanad/router_names.json
+sanad/blocked_sites.json
+sanad/drive_links.json
+sanad/backups/
+sanad/drive/
+sanad/drive_requests.json
+sanad/drive_trash/
+sanad/drive_trash.json
+sanad/inbox/
+sanad/logs/
+sanad/.jarvis/
+sanad/memory.json
+sanad/memory_vectors.json
+sanad/journal.jsonl
+sanad/brain_backups/
+sanad/brain_box/
+sanad/memory_learn.json
+sanad/approval_rules.json
+sanad/reminders.json
+
+# Large downloads / models / envs
+sanad/llama/
+sanad/models/
+.venv/
+__pycache__/
+*.pyc
+*.log
+sanad/phone_profile.json
+sanad/phone_wifi.json
+.pytest_cache/
+sanad/drive_secret.key
+
+# built from source by sanad/phone/wpactl/build.sh
+sanad/phone/wpactl/wpactl
+sanad/phone/wpactl/wlpm
+sanad/drive_tls/
+sanad/drive_card.key
+sanad/phone_reader.key
+sanad/button_states.json
+sanad/groq.key
+# Share shelf (PC <-> phone): the user's files and notes
+sanad/share/
+sanad/share.json
+
+# graphify knowledge graph ("the brain"): generated locally, rebuilt by `graphify update .`
+graphify-out/
+sanad/desktop/build/
+sanad/android/build/
+sanad/android/signing/
+# Sanad Remote: the remote password and signed-in devices (token hashes)
+sanad/remote.key
+sanad/remote_devices.json
+
+# update-all/files/: full copies of files already in the repo (a review hand-off), kept on the PC only
+update-all/files/
+
+# public copy of Sanad (sanad/hub/public_repo.py): its own git checkout + the release files
+public-out/

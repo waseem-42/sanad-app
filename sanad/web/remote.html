@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<title>Sanad Remote</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/brand/icon-32.png">
+<link rel="icon" type="image/svg+xml" href="/brand/icon.svg">
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/remote.css">
+</head>
+<body>
+<!-- Sanad Remote (2026-12-04): see and control this PC from the phone (Sanad Pocket -> Remote) or a laptop's browser.
+     hub/remote_view.py + routes_remote.py. Signed in with the remote password once per device (HttpOnly cookie). -->
+
+<!-- ======================================================== sign in -->
+<main class="gate" id="gate">
+  <div class="gate-card">
+    <img class="gate-cloud" src="/brand/cloud-body.png" alt="" width="72" height="72">
+    <h1>Control this PC</h1>
+    <p class="muted" id="gate-text" role="status">Connecting to the PC…</p>
+    <form id="login" autocomplete="off" hidden>
+      <label class="sr" for="pw">Remote password</label>
+      <input type="password" id="pw" autocomplete="current-password" placeholder="Remote password" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+      <button class="b primary wide" type="submit" id="login-go">Sign in</button>
+    </form>
+    <p class="err" id="gate-err" role="alert"></p>
+    <p class="sub" id="gate-help" hidden>Find or set the remote password in Admin → PC → Remote.</p>
+    <button class="b primary" id="gate-retry" type="button" hidden>Retry now</button>
+    <small class="muted" id="gate-countdown" hidden></small>
+    <button class="b ghost sm" type="button" id="gate-back">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Back</button>
+  </div>
+</main>
+
+<!-- ======================================================== the live screen -->
+<div class="view" id="view" hidden>
+  <div class="stage" id="stage" tabindex="0" aria-label="The PC's screen">
+    <canvas id="screen"></canvas>
+    <i class="ptr" id="ptr" hidden></i>
+    <i class="ring" id="ring" hidden></i>
+  </div>
+
+  <div class="bar" id="bar">
+    <button class="ib grip" id="b-grip" type="button" aria-label="Move the toolbar, or tap to make it small" title="Drag: move the toolbar · tap: make it small"><svg viewBox="0 0 24 24"><circle cx="9" cy="6" r=".9"/><circle cx="15" cy="6" r=".9"/><circle cx="9" cy="12" r=".9"/><circle cx="15" cy="12" r=".9"/><circle cx="9" cy="18" r=".9"/><circle cx="15" cy="18" r=".9"/></svg></button>
+    <span class="st" id="st" role="status"><i class="dot"></i><span id="st-text">Connecting…</span></span>
+    <button class="ib" id="b-kb" type="button" aria-label="Keyboard" title="Keyboard"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7 14h10"/></svg></button>
+    <button class="ib" id="b-keys" type="button" aria-label="Special keys" title="Special keys"><svg viewBox="0 0 24 24"><path d="M4 7h3M4 12h5M4 17h3M12 7h8M14 12h6M12 17h8"/></svg></button>
+    <button class="ib" id="b-sound" type="button" aria-label="PC sound" aria-pressed="false" title="Hear the PC on this device"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path id="i-wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" hidden/><path id="i-mute" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+    <button class="ib" id="b-more" type="button" aria-label="More" title="More"><svg viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="18.5" r="1.3"/></svg></button>
+  </div>
+  <!-- the toolbar made small: drag it anywhere, tap it to open the toolbar again -->
+  <button class="bubble" id="bubble" type="button" aria-label="Show the toolbar" title="Tap: show the toolbar · drag: move it" hidden><svg viewBox="0 0 24 24"><rect x="2.5" y="7.5" width="19" height="9" rx="4.5"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></svg><i class="bdot"></i></button>
+
+  <div class="more" id="more" hidden>
+    <div class="seg"><span id="mouse-l">Mouse</span>
+      <div class="seg-b" role="radiogroup" aria-labelledby="mouse-l">
+        <button type="button" role="radio" data-mode="pad">Trackpad</button>
+        <button type="button" role="radio" data-mode="touch">Tap to click</button>
+      </div>
+    </div>
+    <label>Picture <select id="q">
+      <option value="auto">Auto</option><option value="fast">Fast (mobile data)</option>
+      <option value="balanced">Balanced</option><option value="sharp">Sharp</option><option value="full">Full quality</option>
+    </select></label>
+    <button class="b sm" id="b-mon" type="button" hidden>Next monitor</button>
+    <button class="b sm" id="b-fit" type="button">Fit to screen</button>
+    <button class="b sm" id="b-full" type="button">Full screen</button>
+    <button class="b sm" id="b-hide" type="button">Make the toolbar small</button>
+    <button class="b sm" id="b-side" type="button" hidden>Stand the toolbar on the left</button>
+    <button class="b sm" id="b-dock" type="button" hidden>Put the toolbar back on top</button>
+    <button class="b sm danger" id="b-out" type="button">Sign this device out</button>
+    <p class="sub" id="help"></p>
+  </div>
+
+  <div class="keys" id="keys" hidden>
+    <div class="krow">
+      <button data-vk="27">Esc</button><button data-vk="9">Tab</button>
+      <button data-mod="17" class="mod">Ctrl</button><button data-mod="18" class="mod">Alt</button>
+      <button data-mod="16" class="mod">Shift</button><button data-mod="91" class="mod">Win</button>
+      <button data-vk="37" aria-label="Left">←</button><button data-vk="38" aria-label="Up">↑</button>
+      <button data-vk="40" aria-label="Down">↓</button><button data-vk="39" aria-label="Right">→</button>
+      <button data-vk="8" aria-label="Backspace">⌫</button><button data-vk="46">Del</button><button data-vk="13">Enter</button>
+      <button data-vk="36">Home</button><button data-vk="35">End</button><button data-vk="33">PgUp</button><button data-vk="34">PgDn</button>
+    </div>
+    <div class="krow">
+      <button data-combo="17,67">Copy</button><button data-combo="17,86">Paste</button><button data-combo="17,90">Undo</button>
+      <button data-combo="17,65">Select all</button><button data-combo="18,9">Alt+Tab</button><button data-combo="91,68">Desktop</button>
+      <button data-combo="18,115">Close app</button><button data-combo="17,16,27">Task Manager</button><button data-combo="91">Start</button>
+      <button data-vk="116">F5</button><button data-vk="122">F11</button><button data-combo="91,9">Task view</button>
+    </div>
+  </div>
+
+  <div class="msg" id="msg" hidden>
+    <p id="msg-text" role="status"></p>
+    <small class="muted" id="msg-countdown" hidden></small>
+    <button class="b primary sm" id="msg-go" type="button">Retry now</button>
+  </div>
+
+  <input id="kb" class="kb" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Type on the PC" enterkeyhint="enter">
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/remote.js"></script>
+</body>
+</html>

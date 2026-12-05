@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<title>Sanad</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="shift">
+  <header>
+    <span class="hl"><time id="clock">--:--</time><span id="event-next" class="event-next t-bidi"></span><span id="event-secondary" class="event-next secondary t-bidi"></span><span id="dmic" class="dmic"></span><span id="onair" class="onair"></span></span>
+    <span class="hr"><span id="link-t" class="link-t">Connecting…</span><span id="link" class="link off" title="hub link"></span></span>
+  </header>
+
+  <section id="ai">
+    <div class="section-title"><span>AI sessions</span><span id="ai-sum" class="ai-sum"></span></div>
+    <div id="sessions"><div class="empty">Loading AI sessions…</div></div>
+    <button id="ai-more" class="more" type="button"></button>
+    <div id="apps"></div>
+    <div id="quota"></div>
+  </section>
+
+  <section id="media" class="media hidden">
+    <div class="md-body"><div id="md-title" class="md-title" dir="auto"></div><div id="md-sub" class="md-sub" dir="auto"></div></div>
+    <div class="md-btn" id="md-prev"></div><div class="md-btn main" id="md-play"></div><div class="md-btn" id="md-next"></div>
+  </section>
+
+  <section id="pc" class="pc hidden">
+    <div class="meter" id="m-cpu"><div class="ml">CPU</div><div class="mv">–</div><div class="mb"><b></b></div><div class="ms">&nbsp;</div></div>
+    <div class="meter" id="m-gpu"><div class="ml">GPU</div><div class="mv">–</div><div class="mb"><b></b></div><div class="ms">&nbsp;</div></div>
+    <div class="meter" id="m-ram"><div class="ml">RAM</div><div class="mv">–</div><div class="mb"><b></b></div><div class="ms">&nbsp;</div></div>
+    <div class="meter" id="m-vram"><div class="ml">VRAM</div><div class="mv">–</div><div class="mb"><b></b></div><div class="ms">&nbsp;</div></div>
+  </section>
+
+  <section id="grid" aria-label="Controls"><div id="tiles"></div><nav id="dots" aria-label="Control pages"></nav></section>
+
+  <section id="voice">
+    <button id="mic" class="jv off" type="button" aria-label="Turn on Jarvis listening">
+      <svg class="cloud m-sleep" id="panel-cloud" viewBox="0 0 64 64" aria-hidden="true">
+        <g class="body">
+          <image xlink:href="brand/cloud-body.png" width="64" height="64"/>
+          <g class="eyes">
+            <ellipse cx="27" cy="33" rx="4" ry="5" fill="#0a0c0f"/>
+            <ellipse cx="38" cy="33" rx="4" ry="5" fill="#0a0c0f"/>
+            <g class="look" fill="#c9d3df">
+              <circle cx="27.6" cy="34.2" r="2.1"/>
+              <circle cx="38.6" cy="34.2" r="2.1"/>
+            </g>
+          </g>
+          <ellipse class="mouth" cx="32.5" cy="42.5" rx="3.2" ry="2.4" fill="#0a0c0f"/>
+        </g>
+      </svg>
+    </button>
+    <div class="voice-text">
+      <div id="heard" dir="auto" class="heard">Starting voice…</div>
+      <div class="reply-row"><div id="reply" dir="auto" class="reply"></div><span id="reply-source" class="source-chip"></span></div>
+      <div id="screen-look" class="screen-look" role="status"></div>
+    </div>
+    <button id="pcaud" class="pcaud" type="button" aria-label="Return PC audio to the PC" hidden></button>
+  </section>
+</div>
+
+<div id="panel" class="panel">
+  <div class="panel-card">
+    <div class="panel-head"><span id="panel-title"></span><span id="panel-close" class="panel-close">✕</span></div>
+    <div id="panel-body" class="panel-body"></div>
+    <div id="panel-actions" class="panel-actions"></div>
+  </div>
+</div>
+
+<div id="cam" class="cam">
+  <video id="cam-preview" muted playsinline></video>
+  <div class="cam-bar"><span id="cam-status">Webcam</span><span id="cam-stop" class="cam-stop">Stop</span></div>
+</div>
+
+<div id="saver" class="saver"><img id="saver-img" alt=""><video id="saver-vid" muted playsinline preload="auto"></video>
+  <div id="sclock" class="sclock"><div id="sc-time" class="sc-time"></div><div id="sc-sub" class="sc-sub"></div><div id="sc-pr" class="sc-sub sc-pr"></div><div id="sc-ai" class="rest-ai"></div></div></div>
+
+<div id="big" class="big"><div id="big-q" dir="auto" class="big-q"></div><div id="big-look" class="screen-look"></div><div id="big-a" dir="auto" class="big-a"></div><div id="big-source" class="source-chip"></div><div id="big-bar" class="big-bar"></div></div>
+
+<div id="prayer" class="prayer">
+  <div id="pr-ar" class="pr-ar"></div>
+  <div id="pr-en" class="pr-en"></div>
+  <div class="pr-hint">Tap to close</div>
+  <div id="pr-bar" class="big-bar"></div>
+  <audio id="pr-audio" preload="none"></audio>
+</div>
+
+<div id="appr" class="appr">
+  <div class="ap-head"><span id="ap-who"></span><span id="ap-more" class="ap-more"></span></div>
+  <div id="ap-title" class="ap-title"></div>
+  <div id="ap-desc" class="ap-desc"></div>
+  <pre id="ap-detail" class="ap-detail"></pre>
+  <div class="ap-actions"><div class="ap-btn deny" id="ap-deny">Deny</div><div class="ap-btn always" id="ap-always">Always<span id="ap-always-l" class="ap-al"></span></div><div class="ap-btn allow" id="ap-allow">Allow</div></div>
+  <div class="ap-hint" id="ap-hint">or say “Hey Jarvis, allow” / “deny”</div>
+  <div id="ap-bar" class="ap-bar"></div>
+</div>
+
+<div id="night" class="night"><div id="nclock" class="nclock"><div id="n-time" class="n-time"></div><div id="n-sub" class="n-sub"></div><div id="n-ai" class="rest-ai"></div></div></div>
+
+<div id="listen" class="listen"></div>
+
+<div id="learn" class="learn">
+  <div class="ln-body"><div class="ln-k">Jarvis learned<span id="ln-more" class="ln-more"></span></div><div id="ln-text" class="ln-text" dir="auto"></div></div>
+  <div class="ln-btn skip" id="ln-skip">Skip</div><div class="ln-btn keep" id="ln-keep">Keep</div>
+</div>
+
+<div id="toast"></div>
+<div id="sleep"><div id="dclock" class="dclock"><time id="d-time"></time><div id="d-ai" class="rest-ai"></div></div></div>
+
+<script src="icons.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

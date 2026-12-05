@@ -1,0 +1,109 @@
+# Sanad hub (`sanad/hub/`)
+
+The Python program on the PC that does all the work: serves the phone panel, /admin and /pocket, runs Jarvis, talks
+to the phone over adb, runs Drive. Python 3.12, a uv project (`pyproject.toml`, `uv.lock`, venv in `.venv/`).
+Depth: [`../HANDOFF.md`](../HANDOFF.md). Project map: [`../../docs/PROJECT_MAP.md`](../../docs/PROJECT_MAP.md).
+
+## Run and test
+- `powershell -File sanad\dev.ps1 run` (or `uv run python main.py` here): starts the hub in the foreground. Only one hub
+  runs per Windows session (`main.py` holds the `Local\Sanad.Hub` mutex): restart the live one from /admin or the tray.
+- `dev.ps1 test [pytest args]` = `.venv/Scripts/python.exe -m pytest -q`. `dev.ps1 eval` = `eval_jarvis.py --repeat 3`.
+- **Tests never act on the real PC**: `tests/conftest.py` (`no_real_pc`, autouse) fakes every key press, mouse move,
+  app open/close, volume, lock and power action. A new real side effect goes through `actions.py` and gets faked there
+  (and in `eval_jarvis.sandbox()` if the instant path can reach it).
+- **Never import `server.py` in a test or script**: importing it opens hub.log, audio and adb. Rules the hub checks
+  before the brain live in `phrases.py` so they can be tested.
+
+## Entry points
+- `main.py`: launcher (single-hub mutex, `--wait-port` after a restart), then `uvicorn` on `server.app`.
+- `server.py`: the core (a map of the file is at its top): settings (`DEFAULT_SETTINGS` = the settings schema),
+  `UIHub` (`ui`: broadcasts to the phone and /admin), PC sound (`pc_play`/`pc_stop`), background loops, `lifespan`,
+  middleware (`LanOnly`, `SameOriginOnly`).
+- Route modules reach the core as `S.<name>` (`import server as S`).
+
+## Modules by area
+
+**Server and routes**
+| Module | What |
+|---|---|
+| `server.py` | core (above) |
+| `routes_phone.py` | phone endpoints: buttons, state, `/ws/ui`, `/ws/mic`, `/ws/mic-webm`, `/ws/cam`, `run_command` |
+| `routes_admin.py` | /admin endpoints: config, settings, prayer, voices, commands, memory, apps, phone, brain, system/skills/graph, restart |
+| `routes_net.py` | /admin → Network (router, blocked sites, ports) and Drive |
+| `routes_share.py` | Share shelf (`/api/share*`, `/api/share/hello`, `/pocket.apk`) |
+| `routes_remote.py` | Sanad Remote (`/remote`, `/api/remote/*`, `/ws/remote`) + /admin → PC → Remote (`/api/admin/remote*`) |
+| `config.py` | ports, URLs, Claude profiles and **every runtime file path** ("runtime files") |
+| `tray.py` | the cloud in the Windows tray (moods, menu, notifications, opens the Windows app) |
+| `brand.py` | draws the Cloud; `python brand.py` writes `../web/brand/` |
+| `make_exe.py` | builds `.venv/Scripts/Sanad.exe` (one "Sanad" process in Task Manager) |
+
+**Jarvis: brain, voice, skills**
+| Module | What |
+|---|---|
+| `skills.py` | **everything Jarvis can do**: `SKILLS` (tools) + `KNOWLEDGE` (his manual). New feature = add it here |
+| `brain.py` | prompt, instant path (`quick`), local model / Groq / Claude rounds, `call_tool`, screen + mouse (map at its top) |
+| `claude_live.py` | the kept-open `claude -p` process (brain and "eyes") |
+| `groq.py` | Groq models, key (`sanad/groq.key`), busy timers |
+| `voice.py` | wake word, VAD, Whisper |
+| `tts.py` | Kokoro / Piper voices, loudness, sentence splitting |
+| `pcmic.py` / `mic_decoder.py` | PC microphone / phone mic webm → PCM |
+| `phrases.py` | rules before the brain (yes/no, allow/deny, repeat, speaker, PC sound, typing mode) |
+| `screen.py` | screenshots only when asked (regions, pointer, kept copies for /admin) |
+| `assist.py` | calculate, clipboard |
+| `commands.py` | "My commands" |
+| `connections.py` | Brain Connections: GitHub (via `gh`) → Projects / My skills / About me, folders → the Box; daily |
+| `brainbox.py` | the Box: drops (text, PDF, Word) Jarvis files into the Brain's categories himself, with Undo; Tidy up |
+| `memory.py` / `learn.py` | the Brain: what Jarvis knows by kind (about me, rules, projects, skills, people…), prompt block + recall / facts Jarvis learns (Keep / Skip) |
+| `tasklist.py` / `reminders.py` | voice task list / reminders at a clock time |
+| `agents.py` / `agent_runner.py` | AI session status from hooks / `ask_agent` |
+| `approvals.py` / `quota.py` | Claude Code Allow/Deny prompts + Always-allow rules / Claude usage |
+| `eval_jarvis.py` | offline eval: does the local model pick the right tool? |
+| `workspace.py` | read-only inventory for /admin → Skills & MCP |
+
+**Phone link and device**
+| Module | What |
+|---|---|
+| `adb_link.py` | `adb reverse` keep-alive, Wi-Fi adb fallback |
+| `kiosk.py` | opens the panel in Chrome, fullscreen, rotation, keep awake, sleep/wake |
+| `device.py` | which phone is plugged in (`device.current()`), prepares a new one |
+| `phone.py` | battery/ACC, storage, RAM, screenshot, brightness for /admin → Phone |
+| `webcam.py` | phone camera → OBS Virtual Camera |
+| `pcaudio.py` | PC sound → the phone's speaker |
+| `night.py` / `power.py` | night mode / follow the PC's shutdown, sleep and resume |
+
+**Drive and Share**
+| Module | What |
+|---|---|
+| `drive.py` | Drive links, shared folders, trash, the public server on :8770 (map at its top) |
+| `drive_media.py` / `zipstream.py` | thumbnails, dates, same-file hashes / folder .zip while it downloads |
+| `phonestore.py` | Drive files on the phone's storage + memory card |
+| `tls_ip.py` | Let's Encrypt certificate for the public IP |
+| `share.py` | the Share shelf (PC ↔ Pocket) |
+| `remote_view.py` | Sanad Remote: the screen as JPEG frames (only during a session), mouse / keys from the page, sign-in (password `sanad/remote.key` → device cookie, sha256 kept), sessions |
+
+**PC control and info**
+| Module | What |
+|---|---|
+| `actions.py` | **the only place that touches the PC**: open/close apps, keys, typing, mouse, volume, lock, app index |
+| `deck.py` | buttons: folders, steps, two states, long press, live label values (buttons.json schema at its top) |
+| `media.py` / `onair.py` / `discordmute.py` | now playing / mic or camera in use / Discord mute state |
+| `pcstats.py` | CPU, RAM, GPU |
+| `soundboard.py` / `krisp.py` | Safi's sounds → Discord / Krisp on/off |
+
+**Network**
+| Module | What |
+|---|---|
+| `router.py` | Wi-Fi device blocking on the stc router |
+| `sitefilter.py` | blocked websites (router parental control) |
+| `ports.py` | UPnP port forwards + Windows Firewall |
+| `tailnet.py` | Tailscale members (who may reach the hub from outside) |
+
+**Schedules** (loops in `server.py`, started by `lifespan`): `prayer.py` + `prayer_loop`, `reminders.py` +
+`reminders_loop`, `night.py` + `night_loop`, `weather.py` (cached lookups), `learn_loop`, `deck_loop`,
+`screen_keep_loop`, `mic_watch_loop`, `idle_unload_loop`, `pc_stats_loop`, `onair_loop`, `discord_loop`.
+
+## State files
+Every file and folder the hub reads or writes is listed in `config.py` under "runtime files", relative to `sanad/`.
+Modules keep their own names for them (`memory.FILE`, `share.SHARE_DIR`, `device.PROFILE_FILE`...) because tests point
+those at temp folders. Only `settings.json`, `buttons.json`, `commands.json` and `ports.json` are in git; keys and
+personal state are gitignored and must stay that way.

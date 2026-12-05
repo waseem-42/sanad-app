@@ -1,0 +1,165 @@
+# Sanad (سند)
+
+**Turn an old Android phone into an always-on desk companion for your Windows PC.**
+
+The phone stays plugged into the PC by USB and becomes a touch panel next to your keyboard. A program on the PC (the
+**hub**) does all the work: it serves the panel, runs a "Hey Jarvis" voice assistant, shares files, and gives you an
+admin page to set everything up. Nothing is installed on the desk phone: the panel is a web page in its Chrome.
+
+> *Sanad* is Arabic for "support" or "something to lean on".
+
+## Download
+
+From the **[latest release](https://github.com/waseem-42/sanad-app/releases/latest)**:
+
+| File | For |
+|---|---|
+| **Sanad-Setup.exe** | Your Windows 10/11 PC. Installs everything for your account (no admin rights needed). |
+| **Sanad-Pocket.apk** | Your *main* Android phone (optional): share files with the PC, remote buttons, ask Jarvis, control the PC. |
+
+Windows SmartScreen may warn about an unknown publisher (the installer isn't code-signed): **More info → Run anyway**.
+Android asks you to allow installing from your browser or file manager the first time.
+
+---
+
+## What it does
+
+| Part | What you get |
+|---|---|
+| **Phone panel** | A black, burn-in-safe touch panel: stream-deck style buttons (open apps, press keys, run steps, folders, toggles, live values), now playing, clock and prayer times, timers and reminders, AI session status (Claude / Codex / local model), night mode and a screensaver. |
+| **Jarvis** | A "Hey Jarvis" voice assistant (phone mic or a PC mic). Opens apps, presses keys, types, controls media and volume, clicks things on the screen, looks at the screen *only when you ask*, remembers facts, keeps tasks and reminders, and runs your own voice commands. |
+| **Admin page** | `http://localhost:8765/admin`: set up everything (Home, Buttons, Jarvis, Brain, Phone, Files, PC). |
+| **Sanad for Windows** | A native window for the admin page (Start menu, tray, taskbar) that starts and reconnects to the hub by itself. |
+| **Sanad Pocket** | An Android app for your main phone: a shared shelf of files and notes with the PC, remote buttons, ask Jarvis, remote control of the PC, and phone alerts when Claude Code / Codex need you. Finds the PC on Wi-Fi by itself. |
+| **Sanad Remote** | See and control the PC from Pocket or a laptop browser (password protected, home network or Tailscale only). |
+| **Drive** | Download links and shared upload folders for other people (HTTPS, passwords, previews, trash), stored on the PC or the desk phone. |
+| **Webcam** | The desk phone's camera as a PC webcam through OBS Virtual Camera. |
+| **Stand** | A 3D-printable phone stand ([`stand/`](stand/)). |
+
+Sanad reads whatever phone is plugged in (model, screen, Android version, storage, root) and adapts to it.
+
+---
+
+## Install
+
+### 1. On the PC
+Run **Sanad-Setup.exe** and press **Install**. It:
+- installs into `%LOCALAPPDATA%\Programs\Sanad` (your account only);
+- downloads Python 3.12 and Sanad's packages with [uv](https://docs.astral.sh/uv/) (a few GB the first time,
+  mostly the NVIDIA speech-recognition libraries), Jarvis's voices, and Android's `adb`;
+- adds **Sanad** to the Start menu, starts the hub at every login, and opens the Sanad window.
+
+Updating = run a newer Sanad-Setup.exe: your settings, buttons and files are kept. Uninstall from
+**Settings → Apps → Sanad**.
+
+### 2. The desk phone (an old Android phone)
+1. On the phone: **Settings → About phone → Software information → tap "Build number" 7 times**, then turn on
+   **Developer options → USB debugging**.
+2. Plug it into the PC, unlock it, and accept **"Allow USB debugging?"** (tick "Always allow").
+3. The hub finds it, opens the panel in its Chrome, and keeps it awake. Check **Sanad → Phone**. If more than one
+   phone is plugged in, pick the desk phone there ("Use as Sanad's phone").
+
+*(Optional, Samsung)* `sanad/phone/setup_j6.sh` debloats a phone and sets it up as a panel. It was written for a
+Galaxy J6: read it and edit `j6_debloat.txt` for your phone first.
+
+### 3. Give Jarvis a brain
+Open **Sanad → Jarvis** and pick at least one:
+- **Local model** (free, private): an OpenAI-compatible server such as LM Studio on `127.0.0.1:1235` with a small
+  model (tested: Qwen 3.5 4B, ~3.5 GB VRAM). For "look at my screen", load the model's vision file too.
+- **Groq** (fast, free cloud tier): paste your key from console.groq.com. What you say goes to Groq when it's picked.
+- **Claude**: install Claude Code and sign in; Jarvis uses `claude -p` as a brain or fallback.
+
+Then say **"Hey Jarvis, what can you do?"**
+
+### 4. Your main phone *(optional)*
+Install **Sanad-Pocket.apk** (from the release, or from your PC: `http://<PC's IP>:8765/pocket.apk`). Open it and
+press **Find my PC**.
+
+---
+
+## Optional extras
+
+| Extra | How |
+|---|---|
+| **Webcam** | Install OBS Studio (it brings the virtual camera). Turn the webcam on from the panel or Sanad → Phone. |
+| **Soundboard into Discord** | Install VB-Audio Cable and set Discord's mic to "CABLE Output". |
+| **From outside the home** | Install [Tailscale](https://tailscale.com) on the PC and your phone, then use `http://<PC's Tailscale IP>:8765/admin`. **Don't** port-forward 8765. |
+| **Drive links for other people** | Sanad → Files. Public links need the Drive server's port open on your router (Sanad can do it by UPnP); it serves only the link pages. |
+| **Wi-Fi devices / open ports** | Sanad → PC → Network. Open ports works with any router with UPnP on; listing and blocking Wi-Fi devices works with Huawei HG8145-family routers. |
+| **Root** (battery limit, watchdog) | Not needed. If the desk phone is rooted with Magisk, Sanad installs a watchdog and can pause charging at 80 % with ACC. |
+| **Your projects folder** | Jarvis's "ask Claude about my project" and "learn my projects" read `Documents` by default; set the `SANAD_PROJECTS` environment variable to use another folder. |
+
+---
+
+## Everyday use
+- **Panel**: tap buttons; long-press for the second action. Edit them in Sanad → Buttons.
+- **Jarvis**: "Hey Jarvis" then e.g. *"open Discord"*, *"volume 30"*, *"pause"*, *"remind me at 5 to call mom"*,
+  *"remember that my locker code is…"*, *"add a task buy milk"*, *"what's on my screen?"*, *"click the Settings
+  icon"*. Make your own commands in Sanad → Jarvis → My commands.
+- **Files**: drop files and notes in Sanad → Files, or Android's Share menu → Sanad on your main phone.
+- **Restart the hub**: from Sanad (PC → System) or the tray icon.
+
+---
+
+## Security
+Sanad controls your PC, so it is locked down to your home:
+- The admin page has **no password by design**, so the hub **refuses every client that isn't on your local network**
+  (or your own Tailscale devices), and refuses requests made by other websites (CSRF, WebSocket hijack and DNS
+  rebinding protection).
+- **Never port-forward port 8765** to the internet. Use Tailscale for access from outside.
+- Sanad Remote (seeing and controlling the screen) needs its own password, set in Sanad → PC → Remote.
+- Jarvis looks at the screen only when you ask, and the screenshot is deleted right after.
+- Keys and passwords stay in files on your PC (`sanad/*.key`); they are never uploaded anywhere.
+
+---
+
+## Troubleshooting
+
+| Problem | Try |
+|---|---|
+| Setup stopped at "Installing Python" | Check the internet connection and run Setup again (it continues). The log is `%LOCALAPPDATA%\Sanad\setup.log`. |
+| Phone shows `unauthorized` | Unlock the phone and accept the USB debugging prompt. Replug the cable. |
+| Panel says it can't reach the hub | Is the hub running (tray icon)? Replug USB; the hub redoes `adb reverse` by itself. Logs: `%LOCALAPPDATA%\Programs\Sanad\sanad\logs\hub.log`. |
+| Jarvis doesn't hear the wake word | Sanad → Jarvis → Voice: pick the right microphone, and check the phone's Chrome has mic permission. |
+| Jarvis hears but doesn't answer | No brain is available: start your local model server, add a Groq key, or sign in to Claude Code. |
+| Admin page refused from another device | It must be on the same home network (or your Tailscale). Use `http://<PC's IP>:8765/admin`. |
+
+---
+
+## Build it yourself
+```powershell
+git clone https://github.com/waseem-42/sanad-app.git
+cd sanad-app\sanad\hub
+uv sync                                                        # Python 3.12 + packages into .venv
+cd ..
+powershell -ExecutionPolicy Bypass -File dev.ps1 help          # every command
+powershell -ExecutionPolicy Bypass -File dev.ps1 run           # start the hub in this window
+powershell -ExecutionPolicy Bypass -File dev.ps1 test          # unit tests (they never touch the real PC)
+powershell -ExecutionPolicy Bypass -File dev.ps1 build         # Windows app + Sanad Pocket
+```
+- From a checkout you also need the voice files in `sanad/models/`: `kokoro-v1.0.onnx` + `voices-v1.0.bin`
+  ([kokoro-onnx releases](https://github.com/thewh1teagle/kokoro-onnx/releases)) and `en_US-lessac-medium.onnx` +
+  `.json` ([Piper voices](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium)), and adb at
+  `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`.
+- The Windows app needs only Windows (the built-in .NET Framework compiler). Sanad Pocket needs the Android SDK
+  (build-tools 36.1, platform android-36.1) and JDK 21; the first build makes your own signing key in
+  `sanad/android/signing/`: keep it, or later builds can't update the app.
+
+```
+sanad/
+  hub/        the Python hub (FastAPI): server, Jarvis, phone link, Drive, Share, Remote, tests
+  web/        every page: phone panel (index.html), /admin, /pocket, /remote, Drive pages, theme, fonts, icons
+  desktop/    Sanad for Windows (C# WinForms + WebView2) and the installer
+  android/    Sanad Pocket (plain Java, built without Gradle)
+  phone/      scripts for the desk phone itself (setup, debloat list, root watchdog)
+  dev.ps1     every dev command: run, test, eval, build, check
+stand/        3D-printable phone stand
+```
+Rules worth knowing before you change things:
+- **Every feature must be usable by Jarvis**: add a skill and a knowledge entry in `sanad/hub/skills.py`
+  (`tests/test_skills.py` fails otherwise).
+- **Tests never act on the real PC**: key presses, mouse moves and app actions go through `hub/actions.py`, which the
+  tests fake.
+- **The phone panel's JavaScript stays plain ES2017** (no `?.`, `??` or modules) so old phones' Chrome still runs it.
+
+![Stand](stand/preview.png)

@@ -1,0 +1,59 @@
+/* Sanad theme (2026-11-27): what /admin, the phone panel and the Drive share pages share, after tasteskill 2.5.1
+   (its system and motion rules, not its website parts): type Reddit Sans + JetBrains Mono, radius soft, motion
+   timings. No colours: every page keeps its own (the skill's lime palette was rolled back the same day at the
+   user's request). Served by the hub at /theme.css and by the Drive server at the same path. Fonts are local
+   (web/fonts/, OFL): no page calls Google. Arabic falls back to Segoe UI / Tahoma. */
+@font-face { font-family: "Reddit Sans"; font-style: normal; font-weight: 400 700; font-display: swap; src: url(/fonts/reddit-sans-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Reddit Sans"; font-style: normal; font-weight: 400 700; font-display: swap; src: url(/fonts/reddit-sans-latin-ext.woff2) format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 400 500; font-display: swap; src: url(/fonts/jetbrains-mono-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+/* the Cloud identity (2026-12-03): Baloo Bhaijaan 2 for the "sanad" wordmark and big friendly moments; IBM Plex Sans
+   Arabic for Arabic text (Reddit Sans has no Arabic, so the browser picks it for those letters only). OFL, local. */
+@font-face { font-family: "Baloo Bhaijaan 2"; font-style: normal; font-weight: 700; font-display: swap; src: url(/fonts/baloo-bhaijaan-2-latin-700.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/ibm-plex-sans-arabic-400.woff2) format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-style: normal; font-weight: 500 700; font-display: swap; src: url(/fonts/ibm-plex-sans-arabic-600.woff2) format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC; }
+
+:root {
+  /* the Cloud's colours (hub/brand.py draws the icons with the same ones). Pages keep their own palettes;
+     these are for the logo, the cloud and new brand moments. */
+  --sanad-blue: #4c9aff; --sanad-white: #ffffff; --sanad-sky: #a9cdff; --sanad-night: #16243a; --sanad-ink: #0a0c0f;
+  /* Approved UI palette. Pages opt in through their local aliases. */
+  --s-bg: #000000; --s-card: #0e0f12; --s-raised: #17181c; --s-line: #1f2126;
+  --s-text: #e9ebf1; --s-muted: #a4a9b6; --s-accent: #4c9aff; --s-on-accent: #06101f;
+  --s-ok: #4cd388; --s-warn: #f2c94c; --s-bad: #f2545b;
+  --s-listen: #ff8c1a; --s-listen-glow: #ff7a00;
+  /* Mila chrome and stat tiles. */
+  --s-line-strong: #2e3138; --s-line-subtle: #16181c; --s-dim: #858b9b; --s-accent-hi: #6eadff;
+  --s-stat-orange: #f0883e; --s-violet: #b38cff; --s-card-top: #111216; --s-control-well: #08090b;
+  --s-bar-track: #1a1c21; --s-cloud-well: #0b1626; --s-cloud-ring: #121317;
+  --s-rail-line: #111317; --s-connection-alert: #170c0e;
+  --t-brand: "Baloo Bhaijaan 2", "Reddit Sans", "Segoe UI", system-ui, sans-serif;
+  /* Spacing scale (4-based): gaps inside a control, between controls, around a card, between sections. */
+  --t-space-xs: 4px; --t-space-sm: 8px; --t-space-md: 12px; --t-space-lg: 20px; --t-space-xl: 32px;
+  /* Type scale (2026-12-04 design system, update-all/DESIGN_SYSTEM.md): one step per role, used by every page. */
+  --t-fs-xs: 12px; --t-fs-sm: 13px; --t-fs-md: 15px; --t-fs-lg: 18px; --t-fs-xl: 24px; --t-fs-2xl: 32px;
+  /* Glance sizes for the desk panel, read from ~60 cm (740×360 CSS px on the J6): nothing a user must read is
+     smaller than --g-fs-min; every touch target is at least --g-touch. */
+  --g-fs-min: 13px; --g-fs-label: 14px; --g-fs-body: 16px; --g-fs-title: 18px; --g-fs-clock: 30px; --g-touch: 48px;
+  /* radius soft */
+  --t-r-sm: 8px; --t-r-md: 12px; --t-r-lg: 20px; --t-r-btn: 8px;
+  /* type */
+  --t-font: "Reddit Sans", "IBM Plex Sans Arabic", "Segoe UI", system-ui, -apple-system, Tahoma, sans-serif;
+  --t-mono: "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+  /* motion: hover in / out, press, a panel opening; one UI ease, one settling ease; no overshoot */
+  --t-in: 150ms; --t-out: 120ms; --t-press: 90ms; --t-panel: 200ms;
+  --t-ease: cubic-bezier(.2, .8, .2, 1); --t-ease-enter: cubic-bezier(.22, 1, .36, 1);
+}
+/* Let standalone text determine its own reading direction inside either layout. */
+.t-bidi { unicode-bidi: plaintext; }
+
+/* reduced motion: colours still change, nothing travels. Opt-in per page (html.t-calm): the phone panel's screensaver
+   must keep moving (burn-in), so it is not global. */
+@media (prefers-reduced-motion: reduce) {
+  html.t-calm *, html.t-calm *::before, html.t-calm *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
