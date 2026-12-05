@@ -125,4 +125,6 @@ def test_dvd_bounce_is_wired():
 def test_pc_app_has_the_drifting_clouds():
     admin = (WEB / "admin.html").read_text(encoding="utf-8")
     css = (WEB / "admin" / "mila.css").read_text(encoding="utf-8")
-    assert 'class="sky"' in admin and "@keyframes sky-drift" in css and "prefers-reduced-motion" in css
+    js = (WEB / "admin" / "17-look.js").read_text(encoding="utf-8")
+    assert 'id="sky-track"' in admin and 'id="sky-blob"' in admin and "function skyPattern" in js
+    assert "@keyframes sky-slide" in css and "prefers-reduced-motion" in css

@@ -449,13 +449,16 @@ details.vmore .vchips { margin-top: 0.5rem; }
    the sidebar cloud. Behind everything, faint, transform-only (GPU, no layout), still for reduced motion. */
 .sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 body { isolation: isolate; }
-.sky-c { position: absolute; left: 0; width: 15rem; opacity: .07; will-change: transform;
-  animation: sky-drift 140s linear infinite; }
-.sky-c.c1 { top: 14vh; animation-delay: -30s; }
-.sky-c.c2 { top: 52vh; width: 10rem; opacity: .05; animation-duration: 190s; animation-delay: -120s; }
-.sky-c.c3 { top: 78vh; width: 19rem; opacity: .045; animation-duration: 240s; animation-delay: -60s; }
-@keyframes sky-drift {
-  0% { transform: translate(-22rem, 0); } 25% { transform: translate(calc(25vw - 5rem), -10px); }
-  50% { transform: translate(50vw, 0); } 75% { transform: translate(calc(75vw + 5rem), 10px); }
-  100% { transform: translate(calc(100vw + 2rem), 0); } }
-@media (prefers-reduced-motion: reduce) { .sky-c { animation: none; transform: translate(70vw, 0); } .sky-c.c2, .sky-c.c3 { display: none; } }
+/* 2026-12-05 v2, user: "I can't see the cloud clear ... take it from" the identity board 02 "Cloud pattern":
+   faint Sky clouds with eyes, Sanad Blue ones popping up here and there (17-look.js skyPattern fills it). The
+   track is two copies side by side and slides one screen to the left, so the drift loops without a jump. */
+.sky-track { position: absolute; top: 0; left: 0; width: 200vw; height: 100%; will-change: transform;
+  animation: sky-slide 160s linear infinite; }
+.sky-c { position: absolute; display: block; overflow: visible; animation: sky-float 7s ease-in-out infinite; }
+.sky-c .bl { fill: #a9cdff; }
+.sky-c .ey { fill: var(--bg, #0a0c0f); }
+.sky-c.pop .bl { fill: var(--sanad-blue, #4c9aff); }
+.sky-c.pop .hp { stroke: #16243a; }
+@keyframes sky-slide { from { transform: translateX(0); } to { transform: translateX(-100vw); } }
+@keyframes sky-float { 0%,100% { transform: translateY(0) scale(1,1); } 50% { transform: translateY(-8px) scale(1.03,.97); } }
+@media (prefers-reduced-motion: reduce) { .sky-track, .sky-c { animation: none; } }

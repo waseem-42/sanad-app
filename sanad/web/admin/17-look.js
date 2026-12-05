@@ -43,3 +43,30 @@ function lookState(st, night) {
     });
   })).observe(document.querySelector("main"), { childList: true, subtree: true });
 })();
+
+/* ================================================================ the sky (2026-12-05)
+   The identity board's "Cloud pattern" behind the whole app: faint Sky clouds with eyes, a Sanad Blue one popping
+   up here and there (happy eyes). Laid out once per screen size from a fixed seed, then copied one screen to the
+   right so mila.css can slide the track left forever without a jump. */
+function skyPattern() {
+  const track = $("sky-track");
+  if (!track) return;
+  const w = window.innerWidth, h = window.innerHeight;
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const cols = Math.max(4, Math.round(w / 170)), rows = Math.max(3, Math.round(h / 150));
+  const cw = w / cols, rh = h / rows, one = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    if (rnd() < 0.18) continue;                          /* gaps, like the board */
+    const size = Math.round(24 + rnd() * rnd() * 52);
+    const pop = rnd() < 0.11;
+    one.push({ x: c * cw + rnd() * Math.max(0, cw - size), y: r * rh + rnd() * Math.max(0, rh - size), size, pop,
+      op: pop ? 0.55 + rnd() * 0.2 : 0.12 + rnd() * 0.12, dur: 5 + rnd() * 5, delay: -rnd() * 10 });
+  }
+  const svg = (c, dx) => `<svg class="sky-c${c.pop ? " pop" : ""}" viewBox="0 0 64 64" width="${c.size}" height="${c.size}" style="left:${(c.x + dx).toFixed(0)}px;top:${c.y.toFixed(0)}px;opacity:${c.op.toFixed(2)};animation-duration:${c.dur.toFixed(1)}s;animation-delay:${c.delay.toFixed(1)}s">` +
+    `<use class="bl" href="#sky-blob"/>` + (c.pop ? `<use class="hp" href="#sky-happy"/>` : `<use class="ey" href="#sky-eyes"/>`) + "</svg>";
+  track.innerHTML = one.map((c) => svg(c, 0)).join("") + one.map((c) => svg(c, w)).join("");
+}
+skyPattern();
+let skyResize = 0;
+window.addEventListener("resize", () => { clearTimeout(skyResize); skyResize = setTimeout(skyPattern, 300); });
