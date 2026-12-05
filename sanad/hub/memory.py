@@ -1,5 +1,5 @@
-"""Jarvis's Brain: everything he knows about the user, sorted into categories (after Mila's brain,
-github.com/Faris372/Mila, CC BY-NC 4.0: categories, a prompt budget with an index, and recall for the rest).
+"""Jarvis's Brain: everything he knows about the user, sorted into categories (ideas from Mila's brain,
+github.com/Faris372/Mila; no Mila code copied: categories, a prompt budget with an index, and recall for the rest).
 
 memory.json: {"categories": [custom categories], "entries": [{"id", "kind", "title", "text", "ts", "learned"?,
 "path"?, "source"?}]}. `kind` is the category id. The old format (a bare list of entries, kind guessed from the text)

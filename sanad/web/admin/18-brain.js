@@ -1,7 +1,7 @@
 "use strict";
 /* ================================================================ Brain (2026-12-04)
-   Everything Jarvis knows, in categories, drawn as a galaxy after Mila's brain page (github.com/Faris372/Mila,
-   CC BY-NC 4.0): each entry is a star, each category a constellation around Jarvis in the middle, lines join related
+   Everything Jarvis knows, in categories, drawn as a galaxy after the idea of Mila's brain page (github.com/Faris372/Mila;
+   no Mila code copied): each entry is a star, each category a constellation around Jarvis in the middle, lines join related
    ideas (neighbours in a constellation, and an entry that names another one's title). Sanad's own colours.
    The Box (top card): paste text or drop files; Jarvis files them into categories himself (hub/brainbox.py), each
    drop shows what he did with Undo; Tidy up reorganizes the whole Brain.

@@ -8,6 +8,9 @@ admin page to set everything up. Nothing is installed on the desk phone: the pan
 
 > *Sanad* is Arabic for "support" or "something to lean on".
 
+**Open source ([MIT](LICENSE))**: use it, change it, rename it, share it or build your own product on it, for
+anything, including commercial use. Just keep the copyright notice. See [Make it yours](#make-it-yours).
+
 ## Download
 
 From the **[latest release](https://github.com/waseem-42/sanad-app/releases/latest)**:
@@ -126,6 +129,31 @@ Sanad controls your PC, so it is locked down to your home:
 
 ---
 
+## Make it yours
+Everything is plain, readable code: Python for the hub, plain HTML/CSS/JS for every page, one C# file for the
+Windows app, plain Java for the phone app. No build step for the pages: edit a file, refresh the browser.
+
+| I want to change... | Edit |
+|---|---|
+| The panel's buttons | Sanad → Buttons (no code), or `sanad/buttons.json` |
+| What Jarvis says to my own phrases | Sanad → Jarvis → My commands (no code), or `sanad/commands.json` |
+| A new thing Jarvis can do | `sanad/hub/skills.py` (add a `Skill` + a `KNOWLEDGE` line), its handler in `brain.Brain.call_tool` |
+| Jarvis's personality and rules | the `SYSTEM` prompt in `sanad/hub/brain.py` |
+| Jarvis's name / wake word | `sanad/hub/voice.py` (openWakeWord model) and the prompt in `brain.py` |
+| Colours, fonts, corners | `sanad/web/theme.css` (shared), `sanad/web/admin/mila.css` (admin), `sanad/web/style.css` (panel) |
+| The phone panel | `sanad/web/index.html`, `app.js`, `style.css` (keep its JS plain ES2017 for old phones) |
+| The admin page | `sanad/web/admin.html` + the numbered files in `sanad/web/admin/` |
+| Prayer times city, adhan | Sanad → Prayer (add your own adhan recording there; none ships with Sanad) |
+| Any setting's default | `DEFAULT_SETTINGS` in `sanad/hub/server.py` |
+| The Windows app / installer | `sanad/desktop/SanadDesktop.cs`, `SanadSetup.cs` |
+| The phone app (Pocket) | `sanad/android/` (`build.ps1` builds it with your own signing key) |
+| The stand | `stand/stand.py` (generates the STL files) |
+
+Run your changed hub with `sanad\dev.ps1 run` and check it with `sanad\dev.ps1 test`. Fork the repo, open pull
+requests, or ship your own version: it's yours to customize however you want.
+
+---
+
 ## Build it yourself
 ```powershell
 git clone https://github.com/waseem-42/sanad-app.git
@@ -163,3 +191,7 @@ Rules worth knowing before you change things:
 - **The phone panel's JavaScript stays plain ES2017** (no `?.`, `??` or modules) so old phones' Chrome still runs it.
 
 ![Stand](stand/preview.png)
+
+## License
+[MIT](LICENSE): free to use, modify and redistribute, also commercially. Fonts, the WebView2 SDK, Python packages and
+voice files keep their own licenses: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
