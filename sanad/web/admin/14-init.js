@@ -24,5 +24,8 @@
   setButtons(cfg.buttons, true);
   fillVoice(); fillSaver(); fillCam(); fillApps();
   connectWs();
-  show(location.hash.slice(1) || "overview");
+  /* a new install: Setup opens by itself until its needed steps are done (21-setup.js) */
+  const first = !location.hash.slice(1) && await setupWanted();
+  show(first ? "setup" : (location.hash.slice(1) || "overview"));
+  updateBar();
 })();

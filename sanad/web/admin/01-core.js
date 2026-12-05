@@ -21,13 +21,13 @@ const ACTION_INFO = {
   stop_sounds: { label: "Stop sounds", icon: "mute", desc: "Stops every soundboard sound that is playing.", args: [] },
 };
 const MEDIA_KEYS = { play_pause: "Play / pause", next: "Next track", previous: "Previous track", volume_up: "Volume up", volume_down: "Volume down", mute: "Mute" };
-const SUBTITLES = { overview: "Everything at a glance", buttons: "The button grid on the phone", voice: "Conversation, brain and voice for “Hey Jarvis”",
+const SUBTITLES = { overview: "Everything at a glance", setup: "Every step to get Sanad ready, with a button for each", buttons: "The button grid on the phone", voice: "Conversation, brain and voice for “Hey Jarvis”",
   apps: "Apps Jarvis can open, nicknames and word fixes", prayer: "Times, alerts and the adhan", saver: "What the phone shows when it's idle",
   cam: "The phone camera as the PC's webcam", phone: "Battery, screen and what the panel shows", network: "Open ports, Wi-Fi devices and blocked websites",
   drive: "Links for other people: send them files, or collect files from them", logs: "The hub's live log", remote: "Control this PC from your phone or a laptop, anywhere",
   share: "Your files and notes: between this PC and your phone, and links for other people", system: "Live PC performance", skills: "Tools, project skills and connections", brain: "Everything Jarvis knows about you: drop things in the Box and he files them",
   cmds: "Your own phrases: say one and Jarvis runs its steps at once, no AI" };
-const TITLES = { overview: "Home", buttons: "Buttons", voice: "Jarvis", apps: "Apps & words", prayer: "Prayer times", saver: "Screensaver", cam: "Webcam", phone: "Phone", network: "Network", remote: "Remote", drive: "Files", share: "Files", logs: "Logs", cmds: "My commands", system: "System", skills: "Skills", brain: "Brain" };
+const TITLES = { overview: "Home", setup: "Setup", buttons: "Buttons", voice: "Jarvis", apps: "Apps & words", prayer: "Prayer times", saver: "Screensaver", cam: "Webcam", phone: "Phone", network: "Network", remote: "Remote", drive: "Files", share: "Files", logs: "Logs", cmds: "My commands", system: "System", skills: "Skills", brain: "Brain" };
 const VOICE_LABEL = { loading: "Starting…", idle: "Ready", recording: "Listening", thinking: "Thinking", dictating: "Typing mode", off: "Off" };
 const PHONE_CAP = 12;
 
@@ -131,7 +131,7 @@ function armed(btn, label, fn) {    /* two-click confirm, no browser dialogs */
    (2026-12-03, user: "so many pages, make it short and clear") the sidebar has 7 sections (Brain: 2026-12-04); a section with more than
    one page shows them as small tabs under its title (#subnav). Every page keeps its own #hash. The per-category Chat
    tabs were removed on 2026-12-04 (user request): old #chat-<section> / #rooms-<section> links open that section. */
-const GROUP = { overview: "home", buttons: "buttons", voice: "jarvis", apps: "jarvis", cmds: "jarvis", skills: "jarvis", brain: "brain",
+const GROUP = { overview: "home", setup: "home", buttons: "buttons", voice: "jarvis", apps: "jarvis", cmds: "jarvis", skills: "jarvis", brain: "brain",
   phone: "phone", saver: "phone", prayer: "phone", cam: "phone", share: "files", drive: "files", system: "pc", network: "pc", remote: "pc", logs: "pc" };
 const GROUP_TITLE = { home: "Home", buttons: "Buttons", jarvis: "Jarvis", brain: "Brain", phone: "Phone", files: "Files", pc: "PC" };
 const groupLast = {};    /* the page last open in each section: its sidebar entry goes back to it */
@@ -195,6 +195,7 @@ function show(target) {
   if (t === "network") { loadNet(); loadPorts(); loadSites(true); }
   if (t === "share") { loadShare(); loadDrive(); }
   if (t === "remote") loadRemote();
+  if (t === "setup") loadSetup();
   workspaceTab(t);
 }
 function setMenu(open) {

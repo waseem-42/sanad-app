@@ -210,6 +210,14 @@ def no_real_pc(monkeypatch, tmp_path_factory):
     import github_sync
     monkeypatch.setattr(github_sync, "_git", lambda *a, **k: (pressed.append(("git",) + a), (1, "git is off in tests"))[1])
     monkeypatch.setattr(github_sync, "_run", lambda cmd, **k: (pressed.append(("run", cmd[-1])), (1, "off in tests"))[1])
+    # Setup page (setup_guide.py) + updates (updates.py): no downloads, no installers, no Startup shortcut, no GitHub
+    import setup_guide
+    import updates
+    monkeypatch.setattr(setup_guide, "_run", lambda cmd, **k: (pressed.append(("setup", cmd[-1])), 0)[1])
+    monkeypatch.setattr(setup_guide, "_download", lambda url, target: pressed.append(("download", url)))
+    monkeypatch.setattr(updates, "_fetch", lambda: {"tag_name": "v0.0.0", "assets": []})
+    monkeypatch.setattr(updates, "_download", lambda url, target: pressed.append(("download", url)))
+    monkeypatch.setattr(updates, "_launch", lambda exe: pressed.append(("launch", str(exe))))
 
     async def no_image_eyes(self, img, text, max_tokens=120):
         if "bbox_2d" in text:                    # found, in the middle of the image

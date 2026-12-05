@@ -63,3 +63,9 @@ update-all/files/
 
 # public copy of Sanad (sanad/hub/public_repo.py): its own git checkout + the release files
 public-out/
+
+# tools Setup / the Setup page download (ffmpeg, uv) when Sanad runs from a checkout
+tools/
+
+# written by Sanad-Setup.exe in installed copies only (updates.py)
+sanad/VERSION

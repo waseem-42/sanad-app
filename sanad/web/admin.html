@@ -68,7 +68,7 @@
       </div>
       <div class="ttl"><h1 id="title">Home</h1><p id="subtitle"></p></div>
       <div class="subnav" id="subnav" role="navigation" aria-label="Pages in this section">
-        <a data-tab="overview" data-group="home">Overview</a><a data-tab="buttons" data-group="buttons">Controls</a>
+        <a data-tab="overview" data-group="home">Overview</a><a data-tab="setup" data-group="home">Setup</a><a data-tab="buttons" data-group="buttons">Controls</a>
         <a data-tab="voice" data-group="jarvis">Talk &amp; settings</a><a data-tab="apps" data-group="jarvis">Apps &amp; words</a><a data-tab="cmds" data-group="jarvis">My commands</a><a data-tab="skills" data-group="jarvis" data-adv>Skills</a>
         <a data-tab="brain" data-group="brain">Brain</a>
         <a data-tab="phone" data-group="phone">Phone</a><a data-tab="saver" data-group="phone">Screensaver</a><a data-tab="prayer" data-group="phone">Prayer</a><a data-tab="cam" data-group="phone">Webcam</a>
@@ -253,6 +253,22 @@
     </div>
 
     <!-- ===================================================== overview -->
+    <div class="updbar" id="updbar" role="status" hidden><span class="dotc ok" aria-hidden="true"></span><span id="updbar-t">A new Sanad is out.</span>
+      <button class="b sm primary" id="updbar-go" type="button">Update now</button><a class="b sm" id="updbar-notes" href="#" target="_blank" rel="noopener">What's new</a><button class="b sm" id="updbar-x" type="button" aria-label="Hide until the next version">Later</button></div>
+    <section class="tab" id="tab-setup">
+      <div class="card setup-head">
+        <h2>Set up Sanad <span class="pill right" id="su-pill"><i></i>Checking…</span></h2>
+        <p class="muted" id="su-lead">Each step shows if it's done. Press its button, or follow the steps under it. This page updates by itself.</p>
+        <div class="setup-bar" aria-hidden="true"><i id="su-bar"></i></div>
+        <div class="row" style="margin-top:0.75rem"><button class="b primary" id="su-finish" type="button" hidden>All set: go to Home</button>
+          <button class="b sm" id="su-recheck" type="button">Check again</button><span class="muted" id="su-ver"></span>
+          <button class="b sm" id="su-update" type="button">Check for updates</button></div>
+      </div>
+      <h3 class="setup-h">Needed</h3>
+      <div id="su-required"></div>
+      <h3 class="setup-h">Optional</h3>
+      <div id="su-optional"></div>
+    </section>
     <section class="tab" id="tab-overview">
       <div class="card o-appr" id="o-appr-card" style="display:none">
         <h2><span class="dotc warn"></span>Waiting for your OK <span class="right muted" id="o-appr-n"></span></h2>
@@ -1128,6 +1144,7 @@
 <script src="/admin/18-brain.js"></script>
 <script src="/admin/19-remote.js"></script>
 <script src="/admin/20-github.js"></script>
+<script src="/admin/21-setup.js"></script>
 <script src="/admin/14-init.js"></script>
 </body>
 </html>

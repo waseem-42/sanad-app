@@ -99,3 +99,13 @@ SESSION_STALE_SECONDS = 30 * 60
 CREATE_NO_WINDOW = 0x08000000
 
 LOG_DIR.mkdir(exist_ok=True)
+
+
+def add_tools_to_path() -> None:
+    """Programs Setup downloads into <install>/tools (ffmpeg) are found like installed ones (shutil.which)."""
+    for d in (REPO_DIR / "tools" / "ffmpeg", REPO_DIR / "tools"):
+        if d.is_dir() and str(d) not in os.environ.get("PATH", "").split(os.pathsep):
+            os.environ["PATH"] = str(d) + os.pathsep + os.environ.get("PATH", "")
+
+
+add_tools_to_path()

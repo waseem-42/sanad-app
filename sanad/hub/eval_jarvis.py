@@ -42,9 +42,13 @@ CASES = [
     ("self", "How do I add a new button to the phone?", {"sanad_help", NONE}),
     ("panel", "What does the cloud logo in the Jarvis bar do?", {"sanad_help"}),
     ("admin-home", "Where in the admin dashboard can I see the Pocket connection status?", {"sanad_help", NONE}),
-    ("github", "Is Sanad up to date on GitHub?", {"github"}, {"open_app", "web_lookup"}),
+    ("github", "Is Sanad up to date on GitHub?", {"github", "sanad_update"}, {"open_app", "web_lookup"}),   # sanad_update routes "GitHub" to github in code
     ("github", "Upload Sanad to GitHub", {"github"}, {"open_app", "share", "drive"}),
     ("github", "Get the latest updates from GitHub", {"github"}, {"open_app", "web_lookup"}),
+    ("setup", "What's left to set up?", {"setup_guide"}, {"open_app", "web_lookup"}),
+    ("setup", "Is Sanad fully set up?", {"setup_guide"}, {"open_app", "web_lookup"}),
+    ("setup", "Is there a new version of Sanad?", {"sanad_update"}, {"open_app", "web_lookup"}),
+    ("setup", "Check for updates", {"sanad_update"}, {"open_app", "web_lookup"}),
     ("self", "How do I update the Sanad app on my phone?", {"sanad_help", NONE}, {"open_app", "look_at_screen", "remote_desktop"}),
     ("self", "How do I open my Drive on my phone?", {"sanad_help", NONE}, {"open_app", "look_at_screen", "remote_desktop"}),
     ("self", "Can you share a file with my friend?", {"sanad_help", "ask", NONE, "search_files"}, {"open_app"}),   # opened Safi live
@@ -309,6 +313,13 @@ def sandbox() -> None:
     import github_sync                                          # GitHub: never the real git, pull, push or build
     github_sync._git = lambda *a, **k: (1, "git is off in the eval")
     github_sync._run = lambda cmd, **k: (1, "off in the eval")
+    import setup_guide                                          # Setup page + updates: no downloads, installers, GitHub
+    import updates
+    setup_guide._run = lambda cmd, **k: 0
+    setup_guide._download = lambda url, target: None
+    updates._fetch = lambda: {"tag_name": "v0.0.0", "assets": []}
+    updates._download = lambda url, target: None
+    updates._launch = lambda exe: None
 
 
 class StubHub:

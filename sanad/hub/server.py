@@ -66,6 +66,7 @@ import power
 import prayer
 import reminders
 import tasklist
+import updates
 import drive as drive_mod
 import brainbox
 import aialerts
@@ -174,6 +175,10 @@ DEFAULT_SETTINGS = {
               "card_encrypt": False,  # encrypt Sanad's files on the memory card (key sanad/drive_card.key); off: phone stays home          # free Let's Encrypt certificate for the public IP; links become https://<IP>/...
               "trash_days": 30,       # deleted Drive files wait this many days in the trash (0 = delete at once)
               "phone_gb": "auto"},    # GB of the phone's own storage Drive may use (plus the whole microSD); "auto" = half of whatever phone
+    "setup": {"done": False,          # Home -> Setup (setup_guide.py): True = closed with Finish (it opens by itself until then)
+              "skipped": [],          # optional steps the user skipped
+              "confirmed": []},       # steps the user confirmed by hand ("prayer": the city is right)
+    "updates": {"check": True},       # installed copies: ask GitHub Releases daily for a newer Sanad (updates.py)
 }
 
 
@@ -651,6 +656,20 @@ class UIHub:
                 await self.event("remote", f"Ended {n} remote session(s) (voice)")
             return f"Done, I ended {n} remote session{'s' if n != 1 else ''}." if n else "Nobody is connected right now."
         return remote_view.describe(rs.get("enabled", True), await asyncio.to_thread(tailnet.self_ip))
+
+    async def setup_status(self) -> str:
+        """setup_guide tool: what's left to set up (Home -> Setup)."""
+        import routes_admin
+        import setup_guide
+        return setup_guide.describe(await routes_admin.setup_items())
+
+    async def sanad_update(self, do: str) -> str:
+        """sanad_update tool: is a newer Sanad out (installed copies), and install it."""
+        if do == "install":
+            text = await asyncio.to_thread(updates.install)
+            await self.event("update", text + " (voice)")
+            return text
+        return updates.describe(await asyncio.to_thread(updates.check))
 
     async def github(self, do: str) -> str:
         """github tool: Sanad on GitHub (github_sync.py; /admin -> PC -> System -> GitHub too). update restarts the hub
@@ -2068,6 +2087,7 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(pc_mic.run(voice.feed, pc_mic_paused)),
         asyncio.create_task(asyncio.to_thread(tts.warm)),
         asyncio.create_task(routes_net.net_keep_loop()),
+        asyncio.create_task(updates.loop(settings, lambda text: ui.event("update", text))),
     ]
     board.start()                               # Krisp restore left over from a crash
     try:

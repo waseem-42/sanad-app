@@ -11,6 +11,8 @@ admin page to set everything up. Nothing is installed on the desk phone: the pan
 **Open source ([MIT](LICENSE))**: use it, change it, rename it, share it or build your own product on it, for
 anything, including commercial use. Just keep the copyright notice. See [Make it yours](#make-it-yours).
 
+![The phone panel](docs/screenshots/phone-panel.png)
+
 ## Download
 
 From the **[latest release](https://github.com/waseem-42/sanad-app/releases/latest)**:
@@ -52,8 +54,17 @@ Run **Sanad-Setup.exe** and press **Install**. It:
   mostly the NVIDIA speech-recognition libraries), Jarvis's voices, and Android's `adb`;
 - adds **Sanad** to the Start menu, starts the hub at every login, and opens the Sanad window.
 
-Updating = run a newer Sanad-Setup.exe: your settings, buttons and files are kept. Uninstall from
-**Settings → Apps → Sanad**.
+When it's done, Sanad opens on its **Setup** page: a checklist of every step below, each with a live
+"Done / To do" and a button that does it (save your Groq key, download voices or ffmpeg, open the panel on the
+phone, start with Windows...) or opens the right page. It ticks itself as you go; ask Jarvis *"what's left to set
+up?"* any time. It's always in **Home → Setup**.
+
+![Setup](docs/screenshots/admin-setup.png)
+
+**Updates:** Sanad checks this repo's releases once a day. When a new version is out, every Sanad page shows
+**"Sanad X is out · Update now"** (and Jarvis tells you; *"update Sanad"* works too). Update now downloads the new
+Setup (checksum-checked) and installs it: your settings, buttons, Brain and files are kept, and the phone app then
+offers its own update. Uninstall from **Settings → Apps → Sanad**.
 
 ### 2. The desk phone (an old Android phone)
 1. On the phone: **Settings → About phone → Software information → tap "Build number" 7 times**, then turn on
@@ -77,6 +88,16 @@ Then say **"Hey Jarvis, what can you do?"**
 ### 4. Your main phone *(optional)*
 Install **Sanad-Pocket.apk** (from the release, or from your PC: `http://<PC's IP>:8765/pocket.apk`). Open it and
 press **Find my PC**.
+
+---
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Home](docs/screenshots/admin-overview.png) | ![Buttons](docs/screenshots/admin-buttons.png) |
+| ![Jarvis](docs/screenshots/admin-voice.png) | ![Brain](docs/screenshots/admin-brain.png) |
+| ![Files](docs/screenshots/admin-share.png) | ![Remote](docs/screenshots/admin-remote.png) |
 
 ---
 
@@ -190,7 +211,6 @@ Rules worth knowing before you change things:
   tests fake.
 - **The phone panel's JavaScript stays plain ES2017** (no `?.`, `??` or modules) so old phones' Chrome still runs it.
 
-![Stand](stand/preview.png)
 
 ## License
 [MIT](LICENSE): free to use, modify and redistribute, also commercially. Fonts, the WebView2 SDK, Python packages and

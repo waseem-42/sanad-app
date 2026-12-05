@@ -37,6 +37,7 @@ static class SanadSetup
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Sanad";
     const string UvUrl = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip";
     const string AdbUrl = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip";
+    const string FfmpegUrl = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip";
     static readonly string[][] Voices = {
         new[] { "kokoro-v1.0.onnx", "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx" },
         new[] { "voices-v1.0.bin", "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin" },
@@ -186,6 +187,7 @@ static class SanadSetup
 
         Step(6, "Unpacking Sanad");
         Directory.CreateDirectory(root);
+        bool firstInstall = !File.Exists(Path.Combine(App, "settings.json")) && !File.Exists(Path.Combine(App, "VERSION"));
         Unpack();
 
         Step(14, "Getting uv (Python manager)");
@@ -219,6 +221,25 @@ static class SanadSetup
             File.Delete(zip);
         }
 
+        Step(86, "ffmpeg (sound and video tools for the adhan, webcam and previews)");
+        string ffDir = Path.Combine(root, "tools", "ffmpeg");
+        if (OnPath("ffmpeg.exe") != null || File.Exists(Path.Combine(ffDir, "ffmpeg.exe"))) Log("ffmpeg: already here");
+        else
+        {
+            try
+            {
+                string zip = Path.Combine(Path.GetTempPath(), "sanad-ffmpeg.zip");
+                Download(FfmpegUrl, zip);
+                Directory.CreateDirectory(ffDir);
+                using (ZipArchive a = ZipFile.OpenRead(zip))
+                    foreach (ZipArchiveEntry e in a.Entries)
+                        if (e.FullName.Contains("/bin/") && (e.Name == "ffmpeg.exe" || e.Name == "ffprobe.exe"))
+                            e.ExtractToFile(Path.Combine(ffDir, e.Name), true);
+                File.Delete(zip);
+            }
+            catch (Exception e) { Log("ffmpeg skipped (Sanad -> Setup can get it later): " + e.Message); }
+        }
+
         if (noShortcuts) { Finish(true, "Installed (test: no shortcuts)."); return; }
         Step(90, "Shortcuts, start at login, starting the hub");
         string ps = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
@@ -241,8 +262,10 @@ static class SanadSetup
         }
 
         string app = Path.Combine(App, "desktop", "build", "Sanad.exe");
-        if (File.Exists(app)) Process.Start(new ProcessStartInfo(app) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(app) });
-        Finish(true, "Sanad is installed. Next: plug in your old phone with USB debugging on (see the Phone page in Sanad).");
+        // a first install opens on Home -> Setup (every step, with a button each); an update just opens Sanad
+        if (File.Exists(app) && !auto)
+            Process.Start(new ProcessStartInfo(app, firstInstall ? "--page=setup" : "") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(app) });
+        Finish(true, "Sanad is installed. Sanad opens on its Setup page: it walks you through the rest.");
     }
 
     static void Uninstall()
@@ -311,17 +334,24 @@ static class SanadSetup
         }
     }
 
-    static string FindUv()
+    static string OnPath(string exe)
     {
         foreach (string dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
         {
             try
             {
-                string c = Path.Combine(dir.Trim(), "uv.exe");
-                if (dir.Trim().Length > 0 && File.Exists(c)) { Log("uv: " + c); return c; }
+                string c = Path.Combine(dir.Trim(), exe);
+                if (dir.Trim().Length > 0 && File.Exists(c)) return c;
             }
             catch (ArgumentException) { }
         }
+        return null;
+    }
+
+    static string FindUv()
+    {
+        string found = OnPath("uv.exe");
+        if (found != null) { Log("uv: " + found); return found; }
         string tools = Path.Combine(root, "tools");
         string uv = Path.Combine(tools, "uv.exe");
         if (File.Exists(uv)) { Log("uv: " + uv); return uv; }

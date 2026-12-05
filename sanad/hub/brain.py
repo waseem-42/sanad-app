@@ -1228,6 +1228,12 @@ class Brain:
             return await self.web_lookup(str(args.get("question") or args.get("query") or ""))
         if name == "remote_desktop":
             return await self.hub.remote_desktop(str(args.get("do") or "status"))
+        if name == "setup_guide":
+            return await self.hub.setup_status()
+        if name == "sanad_update":
+            if re.search(r"git ?hub|قيت هب", (self._said or "").lower()):   # "... on GitHub" = the repo, not a release
+                return await self.hub.github("update" if args.get("do") == "install" else "status")
+            return await self.hub.sanad_update("install" if args.get("do") == "install" else "status")
         if name == "github":
             do = str(args.get("do") or "status")
             return await self.hub.github(do if do in ("upload", "update") else "status")

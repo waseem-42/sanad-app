@@ -213,6 +213,16 @@ SKILLS: list[Skill] = [
           ["do"], info_do=("status",), help="upload Sanad to GitHub and get updates from it",
           examples=("upload sanad to github", "is sanad on github up to date", "get the updates from github",
                     "push my changes to github", "back up the project to github")),
+    Skill("setup_guide", "Apps and the PC", "What is left to set up in Sanad (Home -> Setup checklist: desk phone, "
+          "panel, brain, microphone, voices, ffmpeg, start with Windows, optional extras).", {}, [],
+          info=True, help="tell you what's left to set up",
+          examples=("what's left to set up", "is sanad set up", "what do I still need to set up", "setup checklist")),
+    Skill("sanad_update", "Apps and the PC", "A new version (release) of the installed Sanad app. status: is a "
+          "newer version out. install: download and install it now (Sanad restarts). Anything said with 'GitHub' is "
+          "the github tool.",
+          {"do": S("string", enum=["status", "install"])}, ["do"], info_do=("status",),
+          help="check for a new version of Sanad and install it",
+          examples=("is there a new version of sanad", "update sanad", "check for updates", "install the update")),
     Skill("remote_desktop", "Apps and the PC", "Remote control: the user sees and controls this PC from their "
           "phone (Sanad on the phone -> Remote) or a laptop anywhere. status (is it on, who is connected), on, off, end "
           "(disconnect everyone now).", {"do": S("string", enum=["status", "on", "off", "end"])},
@@ -344,6 +354,16 @@ def is_info(name: str, args: dict | None = None) -> bool:
 # wants every page and every settings section here.
 ADMIN = "the admin page (localhost:8765/admin on the PC, or the PC's address with :8765 from a phone at home)"
 KNOWLEDGE: list[dict] = [
+    {"topic": "setup", "tab": "setup", "settings": ["setup", "updates"],
+     "words": "setup set up install first start begin checklist steps get started onboarding new phone brain key "
+              "groq voices ffmpeg autostart update updates version new release",
+     "text": "Home → Setup is the checklist for a new Sanad: plug in the desk phone with USB debugging on, open the "
+             "panel on it, give Jarvis a brain (paste a free Groq key, a local model in LM Studio, or Claude Code), "
+             "pick the microphone, Jarvis's voice files, ffmpeg, and start with Windows; then optional extras (prayer "
+             "city, Sanad Pocket on your main phone, remote password, Tailscale, Claude Code on the panel, webcam). "
+             "Each step has a button that does it or opens the right page. It opens by itself until the required "
+             "steps are done. Updates: the installed app checks GitHub once a day and shows 'Sanad X is out · Update "
+             "now'. Say: 'what's left to set up', 'check for updates', 'update Sanad'."},
     {"topic": "github", "tab": "system", "words": "github git upload push backup back up update updates pull sync "
              "repo repository code version", "text": "Sanad's code lives in your private GitHub repo "
              "(github.com/waseem-42/sanad-app). Admin → PC → System → GitHub shows if this PC and GitHub are in sync. "

@@ -38,7 +38,7 @@ import tts
 import workspace
 import zlib
 from brain import fix_heard, prayer_answer
-from config import APP_DIR, BUTTONS_FILE, GIF_DIR, LOG_DIR, WEB_DIR
+from config import APP_DIR, BUTTONS_FILE, GIF_DIR, LOG_DIR, PORT, WEB_DIR
 from datetime import datetime
 from fastapi import APIRouter, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
@@ -1032,3 +1032,79 @@ async def admin_mic_level():
     fresh = bool(S.voice.last_audio) and time.time() - S.voice.last_audio < 1.5
     return {"source": S.mic_source(), "level": S.voice.level if fresh else 0, "live": fresh,
             "pc": S.pc_mic.status()}
+
+
+# ---------------------------------------------------------------- Setup (setup_guide.py) + updates (updates.py)
+async def setup_facts() -> dict:
+    """What this PC has, for the Setup checklist. Reads only (no side effects)."""
+    import ports
+    import remote_view
+    import routes_share
+    import setup_guide
+    import shutil
+    from config import ADB
+
+    def devices():
+        try:
+            return adb_link._devices() if ADB.exists() else []
+        except Exception:
+            return []
+    devs, ts_ip, lan, lm = await asyncio.gather(asyncio.to_thread(devices), asyncio.to_thread(routes_share.tailscale_ip),
+                                                asyncio.to_thread(ports.lan_ip), S.brain.lm_up())
+    mic = S.pc_mic.status()
+    return {"adb": ADB.exists(), "devices": devs, "phone_linked": bool(S.ui.phone_linked), "panels": len(S.ui.clients),
+            "local_brain": lm or brain_mod.BIONIC_EXE.exists(), "groq_ready": groq.ready(),
+            "claude_cli": bool(shutil.which("claude")), "mic_source": S.mic_source(),
+            "pc_mic_ok": bool(mic.get("on")) and not mic.get("error"),
+            "missing_voices": setup_guide.missing_voices(), "ffmpeg": bool(setup_guide.ffmpeg_path()),
+            "autostart": setup_guide.autostart_on(), "hooks": setup_guide.hooks_on(), "obs": setup_guide.obs_installed(),
+            "pocket_seen": bool(routes_share.pocket_last_seen), "remote_password": remote_view.password_set(),
+            "tailscale": bool(ts_ip), "pocket_url": f"http://{lan}:{PORT}/pocket.apk" if lan else ""}
+
+
+async def setup_items() -> list[dict]:
+    import setup_guide
+    return setup_guide.steps(await setup_facts(), S.settings)
+
+
+@router.get("/api/admin/setup")
+async def admin_setup():
+    import setup_guide
+    import updates
+    items = await setup_items()
+    return {"steps": items, **setup_guide.summary(items), "done": bool((S.settings.get("setup") or {}).get("done")),
+            "jobs": dict(setup_guide.jobs), "update": updates.info()}
+
+
+@router.post("/api/admin/setup/{do}")
+async def admin_setup_do(do: str, request: Request):
+    import setup_guide
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if do == "open_panel":
+        return await admin_phone_cmd("open")
+    try:
+        text = await setup_guide.act(do, body if isinstance(body, dict) else {}, S.settings, S.save_settings)
+    except ValueError as e:
+        return JSONResponse({"ok": False, "text": str(e)}, status_code=400)
+    if do in ("prayer_ok", "skip", "unskip", "finish"):
+        await S.ui.push_settings()
+    if do == "groq_key":
+        await S.ui.event("brain", "Groq key saved")
+    return {"ok": True, "text": text}
+
+
+@router.get("/api/admin/update")
+async def admin_update(check: int = 0):
+    import updates
+    return await asyncio.to_thread(updates.check) if check else updates.info()
+
+
+@router.post("/api/admin/update/install")
+async def admin_update_install():
+    import updates
+    text = await asyncio.to_thread(updates.install)
+    await S.ui.event("update", text)
+    return {"ok": True, "text": text}
