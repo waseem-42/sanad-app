@@ -44,7 +44,7 @@ async def _router_call(fn, *args):
 @router.get("/api/admin/router")
 async def admin_router_state():
     if not router_mod.router.logged_in:
-        return {"logged_in": False, "saved_user": await asyncio.to_thread(router_mod.saved_user)}
+        return {"address": router_mod.router.address, "logged_in": False, "saved_user": await asyncio.to_thread(router_mod.saved_user)}
     return await _router_call(router_mod.router.state)
 
 
@@ -57,18 +57,21 @@ async def admin_router_cmd(cmd: str, request: Request):
     except ValueError:
         body = {}
     r = router_mod.router
+    if cmd == "address":
+        try:
+            value = router_mod.lan.router_address(str(body.get("address", "")))
+        except ValueError as e:
+            return JSONResponse({"text": str(e)}, status_code=400)
+        await S.ui.router_address(value)
+        return {"ok": True, "address": r.address}
     if cmd == "login":
+        origin = body.get("address", r.address)
         if body.get("saved"):                       # one-click login with the saved password
-            return await _router_call(r.login_saved)
+            return await _router_call(r.sign_in, origin, "", None)
         if not body.get("password"):
             return JSONResponse({"ok": False, "text": "Type the router password."}, status_code=400)
         user = body.get("user") or "root"
-        res = await _router_call(r.login, user, body["password"])
-        if isinstance(res, dict) and res.get("ok"):
-            if body.get("remember"):
-                await asyncio.to_thread(router_mod.save_login, user, body["password"])
-            res["saved"] = bool(body.get("remember"))
-        return res
+        return await _router_call(r.sign_in, origin, user, body["password"], bool(body.get("remember")))
     if cmd == "forget":
         await asyncio.to_thread(router_mod.forget_login)
         return {"ok": True, "text": "Saved router password deleted."}
@@ -99,7 +102,7 @@ async def admin_router_cmd(cmd: str, request: Request):
 @router.get("/api/admin/sites")
 async def admin_sites_state():
     if not router_mod.router.logged_in:
-        return {"logged_in": False, "saved_user": await asyncio.to_thread(router_mod.saved_user)}
+        return {"address": router_mod.router.address, "logged_in": False, "saved_user": await asyncio.to_thread(router_mod.saved_user)}
     return await sites_call(sitefilter.sites.state)
 
 
@@ -207,8 +210,9 @@ def apply_phone_quota() -> None:
     import phonestore
     v = S.settings["drive"].get("phone_gb", "auto")
     phonestore.QUOTA_AUTO = v == "auto"
+    phonestore.QUOTA_ALL = v == "all"
     phonestore.ENCRYPT_CARD = bool(S.settings["drive"].get("card_encrypt", False))
-    if v != "auto":
+    if v not in ("auto", "all"):
         phonestore.QUOTA = int(float(v) * 1024 ** 3)
     drive_mod.TRASH_DAYS = max(0, int(S.settings["drive"].get("trash_days", 30) or 0))
     drive_media.RAW_BASE = f"http://127.0.0.1:{PORT}/api/admin/drive/raw"     # ffmpeg reads phone files here
@@ -455,6 +459,37 @@ def _drive_state():
             "trash": drive_mod.trash_listing(), "trash_days": drive_mod.TRASH_DAYS}
 
 
+def set_phone_gb(value) -> str:
+    """How much of the desk phone's own storage Drive may use: "auto" (half of it), "all" (all of it, room() still
+    leaves INT_RESERVE free for the phone) or any GB up to this phone's size. The /admin dropdown and Jarvis's
+    drive_phone_space tool both land here. Raises ValueError for a size the phone doesn't have."""
+    import phonestore
+    v = str(value).strip().lower()
+    if v in ("auto", "half"):
+        S.settings["drive"]["phone_gb"] = "auto"
+        S.save_settings(S.settings)
+        apply_phone_quota()
+        return (f"Drive may use half of this phone's storage ({phonestore.quota() / 1024 ** 3:.1f} GB), "
+                "and follows the phone if you change it.")
+    if v in ("all", "everything", "full", "max"):
+        S.settings["drive"]["phone_gb"] = "all"
+        S.save_settings(S.settings)
+        apply_phone_quota()
+        return "Drive may use all of the phone's own storage (it always leaves 1 GB free for the phone itself), plus the memory card."
+    try:
+        gb = round(float(v.replace("gb", "").strip()), 1)
+    except ValueError:
+        raise ValueError("Say auto, all, or a number of GB.")
+    size = device.current().get("data_gb") or 1024     # this phone's storage, whatever phone it is
+    if not 0 <= gb <= size:
+        raise ValueError(f"Pick 0 to {size:g} GB (this phone's storage).")
+    S.settings["drive"]["phone_gb"] = gb
+    S.save_settings(S.settings)
+    apply_phone_quota()
+    return (f"Drive may use {gb:g} GB of the phone's own storage (plus the memory card)." if gb
+            else "Drive won't use the phone's own storage now, only the memory card.")
+
+
 def _phone_card_state():
     """The phone as Drive storage: its own storage (up to drive.phone_gb) + the microSD."""
     import phonestore
@@ -629,21 +664,7 @@ async def admin_drive_cmd(cmd: str, request: Request):
                 os.startfile(target)
             return {"ok": True}
         if cmd == "phone-gb":
-            if body.get("gb") == "auto":
-                S.settings["drive"]["phone_gb"] = "auto"
-                S.save_settings(S.settings)
-                apply_phone_quota()
-                import phonestore
-                return {"ok": True, "text": f"Drive may use half of this phone's storage "
-                                            f"({phonestore.quota() / 1024 ** 3:.1f} GB), and follows the phone if you change it."}
-            gb = float(body.get("gb", 5))
-            if not 0 <= gb <= 256:
-                raise ValueError("Pick 0 to 256 GB.")
-            S.settings["drive"]["phone_gb"] = gb
-            S.save_settings(S.settings)
-            apply_phone_quota()
-            return {"ok": True, "text": f"Drive may use {gb:g} GB of the phone's own storage (plus the memory card)." if gb
-                    else "Drive won't use the phone's own storage now, only the memory card."}
+            return {"ok": True, "text": set_phone_gb(body.get("gb", 5))}
         if cmd == "move":
             await asyncio.to_thread(drive_mod.move, name, "phone" if body.get("to") == "phone" else "pc")
             return {"ok": True, "text": ("Moving to the phone" if body.get("to") == "phone" else "Moving to this PC")

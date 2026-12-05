@@ -200,6 +200,13 @@ SKILLS: list[Skill] = [
           examples=("did my phone send anything", "open the file my phone sent", "send my clipboard to my phone",
                     "copy the note from my phone", "clear the share shelf",
                     "make a link for the photo my phone sent")),
+    Skill("drive_phone_space", "Apps and the PC", "How much of the desk phone's own storage Drive may use for "
+          "files with links: gb = \"auto\" (half of the phone), \"all\" (all of it; 1 GB always stays free for the "
+          "phone) or a number of GB up to the phone's size. The memory card is always used in full.",
+          {"gb": S("string")}, ["gb"],
+          help="set how much of the phone's storage Drive may use",
+          examples=("let drive use all of the phone's storage", "give drive 10 GB of the phone",
+                    "drive can use half the phone storage", "don't keep drive files on the phone itself")),
     Skill("phone_alerts", "AI agents", "Notifications on the user's own phone (Sanad Pocket) when Claude Code or "
           "Codex needs an answer (a permission or a question): on = true / false to turn them on or off, nothing = are "
           "they on.", {"on": S("boolean")}, [], info=True,
@@ -266,8 +273,28 @@ SKILLS: list[Skill] = [
     Skill("voice_volume", "Me", "Make YOUR OWN voice louder or quieter (not the PC volume).",
           {"change": S("string", enum=["up", "down"]), "percent": S("integer", "exact 25-400 (250 = normal)")},
           help="change my own loudness", examples=("speak louder", "you're too loud")),
+    Skill("router_address", "Apps and the PC", "Read or set the home router's address (IP or http(s)://host:port) "
+          "used for Wi-Fi devices and blocked websites. No address = say the current one.",
+          {"address": S("string", "IP or http(s) address; omit to read")}, info=True,
+          help="read or change the router address Sanad talks to",
+          examples=("what is my router address", "set my router address to 192.168.1.1",
+                    "my router is at 10.0.0.1")),
+    Skill("saver_motion", "Phone panel", "How the phone screensaver moves: drift (small slow drift) or bounce "
+          "(bounces off the edges like the DVD logo, fireworks when it hits a corner).",
+          {"motion": S("string", enum=["drift", "bounce"])}, ["motion"],
+          help="make the phone screensaver drift or bounce like a DVD logo",
+          examples=("make the phone screensaver bounce like a DVD", "make the screensaver drift again",
+                    "dvd screensaver on the phone")),
+    Skill("agent_connections", "AI agents", "Coding agents on this PC (Claude Code, Codex, Google Antigravity, "
+          "VS Code Copilot): feature list = which are installed; hooks = connect its activity to Sanad; mcp = add "
+          "Sanad's MCP server to it.",
+          {"agent": S("string", enum=["claude", "codex", "antigravity", "copilot"]),
+           "feature": S("string", enum=["list", "hooks", "mcp"])}, info=True,
+          help="see which AI coding agents are installed and connect them to Sanad",
+          examples=("which coding agents are installed", "connect Antigravity to Sanad",
+                    "add the Sanad MCP to VS Code Copilot")),
     Skill("set_brain", "Me", "Switch what you think with: the local model (in Bionic), Groq (fast, in the cloud) "
-          "or Claude (sonnet, haiku or opus).", {"engine": S("string", enum=["local", "groq", "claude"]),
+          "or Claude or a saved custom provider by name.", {"provider": S("string", "custom provider name"), "engine": S("string", enum=["local", "groq", "claude", "custom"]),
                                                  "model": S("string", enum=["sonnet", "haiku", "opus"])}, ["engine"],
           help="switch my brain between the local model, Groq and Claude",
           examples=("switch to Claude", "use Qwen", "switch to Groq")),
@@ -433,6 +460,10 @@ KNOWLEDGE: list[dict] = [
              "Jarvis: the conversation, what I think with (the local model in Bionic, Groq in the cloud, or Claude), "
              "my voice (Kokoro voices) and loudness, the microphone, memory and typing settings. Say 'switch to "
              "Claude', 'switch to Groq' or 'use the local model'."},
+    {"topic": "custom AI providers", "tab": "voice", "settings": ["brain"], "words": "custom endpoint openrouter ollama together gemini api url provider",
+     "text": "In Jarvis → Brain, add a custom provider by name, API base URL, model ID and optional key. Save, test, then pick its name under Thinks with. Say switch to my custom provider followed by its name. Local and Claude are backups."},
+    {"topic": "AI agent connections", "tab": "skills", "words": "installed coding agents antigravity copilot hooks integration",
+     "text": "Skills & MCP → AI agents detects Claude Code, Codex, Antigravity and VS Code Copilot. Connect activity or add Sanad MCP. Permissions can be answered on the phone for Claude Code."},
     {"topic": "Groq", "tab": "voice", "settings": ["brain"], "words": "groq grok cloud fast brain gpt oss qwen "
              "limit rate free api key model",
      "text": "Groq is a fast cloud brain (about 1 second per answer, no GPU use on the PC): admin → Jarvis → Talk & settings → Brain → "
@@ -471,8 +502,8 @@ KNOWLEDGE: list[dict] = [
              "keys, websites, say something, wait, press a button, another command). A * catches words: 'play * "
              "on youtube'. They run instantly, before the AI."},
     {"topic": "screensaver", "tab": "saver", "settings": ["screensaver"], "words": "screensaver saver gif "
-             "picture video clock idle burn", "text": "Admin → Phone → Screensaver: GIFs, pictures or videos on the "
-             "phone when it's idle, with an optional clock, date and next prayer. It stays away while an AI is "
+             "picture video clock idle burn dvd bounce drift", "text": "Admin → Phone → Screensaver: GIFs, pictures or videos on the "
+             "phone when it's idle. Say make the phone screensaver bounce like a DVD or set it to drift. It has an optional clock, date and next prayer. It stays away while an AI is "
              "working."},
     {"topic": "webcam", "tab": "cam", "settings": ["webcam"], "words": "webcam camera obs virtual video call",
      "text": "The phone's camera can be the PC's webcam through OBS Virtual Camera: say 'webcam on' / 'webcam "
@@ -489,10 +520,10 @@ KNOWLEDGE: list[dict] = [
              "fajr dhuhr asr maghrib isha", "text": "Prayer times are calculated for your city (Umm al-Qura). Ask "
              "'prayer time' or 'when is Maghrib'. Admin → Phone → Prayer: city, the alert on the phone, adhan (off by "
              "default)."},
-    {"topic": "network", "tab": "network", "words": "network wifi router block device internet blocked "
+    {"topic": "network", "tab": "network", "settings": ["router"], "words": "network wifi router block device internet blocked "
              "websites sites parental ports port forward game server minecraft", "text": "Admin → PC → Network: block "
              "Wi-Fi devices (router login), blocked websites, and open ports for game servers (Minecraft and others) "
-             "without touching the router."},
+             "through UPnP without a password. Say set my router address to its IP. Device and site controls need compatible Huawei HG8145 firmware."},
     {"topic": "sanad pocket", "tab": "share", "words": "shelf my phone pocket s22 note notes clipboard transfer "
              "between mobile tray send pc photo photos picture pictures", "text": "Admin → Files (and the tray cloud → "
              "Share shelf): Share and Drive are one place. Files and notes between this PC and your phone, and every file can "
@@ -513,7 +544,9 @@ KNOWLEDGE: list[dict] = [
              "download send receive folder card storage friend someone pocket phone", "text": "To give a file to a friend or anyone "
              "else, give it a link: Admin → Files (Share and Drive are one page): Get link on any file, Upload with links, share "
              "files with download links that work outside the house, make shared folders people can upload to, and keep files on the phone "
-             "or its memory card. On the phone, Sanad Pocket's Files tab: every file with Get link / Copy link, your shared folders, Open "
+             "or its memory card. How much of the phone's own storage Drive may use: Files → Settings → Phone storage "
+             "(setting drive.phone_gb: \"auto\" = half of the phone, \"all\" = all of it, keeping 1 GB free for the phone, "
+             "or any number of GB up to the phone's size; the memory card is always used in full). On the phone, Sanad Pocket's Files tab: every file with Get link / Copy link, your shared folders, Open "
              "(opens it inside the Sanad app with Close and Browser at the top, no password asked; downloads go to the "
              "phone's Downloads), Copy link (with its password), Upload and get links, "
              "and New shared folder (makes the link and copies it); its Keep on switch (This PC / Phone) picks where new "
@@ -657,4 +690,5 @@ def lookup(question: str, n: int = 3, strict: bool = False) -> str:
     if not scored:
         return ("Nothing in my manual matches that. What I can do: " + help_text(full=True))
     best = scored[0][0]
-    return " | ".join(t for sc, t in scored[:n] if sc >= max(2, best // 2))
+    return (" | ".join(t for sc, t in scored[:n] if sc >= max(2, best // 2))
+            or "Nothing in my manual matches that. What I can do: " + help_text(full=True))

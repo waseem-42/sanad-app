@@ -37,6 +37,8 @@ import httpx
 import actions
 import assist
 import claude_live
+import agent_registry
+import providers
 import groq
 import pcstats
 import commands
@@ -952,6 +954,7 @@ class Brain:
             s = s.replace("think with Gemma running locally", "think with Claude (Anthropic) in the cloud")
         elif cloud:            # Groq: the same rules and tools as the local model
             s = s.replace("think with Gemma running locally",
+                          ("think with " + self.engine_label()) if self.engine.startswith("provider:") else
                           f"think with {groq.name(self.groq_model)} on Groq, in the cloud")
         else:
             s = s.replace("think with Gemma running locally", f"think with {self.local_name()} running locally")
@@ -1013,6 +1016,8 @@ class Brain:
         """'Claude sonnet' / 'Qwen (local)' / 'GPT-OSS 120B (Groq)': for /admin events."""
         if self.engine == "claude":
             return "Claude " + self.claude.model
+        if self.engine.startswith("provider:"):
+            return next((r["name"] for r in providers.listed() if "provider:" + r["id"] == self.engine), "Custom provider")
         if self.engine == "groq":
             return groq.name(self.groq_model) + " (Groq)"
         return self.local_name() + " (local)"
@@ -1062,16 +1067,32 @@ class Brain:
             files = await asyncio.to_thread(actions.search_files, args.get("query", ""))
             await self.hub.show_files(args.get("query", ""), files)
             return f"Found {len(files)} files: " + "; ".join(f["name"] for f in files[:5]) if files else "No files found."
+        if name == "router_address":
+            return await self.hub.router_address(args.get("address"))
+        if name == "saver_motion":
+            return await self.hub.saver_motion(args.get("motion"))
+        if name == "agent_connections":
+            feature = args.get("feature") or "list"
+            if feature == "list":
+                rows = await asyncio.to_thread(agent_registry.discover)
+                found = [r["name"] for r in rows if r["installed"]]
+                return "Installed AI agents: " + ", ".join(found) + "." if found else "No supported coding agents detected."
+            try:
+                return await asyncio.to_thread(agent_registry.connect, args.get("agent"), feature)
+            except (ValueError, OSError, subprocess.SubprocessError):
+                return "Could not connect that agent. Check its installation and settings in Skills & MCP."
         if name == "ai_status":
             snap = self.hub.agents.snapshot()
             if not snap["sessions"]:
                 return "No AI sessions are active."
             words = {"working": "is working", "waiting": "is waiting for you", "done": "is done"}
-            return "; ".join(f"{'Codex' if s['kind'] == 'codex' else 'Claude'} ({s['profile']}) on "
+            return "; ".join(f"{s.get('agent_name') or agent_registry.label(s['kind'])} ({s['profile']}) on "
                              f"{s['project'] or 'an unknown project'} {words.get(s['state'], 'is ' + s['state'])}"
                              for s in snap["sessions"]) + "."
         if name == "ask_agent":
             return await self.hub.request_confirm(args)
+        if name == "drive_phone_space":    # Drive's share of the desk phone's storage (routes_net.set_phone_gb)
+            return await self.hub.drive_phone_space(args.get("gb"))
         if name == "talk_mode":            # Talk / Type (server.Hub.set_talk_mode, the tray menu)
             return await self.hub.set_talk_mode(str(args.get("mode") or "talk"))
         if name == "set_speaker":
@@ -1283,6 +1304,10 @@ class Brain:
             return await self.hub.set_mic("pc" if args.get("source") == "pc" else "phone",
                                           str(args.get("device") or ""))
         if name == "set_brain":
+            if args.get("engine") == "custom":
+                label = str(args.get("provider") or "").strip().casefold()
+                row = next((r for r in providers.listed() if r["name"].casefold() == label), None)
+                return await self.hub.set_engine("provider:" + row["id"]) if row else "Add that provider first in Jarvis → Brain."
             if args.get("engine") == "groq":
                 return await self.hub.set_engine("groq")
             local = args.get("engine") != "claude"
@@ -1369,7 +1394,7 @@ class Brain:
         if self.engine == "claude":
             await asyncio.to_thread(self.claude.warm)
             return
-        if self.engine == "groq" and groq.ready():     # nothing to load: Groq answers in ~1 s
+        if self.engine.startswith("provider:") or self.engine == "groq" and groq.ready():     # nothing to load: Groq answers in ~1 s
             return
         if not await self.lm_up():             # Bionic closed: start it hidden while the user talks
             if await asyncio.to_thread(self.start_bionic) or time.time() - self._bionic_started < BIONIC_BOOT_S:
@@ -1545,7 +1570,10 @@ class Brain:
         if not cloud:
             self.last_used = time.time()
         async with httpx.AsyncClient(timeout=180) as client:
-            if cloud:
+            provider = providers.read(self.engine[9:]) if cloud and self.engine.startswith("provider:") else None
+            if provider:
+                model = provider["model"]
+            elif cloud:
                 if not groq.ready():
                     raise groq.Busy("no Groq key (sanad/groq.key)")
                 model = self.groq_model
@@ -1557,7 +1585,7 @@ class Brain:
             # Gemma has no clock and no memory of its own: give it the time, and the last few exchanges when
             # they are recent (so "and tomorrow?" / "tell me another one" work)
             memory = self._memory if time.time() - self._memory_ts < MEMORY_S else []
-            self.route = "groq" if cloud else "gemma"
+            self.route = "custom" if provider else "groq" if cloud else "gemma"
             messages, tools = self.build_request(text, memory, cloud=cloud, recalled=await self.recall_hint(text))
             last_result = ""
             tools_called: list[tuple[str, dict]] = []
@@ -1602,12 +1630,19 @@ class Brain:
                     content, calls = await self._stream_round(client, payload, chunker.feed)
                 else:
                     try:
-                        content, calls = await self._cloud_round(client, payload, chunker.feed)
+                        if provider:
+                            del payload["reasoning_effort"]
+                            content, calls = await self._stream_round(client, payload, chunker.feed,
+                                url=providers.endpoint(provider), headers=providers.headers(provider))
+                            if not content and not calls:
+                                raise RuntimeError("The provider returned an empty reply")
+                        else:
+                            content, calls = await self._cloud_round(client, payload, chunker.feed)
                     except (groq.Busy, RuntimeError, httpx.HTTPError):
                         if not (tools_called or self.streamed):
                             raise                 # nothing done or said yet: another brain answers the question
                         # tools already ran: never ask another brain (it would do them again); report what's done
-                        log.info("Groq stopped mid-answer (tools %s); reporting the last result", tools_called)
+                        log.info("Cloud brain stopped mid-answer; reporting the last result")
                         return first_sentences(clean(last_result)) if last_result else "Done."
                 if calls:
                     calls = one_look(calls, looked=any(t == "look_at_screen" for t, _ in tools_called))
@@ -2513,6 +2548,18 @@ class Brain:
         t = re.sub(r"^(hey |ok |okay )?(jarvis )?(please |can you |could you )?", "", t).strip()
         t = re.sub(r"\s+(please|for me|now|jarvis)$", "", t).strip()
 
+        custom = re.fullmatch(r"(?:switch to|use) (?:my |the )?custom provider (.+?)[.!?]*", text.strip(), re.I)
+        if custom:
+            return await self.call_tool("set_brain", {"engine": "custom", "provider": custom[1]})
+        if re.fullmatch(r"(?:make|set|change) (?:the |my )?(?:phone )?screensaver (?:to )?(?:bounce(?: like a dvd)?|drift)", t):
+            return await self.call_tool("saver_motion", {"motion": "bounce" if "bounce" in t else "drift"})
+        if re.fullmatch(r"(?:which|what) (?:ai |coding )?agents (?:are installed|do i have)(?: on (?:this|my) pc)?", t):
+            return await self.call_tool("agent_connections", {"feature": "list"})
+        if t in ("what is my router address", "what's my router address"):
+            return await self.call_tool("router_address", {})
+        router_set = re.fullmatch(r"set (?:the |my )?router address to (\S+)", text.strip().rstrip(".!?"), re.I)
+        if router_set:
+            return await self.call_tool("router_address", {"address": router_set[1]})
         # ---- the mouse (2026-11-26): "click the Discord icon", "click it", "where's my mouse"
         m = CLICK_HERE.match(t)
         if m or (offer and CLICK_YES.match(t)):
@@ -2627,6 +2674,8 @@ class Brain:
                 r"\b(?:gpu|cpu|pc|computer|laptop|phone|processor|graphics|card|battery|room|water|oven|tea)\b", t):
             return await asyncio.to_thread(weather.report, "tomorrow" if re.search(r"\btomorrow\b|بكرة|بكره|غدا", t) else "now")
         if MODEL_ASK.search(t):
+            if self.engine.startswith("provider:"):
+                return "I use " + self.engine_label() + "."
             if self.engine == "claude":
                 return f"I'm thinking with Claude {self.claude.model.title()}, in the cloud."
             if self.engine == "groq" and groq.ready():
@@ -2875,9 +2924,9 @@ class Brain:
         self._skill_saved_for = None
         try:
             reply = await self._handle(text, on_sentence)
-            if self.route in ("gemma", "groq", "claude", "haiku") and not self.streamed:
+            if self.route in ("gemma", "custom", "groq", "claude", "haiku") and not self.streamed:
                 reply = fix_catch(reply)
-            if self.route in ("quick", "gemma", "groq", "claude", "haiku") and not self.silent and reply != NOT_UNDERSTOOD:
+            if self.route in ("quick", "gemma", "custom", "groq", "claude", "haiku") and not self.silent and reply != NOT_UNDERSTOOD:
                 self.remember(text[:1000], reply[:1500])
                 journal.add(text, reply, self.route)  # the diary: "what did we talk about yesterday" (journal.py)
                 if self.route != "quick":           # a real conversation: maybe something to learn (learn.py)
@@ -2901,13 +2950,13 @@ class Brain:
                 return fast
         except Exception:
             log.exception("quick path failed")
-        if self.engine == "groq":
+        if self.engine == "groq" or self.engine.startswith("provider:"):
             try:
                 return await self._ask_lmstudio(text, on_sentence, cloud=True)
             except groq.Busy as e:
                 log.info("Groq can't answer (%s); the local model or Claude answers", e)
             except Exception as e:
-                log.warning("Groq unavailable (%s); the local model or Claude answers", e)
+                log.warning("Cloud brain unavailable (%s); using fallback", type(e).__name__)
             self.streamed = False
             if not await self.lm_up():           # Bionic isn't started for a stand-in: Claude answers
                 return await self._claude_fallback(text)

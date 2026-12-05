@@ -1,6 +1,7 @@
 """Read-only inventory for Sanad's Skills & MCP page."""
 import json
 
+import agent_registry
 import skills
 from config import REPO_DIR
 
@@ -34,7 +35,7 @@ def inventory() -> dict:
             transport = server.get("type") or ("stdio" if "command" in server else "http")
             mcp.append({"name": name, "transport": str(transport),
                         "note": "Local knowledge graph" if name == "graphify" else "Project configuration"})
-    return {"tools": [{"name": s.name, "group": s.group, "description": s.help, "examples": s.examples}
+    return {"agents": agent_registry.discover(), "tools": [{"name": s.name, "group": s.group, "description": s.help, "examples": s.examples}
                       for s in skills.SKILLS], "project_skills": project_skills, "mcp": mcp}
 
 

@@ -101,7 +101,8 @@ function renderVoice() {
   $("v-on").checked = v.enabled;
   const br = status.brain || {};
   const gName = ((br.groq_models || []).find((m) => m.id === br.groq_model) || {}).name || "Groq";
-  if (br.engine === "groq") {
+  if ((br.engine || "").startsWith("provider:")) $("o-brain").textContent = "Brain: " + br.engine_name;
+  else if (br.engine === "groq") {
     $("o-brain").textContent = br.groq_ready ? `Brain: ${gName} on Groq (cloud) · ${br.server ? localName() : "Claude"} as backup` : "Brain: Groq picked but no key → backup answers";
   } else if (br.engine === "claude") {
     const name = "Claude " + (br.claude_model || "sonnet")[0].toUpperCase() + (br.claude_model || "sonnet").slice(1);
@@ -180,7 +181,8 @@ function renderHealth() {
     `<button class="b sm" data-hp="reload" data-o-action="reload">Reload page</button>`);
   else add("ok", "Phone mic", "Live audio");
   const br = status.brain || {};
-  if (br.engine === "groq") add(br.groq_ready ? "ok" : "bad", "Brain", br.groq_ready ? ((br.groq_models || []).find((m) => m.id === br.groq_model) || {}).name + " on Groq" : "Groq: no key in sanad/groq.key");
+  if ((br.engine || "").startsWith("provider:")) add("ok", "Brain", br.engine_name + " selected");
+  else if (br.engine === "groq") add(br.groq_ready ? "ok" : "bad", "Brain", br.groq_ready ? ((br.groq_models || []).find((m) => m.id === br.groq_model) || {}).name + " on Groq" : "Groq: no key in sanad/groq.key");
   else if (br.engine === "claude") add(br.claude_alive ? "ok" : "warn", "Brain", `Claude ${br.claude_model || ""} ${br.claude_alive ? "ready" : "starting"}`);
   else add(br.server ? (br.loaded ? "ok" : "") : "warn", "Brain", br.server ? (br.loaded ? localName() + " loaded" : localName() + " unloaded (loads when called)") : "Bionic offline: Claude Haiku answers instead");
   add(n.active ? "busy" : "", "Night mode", n.active ? `On (${n.style === "dim" ? "dim clock" : "screen off"})${n.until ? " until " + n.until : ""}` : n.next_start ? `Off · starts ${n.next_start}` : "Off",
@@ -291,7 +293,7 @@ function renderSessions() {
   const lbl = { working: "Working", waiting: "Waiting for input", done: "Done", idle: "Idle" };
   const shown = oSessAll ? ss : ss.slice(0, O_SESS_MAX);
   oSet($("sessions"), ss.length ? shown.map((s) => `<div class="sess${s.state === "waiting" ? " waiting" : ""}"><span aria-hidden="true" class="dotc ${s.state === "working" ? "busy" : s.state === "waiting" ? "warn" : s.state === "done" ? "ok" : ""}">${s.state === "waiting" ? "!" : ""}</span>
-    <div class="b2"><div><b>${s.kind === "codex" ? "Codex" : "Claude"}</b>${s.kind === "claude" && s.profile && s.profile !== "default" ? " · " + esc(s.profile) : ""}${s.project ? ' · <bdi dir="auto">' + esc(s.project) + "</bdi>" : ""}</div>
+    <div class="b2"><div><b>${esc(s.agent_name || (s.kind === "codex" ? "Codex" : "Claude"))}</b>${s.kind === "claude" && s.profile && s.profile !== "default" ? " · " + esc(s.profile) : ""}${s.project ? ' · <bdi dir="auto">' + esc(s.project) + "</bdi>" : ""}</div>
     <div class="muted" style="font-size:0.75rem" dir="auto" title="${esc(s.prompt || "")}">${esc(s.prompt || "")}</div></div>
     <div class="st ${esc(s.state)}">${lbl[s.state] || esc(s.state)}<br><span class="dim" title="Since the last session update">${dur(Math.max(0, Math.floor(Date.now() / 1000 - s.ts)))}</span></div></div>`).join("")
     : `<div class="empty">No Claude Code or Codex sessions running</div>`);

@@ -25,6 +25,7 @@ Claude Code shows its own prompt on the PC at the same time; whichever answer co
 """
 from __future__ import annotations
 
+import agent_registry
 import asyncio
 import secrets
 import time
@@ -109,7 +110,7 @@ def on_hook(src: str, payload: dict) -> dict | None:
     if PurePath(cwd or ".").name == ".jarvis":
         return None                                        # Jarvis's own helper calls
     project = PurePath(cwd).name if cwd else ""
-    who = "Codex" if src == "codex" else "Claude"
+    who = agent_registry.label(src)
     kind = title = text = ""
     if event == "PermissionRequest":
         tool = str(payload.get("tool_name") or "")
@@ -184,7 +185,7 @@ def attach(src: str, payload: dict, info: dict) -> dict | None:
     key = key_of(src, payload)
     cwd = str(payload.get("cwd") or "")
     project = PurePath(cwd).name if cwd else ""
-    who = "Codex" if src == "codex" else "Claude"
+    who = agent_registry.label(src)
     ti = payload.get("tool_input") or {}
     if info.get("kind") == "question":
         qs = questions_of(ti)

@@ -4,6 +4,7 @@ status pings (async) + a blocking PermissionRequest hook so prompts can be answe
 Usage:  uv run --project hub python install_hooks.py [--remove]
 Backups of each file go to sanad/backups/ before any change. Re-running is safe (idempotent).
 """
+import os
 import json
 import shutil
 import sys
@@ -17,10 +18,9 @@ APPROVAL_MARK = "/api/hooks/permission"   # the blocking Allow / Deny hook (Clau
 APPROVAL_WAIT = 620          # seconds; the hub gives up first (approvals.timeout_seconds, max 600)
 
 TARGETS = {
-    "default": HOME / ".claude" / "settings.json",
-    "work": HOME / ".claude-work" / "settings.json",
-    "home": HOME / ".claude-home" / "settings.json",
-    "codex": HOME / ".codex" / "hooks.json",
+    "default": Path(os.environ.get("CLAUDE_CONFIG_DIR") or HOME / ".claude") / "settings.json",
+    **{p.name[8:]: p / "settings.json" for p in HOME.glob(".claude-*") if p.is_dir()},
+    "codex": Path(os.environ.get("CODEX_HOME") or HOME / ".codex") / "hooks.json",
 }
 
 CLAUDE_EVENTS = ["UserPromptSubmit", "PostToolUse", "PermissionRequest", "Notification", "Stop", "SessionEnd"]
@@ -46,14 +46,15 @@ def is_ours(group: dict) -> bool:
 
 
 def update(src: str, path: Path, remove: bool) -> None:
-    if not path.exists():
+    if not path.exists() and (remove or not path.parent.is_dir()):
         print(f"skip {src}: {path} not found")
         return
     backup_dir = APP / "backups"
     backup_dir.mkdir(exist_ok=True)
-    shutil.copy2(path, backup_dir / f"{src}-{path.name}.{time.strftime('%Y%m%d-%H%M%S')}.bak")
+    if path.exists():
+        shutil.copy2(path, backup_dir / f"{src}-{path.name}.{time.strftime('%Y%m%d-%H%M%S')}.bak")
 
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
     hooks = data.setdefault("hooks", {})
     events = CODEX_EVENTS if src == "codex" else CLAUDE_EVENTS
 
@@ -75,11 +76,14 @@ def update(src: str, path: Path, remove: bool) -> None:
             hooks["PermissionRequest"].append({"matcher": "", "hooks": [
                 {"type": "command", "command": approval_cmd(src), "timeout": APPROVAL_WAIT + 10}]})
 
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp = path.with_name(path.name + ".sanad-tmp")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.replace(path)
     print(f"{'removed' if remove else 'installed'} {src}: {path}")
 
 
 if __name__ == "__main__":
     remove = "--remove" in sys.argv
     for src, path in TARGETS.items():
-        update(src, path, remove)
+        if "--agent" not in sys.argv or sys.argv[-1] == ("codex" if src == "codex" else "claude"):
+            update(src, path, remove)

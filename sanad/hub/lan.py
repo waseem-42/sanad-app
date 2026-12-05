@@ -3,6 +3,8 @@
 gateway() = the router (the default route's next hop, from Windows' own routing table), prefix() = its /24
 ("192.168.1."), the shape almost every home router hands out. Cached for a minute; "192.168.1.1" when the PC is
 offline or the lookup fails. Tests replace gateway()."""
+from urllib.parse import urlsplit
+import re
 import ctypes
 import socket
 import struct
@@ -48,3 +50,18 @@ def is_home_device(ip: str) -> bool:
     if len(parts) != 4 or not all(p.isdigit() and (p == "0" or not p.startswith("0")) and int(p) <= 255 for p in parts):
         return False
     return ip.startswith(prefix()) and 0 < int(parts[3]) < 255
+
+def router_address(value: str) -> str:
+    """Canonical origin. Paths and embedded credentials do not belong in a router address."""
+    value = value.strip()
+    if not value:
+        return ""
+    try:
+        u = urlsplit(value if "://" in value else "http://" + value)
+        if (u.scheme in ("http", "https") and u.hostname and not u.username and u.password is None
+                and u.path in ("", "/") and not u.query and not u.fragment and u.port != 0
+                and re.fullmatch(r"[A-Za-z0-9.:[\]-]+", u.netloc)):
+            return u.scheme + "://" + u.netloc.lower()
+    except ValueError:
+        pass
+    raise ValueError("Enter a router IP or an http(s) address, with an optional port.")

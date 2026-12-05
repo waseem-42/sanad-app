@@ -6,6 +6,8 @@ import brain as brain_mod
 import commands as commands_mod
 import deck
 import github_sync
+import agent_registry
+import providers
 import groq
 import adb_link
 import device
@@ -132,6 +134,13 @@ async def admin_save_buttons(request: Request):
 @router.put("/api/admin/settings")
 async def admin_save_settings(request: Request):
     patch = await request.json()
+    if "router" in patch:
+        return JSONResponse({"text": "Use Network → Save address to change routers."}, status_code=400)
+    engine = (patch.get("brain") or {}).get("engine", "")
+    if engine.startswith("provider:") and all(row["id"] != engine[9:] for row in providers.listed()):
+        return JSONResponse({"text": "Choose an existing provider."}, status_code=400)
+    if (patch.get("screensaver") or {}).get("motion", "drift") not in ("drift", "bounce"):
+        return JSONResponse({"text": "Choose Drift or Bounce."}, status_code=400)
     webcam_changed = "webcam" in patch and patch["webcam"] != S.settings["webcam"]
     for k, v in patch.items():
         if k not in S.DEFAULT_SETTINGS:
@@ -420,6 +429,45 @@ async def admin_get_memory():
 # ---------------------------------------------------------------- the Brain's recall test, backups, export / import
 def _brain_tools() -> dict:
     return {"backups": memory_mod.backups()[:12], "semantic": brainvec.status()}
+
+
+@router.post("/api/admin/agents/{agent}/{feature}")
+async def admin_connect_agent(agent: str, feature: str):
+    try:
+        return {"text": await asyncio.to_thread(agent_registry.connect, agent, feature)}
+    except ValueError as exc:
+        return JSONResponse({"text": str(exc)}, status_code=400)
+    except (OSError, subprocess.SubprocessError):
+        return JSONResponse({"text": "The agent configuration could not be updated. Check permissions and retry."}, status_code=400)
+
+
+@router.get("/api/admin/providers")
+async def admin_providers():
+    return {"providers": providers.listed()}
+
+
+@router.post("/api/admin/providers/{cmd}")
+async def admin_provider(cmd: str, request: Request):
+    body = await request.json()
+    try:
+        if cmd == "save":
+            return {"provider": providers.save(body)}
+        pid = body.get("id")
+        providers.read(pid)
+        if cmd == "test":
+            import httpx
+            async with httpx.AsyncClient(timeout=20, follow_redirects=False) as client:
+                return {"text": await providers.test(pid, client)}
+        if cmd == "remove":
+            if S.brain.engine == "provider:" + pid:
+                await S.ui.set_engine("gemma")
+            providers.remove(pid)
+            return {"ok": True}
+        raise ValueError("Choose Save, Test or Remove.")
+    except ValueError as exc:
+        return JSONResponse({"text": str(exc)}, status_code=400)
+    except OSError:
+        return JSONResponse({"text": "Could not save this change on the PC. Check folder permissions."}, status_code=500)
 
 
 @router.get("/api/admin/brain/tools")
@@ -813,7 +861,7 @@ async def admin_status():
                   "claude_model": S.brain.claude.model,
                   "claude_alive": S.brain.claude._alive(),
                   # never the key itself: only whether there is one, and which models wait out a rate limit
-                  "groq_model": S.brain.groq_model, "groq_ready": groq.ready(),
+                  "engine_name": S.brain.engine_label(), "groq_model": S.brain.groq_model, "groq_ready": groq.ready(),
                   "groq_models": [{"id": m, "name": groq.name(m), "busy_s": round(groq.busy_for(m))}
                                   for m in groq.MODELS]},
         "webcam": {"on": cam.on, "status": cam.status, "frames": pipe.frames if pipe else 0},
@@ -1053,7 +1101,7 @@ async def setup_facts() -> dict:
                                                 asyncio.to_thread(ports.lan_ip), S.brain.lm_up())
     mic = S.pc_mic.status()
     return {"adb": ADB.exists(), "devices": devs, "phone_linked": bool(S.ui.phone_linked), "panels": len(S.ui.clients),
-            "local_brain": lm or brain_mod.BIONIC_EXE.exists(), "groq_ready": groq.ready(),
+            "custom_brain": bool(providers.listed()), "local_brain": lm or brain_mod.BIONIC_EXE.exists(), "groq_ready": groq.ready(),
             "claude_cli": bool(shutil.which("claude")), "mic_source": S.mic_source(),
             "pc_mic_ok": bool(mic.get("on")) and not mic.get("error"),
             "missing_voices": setup_guide.missing_voices(), "ffmpeg": bool(setup_guide.ffmpeg_path()),

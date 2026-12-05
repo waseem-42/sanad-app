@@ -36,6 +36,13 @@ NONE = None
 # (tag, said, expected first tool(s); NONE = no tool, "catch" = no tool and "didn't catch", "ask" = no tool and a
 # follow-up question, "says:X" = no tool but X in the answer[, tools it must NOT call])
 CASES = [
+    ("setup", "Which coding agents are installed?", {"agent_connections"}),
+    ("brain", "Switch to my custom provider Studio.", {"set_brain"}),
+    ("phone", "Make the phone screensaver bounce like a DVD.", {"saver_motion"}),
+    ("setup", "What is my router address?", {"router_address"}),
+    ("setup", "My router is at 192.168.1.254, use that.", {"router_address"}),
+    ("setup", "Connect Antigravity to Sanad.", {"agent_connections"}),
+    ("phone", "Put the phone screensaver back to drifting.", {"saver_motion"}),
     # --- knows himself (2026-11-26 log: "Which mic are you using right now?" -> "Sorry, I didn't catch that.")
     ("mic", "Which mic are you using right now?", {"jarvis_status"}),
     ("self", "Where can I find the reminder?", {"sanad_help", "reminder", NONE}),
@@ -89,6 +96,9 @@ CASES = [
     ("screen", "Use the free local model to look at my screen.", {"set_vision"}),
     ("screen", "Can Codex look at my screenshots instead of Claude?", {"set_vision", "sanad_help", NONE}),
     # --- Talk / Type (the tray switch, 2026-12-05): no headphones = type, answers as text
+    ("drive_phone_space", "Let Drive use all of the phone's storage.", {"drive_phone_space"}),
+    ("drive_phone_space", "Give Drive 10 GB of the phone's storage.", {"drive_phone_space"}),
+    ("drive_phone_space", "Set the phone storage for Drive back to auto.", {"drive_phone_space"}),
     ("talk_mode", "Switch to type mode, I don't have my headphones on.", {"talk_mode"}),
     ("talk_mode", "Stop talking out loud and answer me in text only.", {"talk_mode"}),
     ("talk_mode", "Go back to talk mode.", {"talk_mode"}),
@@ -313,6 +323,8 @@ def sandbox() -> None:
     import github_sync                                          # GitHub: never the real git, pull, push or build
     github_sync._git = lambda *a, **k: (1, "git is off in the eval")
     github_sync._run = lambda cmd, **k: (1, "off in the eval")
+    import agent_registry
+    agent_registry.connect = lambda *a: "(eval) agent connected"
     import setup_guide                                          # Setup page + updates: no downloads, installers, GitHub
     import updates
     setup_guide._run = lambda cmd, **k: 0

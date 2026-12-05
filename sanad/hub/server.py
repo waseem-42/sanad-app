@@ -56,6 +56,8 @@ import kiosk
 import night as night_mod
 import onair
 import discordmute
+import router as router_mod
+import providers
 import groq
 import pcaudio
 import pcmic
@@ -116,7 +118,8 @@ DEFAULT_SETTINGS = {
     "voice_volume": 250,             # Jarvis loudness on the PC in % (100 = normalized, up to 400 = very loud, below 100 = quieter)
     "tts": dict(tts.DEFAULT),        # Jarvis's voice: engine kokoro (natural) | piper (old, robotic); Kokoro voice name; speed 0.6-1.5
     "voice_volume_phone": 250,       # same, when Jarvis speaks from the phone (Android 7 has no `media volume` to set it there)
-    "screensaver": {"mode": "idle", "idle_minutes": 5, "every_minutes": 15, "show_seconds": 60,
+    "router": {"address": ""},  # empty uses the detected default gateway
+    "screensaver": {"motion": "drift", "mode": "idle", "idle_minutes": 5, "every_minutes": 15, "show_seconds": 60,
                     "fit": "fill",              # fill = full screen (crop) | fit = full screen (no crop) | drift = small, moving
                     "clock": "off",             # clock over the screensaver: off | small | big
                     "clock_date": True, "clock_prayer": False,
@@ -201,6 +204,7 @@ def save_settings(s: dict) -> None:
 
 
 settings = load_settings()
+router_mod.router.configure(settings["router"]["address"])
 learn.configure(lambda: settings, save_settings, lambda: _learn_changed())
 brainbox.configure(lambda: settings)
 brainvec.configure(lambda: settings)
@@ -526,6 +530,24 @@ class UIHub:
         parts.append(f"your voice plays on the {settings.get('speaker', 'pc')}")
         return "; ".join(parts)
 
+    async def router_address(self, address=None):
+        if address is not None:
+            try:
+                router_mod.router.configure(address)
+            except ValueError as exc:
+                return str(exc)
+            settings["router"]["address"] = router_mod.lan.router_address(address)
+            save_settings(settings)
+        return "Router address is " + router_mod.router.address
+
+    async def saver_motion(self, motion):
+        if motion not in ("drift", "bounce"):
+            return "Choose Drift or Bounce."
+        settings["screensaver"]["motion"] = motion
+        save_settings(settings)
+        await self.push_settings()
+        return "The screensaver now uses " + motion + "."
+
     async def set_engine(self, engine: str, model: str | None = None) -> str:
         """Voice: "change the model to Gemma" / "switch to Claude" (same as admin → Jarvis → Thinks with)."""
         b = settings["brain"]
@@ -535,6 +557,8 @@ class UIHub:
         save_settings(settings)
         await asyncio.to_thread(apply_brain, True)
         await self.event("brain", f"Brain: {brain.engine_label()} (voice)")
+        if engine.startswith("provider:"):
+            return "Jarvis now uses " + brain.engine_label() + "."
         if engine == "claude":
             return f"Okay, I'm thinking with Claude {brain.claude.model.title()} now."
         if engine == "groq":
@@ -993,6 +1017,14 @@ class UIHub:
 
     async def push_settings(self) -> None:
         await self.send_all(self.settings_msg())
+
+    async def drive_phone_space(self, gb) -> str:
+        """Jarvis's drive_phone_space: how much of the desk phone's own storage Drive may use (routes_net.set_phone_gb)."""
+        import routes_net
+        try:
+            return routes_net.set_phone_gb(gb if gb not in (None, "") else "auto")
+        except ValueError as e:
+            return str(e)
 
     async def set_talk_mode(self, mode: str) -> str:
         """Talk / Type (2026-12-05, user: "change if I talk or type, because sometimes I don't put my headphones on").
@@ -1771,7 +1803,9 @@ def apply_brain(restart: bool = False) -> None:
     brain.set_vision((settings.get("vision") or {}).get("engine") or "claude")   # warms the eyes
     brain.local_model = b.get("local_model") or ""
     brain.groq_model = b.get("groq_model") if b.get("groq_model") in groq.MODELS else groq.DEFAULT
-    if brain.engine == "groq":
+    if brain.engine.startswith("provider:"):
+        threading.Thread(target=brain.claude.stop, daemon=True).start()
+    elif brain.engine == "groq":
         threading.Thread(target=brain.claude.stop, daemon=True).start()
         log.info("brain: Groq %s (%s)", brain.groq_model, "key found" if groq.ready() else "NO KEY: sanad/groq.key")
     elif brain.engine == "claude":

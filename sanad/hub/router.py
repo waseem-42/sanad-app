@@ -17,6 +17,7 @@ blacklist (router: Security > WLAN MAC Filter), on both Wi-Fi networks at once.
   only device with real usage is this PC (psutil, its network card on the router's /24).
 All calls are blocking (urllib); run them with asyncio.to_thread.
 """
+from html.parser import HTMLParser
 import base64
 import json
 import logging
@@ -55,7 +56,12 @@ class RouterError(Exception):
     pass
 
 
+UNSUPPORTED = ("Wi-Fi devices and blocked websites need a Huawei HG8145-family router with compatible firmware. "
+               "Check the router address. Open ports works separately on routers with UPnP enabled.")
+
 ERRORS = {
+    "unsupported": UNSUPPORTED,
+    "address_changed": "The router address changed. Refresh before signing in.",
     "full:2.4G": "The 2.4G block list is full (8 addresses max). Unblock another device first.",
     "full:5G": "The 5G block list is full (8 addresses max). Unblock another device first.",
     "verify": "The router didn't save the change. Refresh and try again.",
@@ -64,10 +70,10 @@ ERRORS = {
 
 def error_text(e: Exception) -> str:
     if isinstance(e, RouterError):
-        return ERRORS.get(str(e), "Router error: " + str(e))
+        return ERRORS.get(str(e), "The router could not complete the change. Refresh and try again.")
     if isinstance(e, (urllib.error.URLError, OSError)):
-        return f"Can't reach the router at {lan.gateway()}."
-    return "Unexpected error: " + str(e)
+        return f"Can't reach the router at {router.address}."
+    return "Could not read the router response. Check the address and try again."
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -83,7 +89,42 @@ def norm_mac(m):
     return m.strip().upper().replace("-", ":")
 
 
+class _TokenField(HTMLParser):
+    value = ""
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "input" and any((a.get(k) or "").lower() in ("hwonttoken", "onttoken", "x.x_hw_token")
+                                  for k in ("id", "name")):
+            self.value = a.get("value") or ""
+
+
+def parse_login_token(raw):
+    raw = raw.strip().lstrip("\ufeff").strip()
+    field = _TokenField()
+    field.feed(raw)
+    if field.value:
+        raw = field.value
+    else:
+        try:
+            obj = json.loads(raw)
+            if isinstance(obj, str):
+                raw = obj
+            elif isinstance(obj, dict):
+                raw = next((v for k, v in obj.items() if k.lower() in ("token", "randcount", "x.x_hw_token")), "")
+        except ValueError:
+            match = re.fullmatch(r"""(?:var\s+)?(?:token|randcount)\s*=\s*['"]([^'"]+)['"]\s*;?""", raw, re.I)
+            raw = match[1] if match else raw.strip("'")
+    if isinstance(raw, str) and re.fullmatch(r"[A-Za-z0-9_+=/-]{8,256}", raw):
+        return raw
+    raise RouterError("unsupported")
+
+
 def _token(html):
+    field = _TokenField()
+    field.feed(html)
+    if field.value:
+        return field.value
     m = re.search(r'id="hwonttoken"\s+value="([0-9a-fA-F]+)"', html) or \
         re.search(r'name="onttoken"[^>]*value="([0-9a-fA-F]+)"', html)
     if not m:
@@ -284,10 +325,10 @@ def rename(macs, name):
     os.replace(tmp, NAMES_FILE)
 
 
-def save_login(user, password):
+def save_login(user, password, origin=None):
     """Remember the login for one-click sign-in. DPAPI ties the blob to this Windows account."""
     import win32crypt
-    data = json.dumps({"user": user, "password": password}).encode("utf-8")
+    data = json.dumps({"user": user, "password": password, "origin": origin or router.address}).encode("utf-8")
     LOGIN_FILE.write_bytes(win32crypt.CryptProtectData(data, "Sanad router login", None, None, None, 0))
     log.info("router login saved (encrypted) for %s", user)
 
@@ -301,7 +342,9 @@ def load_login():
         import win32crypt
         _, data = win32crypt.CryptUnprotectData(blob, None, None, None, 0)
         d = json.loads(data.decode("utf-8"))
-        return d["user"], d["password"]
+        if d.get("origin", "http://" + lan.gateway()) == router.address:
+            return d["user"], d["password"]
+        return None
     except Exception as e:
         log.warning("saved router login unreadable: %r", e)
         return None
@@ -323,18 +366,28 @@ def forget_login():
 class Router:
     def __init__(self):
         self.lock = threading.RLock()
+        self.address = "http://" + lan.gateway()
         self.opener = urllib.request.build_opener(_NoRedirect)
         self.cookies = {}                   # every cookie the router sets, by name
         self.logged_in = False
         self.wifi_rate = Rate()
 
+    def configure(self, address):
+        address = lan.router_address(address) or "http://" + lan.gateway()
+        with self.lock:
+            if self.address != address:
+                self.cookies.clear()
+                self.logged_in = False
+                self.wifi_rate = Rate()
+                self.address = address
+
     def _req(self, method, path, data=None, timeout=20):
         body = None
         if data is not None:
             body = (data if isinstance(data, str) else urllib.parse.urlencode(data)).encode()
-        req = urllib.request.Request("http://" + lan.gateway() + path, data=body, method=method)
+        req = urllib.request.Request(self.address + path, data=body, method=method)
         req.add_header("User-Agent", "Mozilla/5.0 (Sanad)")
-        req.add_header("Referer", "http://" + lan.gateway() + "/index.asp")
+        req.add_header("Referer", self.address + "/index.asp")
         if body is not None:
             req.add_header("Content-Type", "application/x-www-form-urlencoded")
         if self.cookies:
@@ -361,9 +414,7 @@ class Router:
         with self.lock:
             self.logged_in = False
             self.cookies = {"Cookie": "body:Language:english:id=-1"}   # what the login page sets
-            token = self._req("POST", "/asp/GetRandCount.asp", "").strip()
-            if not re.fullmatch(r"[0-9a-fA-F]{8,}", token):
-                raise RouterError("unexpected login token")
+            token = parse_login_token(self._req("POST", "/asp/GetRandCount.asp", ""))
             pre = dict(self.cookies)
             resp = self._req("POST", "/login.cgi", {
                 "UserName": user,
@@ -386,6 +437,17 @@ class Router:
             log.info("router login failed: cookies set=%s resp_len=%d LoginTimes=%s FailStat=%s lock=%s",
                      changed, len(resp), var("LoginTimes"), var("FailStat"), left)
             return {"ok": False, "locked_seconds": left, "attempts": var("LoginTimes")}
+
+    def sign_in(self, address, user, password, remember=False):
+        with self.lock:
+            if address != self.address:
+                raise RouterError("address_changed")
+            if password is None:
+                return self.login_saved()
+            result = self.login(user, password)
+            if result["ok"] and remember:
+                save_login(user, password, self.address)
+            return result
 
     def login_saved(self):
         """One-click login with the saved password. A rejected saved password is deleted

@@ -461,10 +461,11 @@ function renderPills() {
   const br = status.brain || {};
   const model = br.model || br.local_model || "";
   const family = /qwen/i.test(model) ? "Qwen" : /gemma/i.test(model) ? "Gemma" : "model";
-  const name = br.engine === "claude" ? "Claude" : br.engine === "groq" ? "Groq" : "Local " + family;
+  const custom = (br.engine || "").startsWith("provider:");
+  const name = custom ? br.engine_name : br.engine === "claude" ? "Claude" : br.engine === "groq" ? "Groq" : "Local " + family;
   const available = br.engine === "claude" ? br.claude_alive : br.engine === "groq" ? br.groq_ready : br.loaded;
-  const label = br.engine === "groq" ? (available ? "ready" : "not configured") : (available ? "loaded" : "unloaded");
-  const detail = br.engine === "claude" ? br.claude_model : br.engine === "groq" ? br.groq_model : model;
+  const label = custom ? "selected" : br.engine === "groq" ? (available ? "ready" : "not configured") : (available ? "loaded" : "unloaded");
+  const detail = custom ? "OpenAI-compatible provider" : br.engine === "claude" ? br.claude_model : br.engine === "groq" ? br.groq_model : model;
   /* a local model unloaded after idle is the designed state ("Free the GPU after"), not a warning; only a brain
      that can't answer (Groq without a key) is */
   connectionPill("p-brain", available ? "ok" : br.engine === "groq" ? "warn" : "", name + " · " + label,

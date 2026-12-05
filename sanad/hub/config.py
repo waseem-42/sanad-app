@@ -61,6 +61,7 @@ DRIVE_TLS_DIR = APP_DIR / "drive_tls"                  # tls_ip.DIR: Let's Encry
 MODELS_DIR = APP_DIR / "models"                        # tts.MODELS: Kokoro / Piper voices (downloads)
 POCKET_APK = APP_DIR / "android" / "build" / "Sanad-Pocket.apk"   # served at /pocket.apk (android/build.ps1)
 # Secrets (gitignored; never log them or send them to a page):
+PROVIDER_DIR = APP_DIR / "providers"                  # one private .key file per OpenAI-compatible brain
 GROQ_KEY_FILE = APP_DIR / "groq.key"                   # groq.KEY_FILE
 DRIVE_SECRET_FILE = APP_DIR / "drive_secret.key"       # drive.SECRET_FILE: signs Drive password cookies
 DRIVE_CARD_KEY_FILE = APP_DIR / "drive_card.key"       # phonestore.KEY_FILE: memory-card encryption key (if turned on)

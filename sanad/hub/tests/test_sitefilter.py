@@ -382,7 +382,8 @@ def test_routes_refuse_bad_requests(client, fake):
 
 def test_routes_login_and_router_errors(client, fake, monkeypatch):
     monkeypatch.setattr(R.router, "logged_in", False)
-    assert client.get("/api/admin/sites").json() == {"logged_in": False, "saved_user": "root"}
+    state = client.get("/api/admin/sites").json()
+    assert state.pop("address").startswith("http://") and state == {"logged_in": False, "saved_user": "root"}
     r = client.post("/api/admin/sites/block", json={"site": "example.com"})
     assert r.status_code == 401 and r.json()["login"]
     monkeypatch.setattr(R.router, "logged_in", True)

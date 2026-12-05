@@ -38,6 +38,7 @@ CARD_RESERVE = 100 * 1024 ** 2         # keep this much free on the card
 INT_RESERVE = 1024 ** 3                # never leave the phone itself with less than this
 QUOTA = 5 * 1024 ** 3                  # how much of the phone's own storage Sanad may use (main sets it)
 QUOTA_AUTO = True                      # settings drive.phone_gb = "auto": AUTO_SHARE of whatever phone is plugged in
+QUOTA_ALL = False                      # drive.phone_gb = "all": all of it (room() still leaves INT_RESERVE free)
 AUTO_SHARE = 0.5
 CREATE_NO_WINDOW = 0x08000000
 _card = {"path": None, "at": 0.0, "fat32": False}
@@ -239,14 +240,14 @@ def _used_int():
 
 def quota(fs_total: int | None = None) -> int:
     """Bytes of the phone's own storage Sanad may use: a fixed size, or (auto) a share of this phone's storage."""
-    if not QUOTA_AUTO:
+    if not QUOTA_AUTO and not QUOTA_ALL:
         return QUOTA
     if fs_total is None:
         try:
             fs_total = _statfs(INT_BASE)[1]
         except Exception:
             return 0
-    return int(fs_total * AUTO_SHARE)
+    return int(fs_total if QUOTA_ALL else fs_total * AUTO_SHARE)
 
 
 def room(vol) -> int:

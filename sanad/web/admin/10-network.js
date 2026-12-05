@@ -17,12 +17,25 @@ function netSection(s) {
   if (tab === "network") s === "ports" ? loadPorts() : netLoadRouter(s);
 }
 async function netApi(cmd, body) {
+  if (cmd === "login") body.address = $("net-address").value.trim();
   const r = await fetch("/api/admin/router/" + cmd, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && j.login) netHideRouterLists();
   if (!r.ok) throw new Error(j.text || r.statusText || "Request failed");
   return j;
 }
+$("net-address").oninput = () => { $("net-address").dataset.edited = "1"; };
+$("net-address-save").onclick = async function () {
+  this.disabled = true;
+  try {
+    const j = await netApi("address", { address: $("net-address").value });
+    $("net-address").value = j.address;
+    delete $("net-address").dataset.edited;
+    await netLoadRouter(netSec);
+    toast("Router address saved", "ok");
+  } catch (e) { toast(e.message, "err"); }
+  finally { this.disabled = false; }
+};
 function netHideRouterLists() {
   net = st = null;
   $("net-main").hidden = $("st-main").hidden = $("net-who").hidden = true;
@@ -76,6 +89,7 @@ async function netLoadRouter(section, quiet) {
     const j = await r.json().catch(() => ({}));
     if (!current()) return;
     if (r.status === 401 || j.logged_in === false) {
+      if (j.address && document.activeElement !== $("net-address") && !$("net-address").dataset.edited) $("net-address").value = j.address;
       if ($("net-login").hidden || netSavedUser !== (j.saved_user || null)) netShowLogin(j.saved_user);
     } else {
       if (!r.ok || j.logged_in !== true) throw new Error(j.text || r.statusText || "Couldn't read the router.");

@@ -98,11 +98,12 @@ def steps(f: dict, settings: dict) -> list[dict]:
              "Chrome asks for the microphone (and camera): press Allow, so Jarvis can hear you."],
         go="phone", action={"do": "open_panel", "label": "Open on the phone"} if f.get("phone_linked") else None)
     brains = [n for n, ok in (("a local model", f.get("local_brain")), ("Groq", f.get("groq_ready")),
-                              ("Claude", f.get("claude_cli"))) if ok]
+                              ("your custom provider", f.get("custom_brain")), ("Claude", f.get("claude_cli"))) if ok]
     add("brain", "Give Jarvis a brain", True, brains,
         ("Jarvis can think with " + " and ".join(brains) + "." if brains else
          "Jarvis needs an AI to understand you. Pick one (or more: the others are backups)."),
         how=["Free and fast: make a key at console.groq.com (API Keys → Create) and paste it below.",
+             "Custom API: Jarvis → Brain → Custom AI providers. Enter the base URL, model ID and optional key, then test and select it.",
              "Free and private: LM Studio with a small model (e.g. Qwen 3.5 4B), server on port 1235.",
              "Claude: install Claude Code and sign in (then type claude once in a terminal)."],
         go="voice", action={"do": "groq_key", "label": "Save Groq key", "input": "gsk_…"})
@@ -141,9 +142,10 @@ def steps(f: dict, settings: dict) -> list[dict]:
     add("tailscale", "Use Sanad away from home", False, f.get("tailscale"),
         "Install Tailscale (tailscale.com) on this PC and your phone, signed in to the same account. Never "
         "port-forward 8765.", go="remote")
-    add("hooks", "Claude Code / Codex on the panel", False, f.get("hooks"),
-        "Shows what your AI coding agents are doing, and lets you answer their questions from your phone.",
-        action=None if f.get("hooks") else {"do": "hooks", "label": "Connect Claude Code / Codex"})
+    add("hooks", "Connect your AI agents", False, f.get("hooks"),
+        "Open Skills & MCP to see detected coding agents. Choose Connect activity for session updates or Add Sanad MCP for hub status.", go="skills")
+    add("router", "Connect your router", False, (settings.get("router") or {}).get("address"),
+        "Network detects your default gateway. Save another address if needed. Device and website controls need a supported Huawei router. Open ports uses UPnP.", go="network")
     add("webcam", "Phone camera as a webcam", False, f.get("obs"),
         "Install OBS Studio (it brings the virtual camera), then turn the webcam on in Phone → Webcam.", go="cam")
     return out

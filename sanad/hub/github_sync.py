@@ -17,6 +17,7 @@ import re
 import socket
 import subprocess
 import sys
+import json
 import threading
 import time
 
@@ -30,7 +31,7 @@ _lock = threading.Lock()
 
 # never leaves the PC, whatever .gitignore says (a second line of defence)
 FORBIDDEN = re.compile(
-    r"(\.key$|\.dat$|\.p12$|\.jks$|\.keystore$|\.pem$|(^|/)signing/|password\.txt$|(^|/)\.env(\.|$)|"
+    r"((^|/)providers/|\.key$|\.dat$|\.p12$|\.jks$|\.keystore$|\.pem$|(^|/)signing/|password\.txt$|(^|/)\.env(\.|$)|"
     r"remote_devices\.json$|(^|/)sanad/memory\.json$|(^|/)sanad/brain_box/|tasks\.sqlite3$|(^|/)root-tools/|(^|/)a7/backup-|"
     r"(^|/)sanad/brain_backups/|memory_vectors\.json$|memory_learn\.json$|journal\.jsonl$|sanad-brain-\d+\.json$|"
     r"backup-efs|(^|/)(efs|cpefs|m9kefs)[^/]*$|imei)", re.I)
@@ -67,6 +68,13 @@ def _out(*args: str, timeout: float = 60) -> str:
 def _local_secrets() -> list[str]:
     """The values of this PC's own key files (never logged or returned): a copy of one anywhere = stop."""
     vals = []
+    for path in (APP_DIR / "providers").glob("*"):
+        try:
+            value = json.loads(path.read_text(encoding="utf-8")).get("key")
+            if value:
+                vals.append(value)
+        except (ValueError, OSError):
+            pass
     for f in [*APP_DIR.glob("*.key"), APP_DIR / "android" / "signing" / "password.txt"]:
         try:
             text = f.read_text(encoding="utf-8")

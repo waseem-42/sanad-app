@@ -2,10 +2,10 @@
 /* Sanad admin page, part 4 of 14 (classic scripts loaded in order by admin.html; they share one
    global scope, so later files may use what earlier ones declare). */
 /* ================================================================ voice */
-const V_ROUTE = { quick: "Quick", gemma: "Local", local: "Local", groq: "Groq", claude: "Claude", haiku: "Claude", codex: "Codex",
+const V_ROUTE = { custom: "Custom provider", quick: "Quick", gemma: "Local", local: "Local", groq: "Groq", claude: "Claude", haiku: "Claude", codex: "Codex",
   "pc sound": "Quick", speaker: "Quick", button: "Quick", command: "Quick", repeat: "Quick",
   approval: "Quick", power: "Quick", adhan: "Quick" };
-const V_AI = ["gemma", "local", "groq", "claude", "haiku", "codex"];
+const V_AI = ["custom", "gemma", "local", "groq", "claude", "haiku", "codex"];
 /* answers that mean Jarvis didn't get it: the bubble is marked and what you said gets a Fix button */
 const V_MISS = /^Sorry, I didn't (catch|get|do) that|^Sorry, I didn't catch|^I couldn't find a command called/;
 let vSec = "brain", vAskLast = "", vWarmed = 0;
@@ -284,7 +284,10 @@ function vBrainUi() {
   let cls, label, now;
   const gm = (br.groq_models || []), gName = (gm.find((m) => m.id === br.groq_model) || {}).name || "Groq";
   const gBusy = gm.filter((m) => m.busy_s > 0);
-  if (engine === "groq") {
+  if (engine.startsWith("provider:")) {
+    cls = ""; label = br.engine_name || "Custom provider";
+    now = "Questions go to " + esc(label) + ". If unavailable, Jarvis tries the local server, then Claude.";
+  } else if (engine === "groq") {
     const backup = br.server ? esc(localName()) : model;
     cls = !br.groq_ready ? "bad" : gBusy.length === gm.length ? "warn" : "ok";
     label = !br.groq_ready ? "Groq · no key" : gName + (gBusy.length === gm.length ? " · limit, back soon" : " · ready");
@@ -308,8 +311,8 @@ function vBrainUi() {
   if (la && la.secs != null) now += `<br>Last answer: ${la.route ? `<b>${V_ROUTE[la.route]}</b>, ` : ""}${vSecs(la.secs)}, ${ago(la.ts)}.`;
   $("v-brain-now").innerHTML = now;
   const ct = $("v-cmodel-tag");
-  ct.textContent = engine === "claude" ? "answers" : !br.server && engine !== "groq" ? "answers now" : "backup";
-  ct.classList.toggle("on", engine === "claude" || (!br.server && engine !== "groq"));
+  ct.textContent = engine === "claude" ? "answers" : !br.server && engine === "gemma" ? "answers now" : "backup";
+  ct.classList.toggle("on", engine === "claude" || (!br.server && engine === "gemma"));
   const gt = $("v-groq-state");
   gt.textContent = !br.groq_ready ? "· no key" : engine === "groq" ? "· answers" : "· not used";
   gt.classList.toggle("on", engine === "groq" && !!br.groq_ready);
@@ -330,6 +333,60 @@ function vSpeakerUi(sp) {
   $("v-test").textContent = "Play a test on the " + (pc ? "PC" : "phone");
   $("v-test-note").textContent = !pc && status && !status.pages ? "The phone page is closed: nothing will play." : "";
 }
+let savedProviders = [];
+function providerForm() {
+  const row = savedProviders.find(p => p.id === $("provider-pick").value) || {};
+  ["name", "model", "url"].forEach(k => { $("provider-" + k).value = row[k] || ""; });
+  $("provider-key").value = ""; $("provider-clear").checked = false;
+  $("provider-key").placeholder = row.has_key ? "Saved key ••••" + row.suffix + " (leave blank to keep)" : "Optional for local servers";
+  $("provider-remove").disabled = $("provider-test").disabled = !row.id;
+}
+function brainChoices() {
+  seg("v-engine", cfg.settings.brain.engine, v => {
+    saveSettings({ brain: { engine: v } }, true);
+    setTimeout(refreshStatus, 800);
+  });
+}
+async function loadProviders(select) {
+  brainChoices();
+  try {
+    savedProviders = (await api("GET", "/api/admin/providers")).providers;
+    const picker = $("provider-pick"), old = picker.value;
+    picker.innerHTML = '<option value="">Add a provider</option>';
+    $$("#v-engine [data-provider]").forEach(b => b.remove());
+    savedProviders.forEach(p => {
+      picker.add(new Option(p.name, p.id));
+      const b = document.createElement("button");
+      b.dataset.v = "provider:" + p.id; b.dataset.provider = ""; b.textContent = p.name;
+      $("v-engine").appendChild(b);
+    });
+    picker.value = select === undefined ? old : select;
+    if (select !== undefined) providerForm();
+    brainChoices();
+  } catch (e) { $("provider-msg").textContent = e.message; }
+}
+$("provider-pick").onchange = () => { $("provider-msg").textContent = ""; providerForm(); };
+["save", "test", "remove"].forEach(cmd => {
+  $("provider-" + cmd).onclick = async function () {
+    const id = $("provider-pick").value;
+    if (cmd === "remove" && !await confirmDialog("Remove this provider and its saved key?", { ok: "Remove", danger: true })) return;
+    const body = { id };
+    if (cmd === "save") {
+      ["name", "model", "url", "key"].forEach(k => { body[k] = $("provider-" + k).value; });
+      body.clear_key = $("provider-clear").checked;
+    }
+    this.disabled = true;
+    $("provider-msg").textContent = cmd === "test" ? "Waiting for a short reply…" : "Saving changes…";
+    try {
+      const r = await api("POST", "/api/admin/providers/" + cmd, body);
+      if (cmd === "remove" && cfg.settings.brain.engine === "provider:" + id) cfg.settings.brain.engine = "gemma";
+      if (cmd !== "test") await loadProviders(cmd === "save" ? r.provider.id : "");
+      $("provider-msg").textContent = r.text || (cmd === "save" ? "Saved. Select its name under Thinks with to use it." : "Provider removed.");
+      refreshStatus();
+    } catch (e) { $("provider-msg").textContent = e.message; }
+    finally { this.disabled = cmd !== "save" && !$("provider-pick").value; }
+  };
+});
 function fillVoice() {
   const s = cfg.settings;
   seg("v-speaker", s.speaker, (v) => saveSettings({ speaker: v }));
@@ -349,7 +406,7 @@ function fillVoice() {
   seg("v-unload", String((s.brain || {}).idle_unload_minutes ?? 10), (v) => saveSettings({ brain: { idle_unload_minutes: +v } }));
   $("v-chime").checked = s.wake_sound !== false;
   $("v-chime").onchange = (e) => saveSettings({ wake_sound: e.target.checked }, true);
-  seg("v-engine", (s.brain || {}).engine || "gemma", (v) => { saveSettings({ brain: { engine: v } }, true); toast({ claude: "Starting Claude…", groq: "Using Groq" }[v] || "Using the local model"); setTimeout(refreshStatus, v === "groq" ? 800 : 6000); });
+  loadProviders();
   seg("v-gmodel", (s.brain || {}).groq_model || "openai/gpt-oss-120b", (v) => { saveSettings({ brain: { groq_model: v } }, true); toast("Groq answers with " + $("v-gmodel").querySelector(".on").textContent); setTimeout(refreshStatus, 800); });
   seg("v-vision", (s.vision || {}).engine || "claude", (v) => { saveSettings({ vision: { engine: v } }, true); toast("Jarvis sees the screen with " + ({ codex: "Codex", local: "the local model (free)" }[v] || "Claude")); });
   seg("v-cmodel", (s.brain || {}).claude_model || "sonnet", (v) => { saveSettings({ brain: { claude_model: v } }, true); toast("Switching to " + v + "…"); setTimeout(refreshStatus, 6000); });

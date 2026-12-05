@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="/admin/mila.css">
 </head>
 <body>
+<div class="sky" aria-hidden="true"><img class="sky-c c1" src="/brand/cloud-body.png" alt=""><img class="sky-c c2" src="/brand/cloud-body.png" alt=""><img class="sky-c c3" src="/brand/cloud-body.png" alt=""></div>
 <div class="app">
   <aside>
     <div class="brand"><svg class="cloud" id="brand-cloud" viewBox="0 0 64 64" role="img" aria-label="Sanad"><title id="brand-cloud-t">Sanad</title>
@@ -133,6 +134,7 @@
       </div>
     </section>
     <section class="tab" id="tab-skills">
+      <article class="workspace-card"><h2>AI agents</h2><div id="workspace-agents" role="status">Checking installed agents…</div></article>
       <input type="search" id="workspace-skill-search" class="detail-search" dir="auto" placeholder="Search tools, skills or MCP servers" aria-label="Search tools, skills or MCP servers">
       <div class="workspace-split">
         <article class="workspace-card"><h2>MCP servers</h2><div id="workspace-mcp"></div></article>
@@ -237,7 +239,7 @@
         <div class="bn-fields">
           <input id="bn-title" dir="auto" maxlength="80" autocomplete="off" aria-label="Name">
           <textarea id="bn-text" dir="auto" rows="4" maxlength="1500" aria-label="What Jarvis should know"></textarea>
-          <input id="bn-path" dir="auto" maxlength="260" autocomplete="off" placeholder="Folder (optional), e.g. C:\Projects\Safi" aria-label="Project folder">
+          <input id="bn-path" dir="auto" maxlength="260" autocomplete="off" placeholder="Folder (optional), e.g. C:\Projects\MyApp" aria-label="Project folder">
         </div>
         <div class="row bn-acts"><button class="b primary" id="bn-save" type="button">Save</button><button class="b" id="bn-cancel" type="button">Cancel</button><button class="b danger" id="bn-forget" type="button" hidden>Forget</button></div>
       </article>
@@ -404,7 +406,7 @@
         </div>
         <div class="card insp" id="insp"></div>
       </div>
-      <datalist id="paths"><option value="~\Downloads"><option value="~\Desktop"><option value="~\Documents"><option value="~\Pictures"><option value="~\Videos"><option value="~\Music"><option value="C:\Projects"></datalist>
+      <datalist id="paths"><option value="~\Downloads"><option value="~\Desktop"><option value="~\Documents"><option value="~\Pictures"><option value="~\Videos"><option value="~\Music"></datalist>
       <div class="savebar" id="savebar" hidden><span class="dotc"></span><span id="b-save-status" role="status"></span>
         <button class="b sm" id="b-discard">Discard</button><button class="b primary sm" id="b-save">Save to phone</button></div>
     </section>
@@ -457,6 +459,17 @@
             <h2>Brain <span class="right"><span class="pill" id="v-brain"><i></i>—</span></span></h2>
             <div class="v-now" id="v-brain-now">—</div>
             <div class="field"><label>Thinks with</label><div class="seg" id="v-engine"><button data-v="claude">Claude (fast, cloud)</button><button data-v="gemma">Local (free, on this PC)</button><button data-v="groq">Groq (fast, free cloud)</button></div></div>
+            <details class="v-sub"><summary>Custom AI providers</summary>
+              <p>Use a server that supports OpenAI chat completions, streaming and tool calls. The selected server receives your questions and relevant memory.</p>
+              <label>Provider <select id="provider-pick"><option value="">Add a provider</option></select></label>
+              <div class="field"><label for="provider-name">Name</label><input id="provider-name" maxlength="80" placeholder="My local server"></div>
+              <div class="field"><label for="provider-url">API base URL</label><input id="provider-url" placeholder="http://localhost:11434/v1" spellcheck="false"></div>
+              <div class="field"><label for="provider-model">Model ID</label><input id="provider-model" spellcheck="false"></div>
+              <div class="field"><label for="provider-key">API key</label><input id="provider-key" type="password" autocomplete="new-password" placeholder="Optional for local servers"></div>
+              <label><input type="checkbox" id="provider-clear"> Use without a key</label>
+              <div class="row"><button class="b primary" id="provider-save">Save provider</button><button class="b" id="provider-test" disabled>Test saved provider</button>
+              <button class="b danger" id="provider-remove" disabled>Remove</button></div><span role="status" id="provider-msg"></span>
+            </details>
             <div class="v-sub" id="v-groq">
               <div class="lbl">Groq <span class="v-tag" id="v-groq-state"></span></div>
               <div class="field"><label>Model</label><div class="seg" id="v-gmodel"><button data-v="openai/gpt-oss-120b">GPT-OSS 120B</button><button data-v="qwen/qwen3.8-27b">Qwen 3.8 27B</button><button data-v="openai/gpt-oss-20b">GPT-OSS 20B</button></div></div>
@@ -717,6 +730,7 @@
         <div class="field"><label>Display</label>
           <div><div class="seg" id="s-fit"><button data-v="fill">Fill screen</button><button data-v="fit">Whole picture</button><button data-v="drift">Small, drifting</button></div>
             <div class="sv-sub" id="s-fit-hint"></div></div></div>
+        <div class="field"><label>Clock movement</label><div class="seg" id="s-motion"><button data-v="drift">Drift</button><button data-v="bounce">Bounce (DVD)</button></div></div>
         <div class="field"><label>Clock on top</label>
           <div class="seg" id="s-clock"><button data-v="off">Off</button><button data-v="small">Small</button><button data-v="big">Big</button></div></div>
         <div class="field sv-copt"><label>Clock color</label>
@@ -909,6 +923,10 @@
       </div>
       <div class="card netlogin" id="net-login" hidden>
         <h2>Router login</h2>
+        <label for="net-address">Router address</label>
+        <div class="row"><input id="net-address" autocomplete="off" spellcheck="false" placeholder="Default gateway">
+        <button class="b sm" id="net-address-save" type="button">Save address</button></div>
+        <p class="hint">Leave blank to use the default gateway. Save a changed address before signing in.</p>
         <p class="net-lead">Log in to manage Wi-Fi devices and block websites for your home.</p>
         <div id="net-quick" hidden>
           <div class="row"><button class="b primary" id="net-quick-go" type="button">Log in to the router</button><span class="muted" id="net-quick-msg" role="status"></span></div>
@@ -922,7 +940,7 @@
             <span>Remember on this PC <span class="muted">(encrypted for your Windows account) → next time it's one click</span></span></div>
           <div class="row" style="margin-top:0.75rem"><button class="b primary" id="net-go" type="submit">Log in</button><span class="muted" id="net-err" role="status"></span></div>
         </form>
-        <div class="hint">Works with Huawei HG8145-family routers (e.g. stc HG8145X6-10) at your default gateway (user is usually <b>root</b>). After 5 wrong passwords the router locks login for a while.
+        <div class="hint">Wi-Fi devices and blocked websites support Huawei HG8145-family firmware. Open ports works separately through UPnP without a login. After 5 wrong passwords the router locks login for a while.
           It allows one admin session at a time, so logging in here logs out the router's own web page.</div>
       </div>
       <div class="netpane" data-sec="devices">
@@ -1038,6 +1056,8 @@
             <div class="hint" id="dr-test-msg">Only links are public: a small server on this port answers download and folder links, nothing else.</div></div>
           <div><h3>Phone storage</h3>
             <div class="row"><span class="muted">Drive may use</span><select id="dr-ph-gb" title="How much of the phone's own storage Drive may use. The memory card is always used in full."></select></div>
+            <div class="row" id="dr-ph-own" hidden><input type="number" id="dr-ph-own-gb" min="0" step="0.5" style="width:6.5rem"><span class="muted">GB</span>
+              <button class="b sm" id="dr-ph-own-save">Save</button></div>
             <div class="hint" id="dr-ph-note"></div>
             <div class="row" style="margin-top:0.75rem"><button class="b sm" id="dr-open-in">Open inbox folder</button><button class="b sm" id="dr-open">Open Drive folder</button></div></div>
         </div>

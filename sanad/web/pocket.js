@@ -543,10 +543,10 @@
     }
     $("ai-sessions").innerHTML = sessions.length ? sessions.map(function (s) {
       return '<div class="ai-sess"><span class="ai-dot ' + esc(s.state) + '"></span><div class="ai-sess-t"><b>' +
-        esc((s.kind === "codex" ? "Codex" : "Claude") + (s.project ? " · " + s.project : "")) + "</b><small>" +
+        esc((s.agent_name || (s.kind === "codex" ? "Codex" : "Claude")) + (s.project ? " · " + s.project : "")) + "</b><small>" +
         esc(AI_STATE[s.state] || s.state || "") + " · " + aiAgo(s.ts) + (s.prompt ? " · " + s.prompt : "") +
         "</small></div></div>";
-    }).join("") : '<p class="ai-none">No Claude or Codex sessions right now.</p>';
+    }).join("") : '<p class="ai-none">No active sessions. Connect an agent in Sanad → Skills &amp; MCP on your PC.</p>';
   }
   function aiAsk(a) {
     var who = a.profile === "codex" ? "Codex" : "Claude";

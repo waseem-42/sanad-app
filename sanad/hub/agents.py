@@ -4,6 +4,7 @@ import logging
 import time
 from pathlib import PurePath
 
+import agent_registry
 import httpx
 import psutil
 
@@ -76,7 +77,8 @@ class Agents:
         cwd = _get(payload, "cwd")
         s = self.sessions.get(key) or {
             "key": key,
-            "kind": "codex" if src == "codex" else "claude",
+            "kind": src if src in agent_registry.NAMES else "claude",
+            "agent_name": agent_registry.label(src),
             "profile": src,
             "project": PurePath(cwd).name if cwd else "",
         }

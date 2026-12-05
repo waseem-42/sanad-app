@@ -73,6 +73,42 @@
     var maxY = Math.max(0, window.innerHeight - el.offsetHeight);
     el.style.transform = "translate(" + Math.round(Math.random() * maxX) + "px," + Math.round(Math.random() * maxY) + "px)";
   }
+  var bounceFrame = 0;
+  function startBounce() {
+    cancelAnimationFrame(bounceFrame);
+    var clock = $("sclock"), saver = $("saver"), last = 0;
+    /* DVD-logo bounce (2026-12-05): a random start, a speed that fits any screen (~1/12 of its width a second) */
+    var sp = Math.max(30, Math.min(90, saver.clientWidth / 12));
+    var x = Math.random() * Math.max(0, saver.clientWidth - clock.offsetWidth);
+    var y = Math.random() * Math.max(0, saver.clientHeight - clock.offsetHeight);
+    var vx = (Math.random() < 0.5 ? -1 : 1) * sp, vy = (Math.random() < 0.5 ? -1 : 1) * sp * 0.75;
+    function frame(now) {
+      if (!saverOn || saverCfg.motion !== "bounce") return;
+      var dt = last ? Math.min((now - last) / 1000, 0.1) : 0;
+      last = now;
+      var w = Math.max(0, saver.clientWidth - clock.offsetWidth);
+      var h = Math.max(0, saver.clientHeight - clock.offsetHeight);
+      x = Math.min(x, w) + vx * dt;
+      y = Math.min(y, h) + vy * dt;
+      var hitX = w && (x < 0 || x > w), hitY = h && (y < 0 || y > h);
+      if (hitX) { x = x < 0 ? -x : 2 * w - x; vx = -vx; }
+      if (hitY) { y = y < 0 ? -y : 2 * h - y; vy = -vy; }
+      x = Math.max(0, Math.min(w, x)); y = Math.max(0, Math.min(h, y));
+      clock.style.transform = "translate3d(" + x + "px," + y + "px,0)";
+      if (w && h && ((hitX && Math.min(y, h - y) <= 4) || (hitY && Math.min(x, w - x) <= 4))) {
+        var burst = $("saver-burst");
+        burst.style.left = x < w / 2 ? "0" : "100%";
+        burst.style.top = y < h / 2 ? "0" : "100%";
+        burst.classList.remove("on"); void burst.offsetWidth; burst.classList.add("on");
+        clearTimeout(burstTimer);
+        burstTimer = setTimeout(function () { burst.classList.remove("on"); }, 1300);
+      }
+      bounceFrame = requestAnimationFrame(frame);
+    }
+    bounceFrame = requestAnimationFrame(frame);
+  }
+  var burstTimer = 0;
+
   function showMedia(name) {
     var img = $("saver-img"), vid = $("saver-vid"), url = "/gifs/" + encodeURIComponent(name);
     if (isVideo(name)) {
@@ -119,10 +155,12 @@
     $("sclock").style.transform = "";
     saverUntil = seconds ? Date.now() + seconds * 1000 : 0;
     lastSaverAt = Date.now();
+    $("saver").classList.toggle("dvd", saverCfg.motion === "bounce");
+    if (saverCfg.motion === "bounce") startBounce();
     clearInterval(driftTimer);
     driftTimer = setInterval(function () {
       /* move the clock a little so it never burns into the AMOLED */
-      $("sclock").style.transform = "translate(" + Math.round(Math.random() * 80 - 40) + "px," + Math.round(Math.random() * 60 - 30) + "px)";
+      if (saverCfg.motion !== "bounce") $("sclock").style.transform = "translate(" + Math.round(Math.random() * 80 - 40) + "px," + Math.round(Math.random() * 60 - 30) + "px)";
       if (!gifs.length) return;
       drift();
       /* images rotate every ~minute; videos move on when they end */
@@ -132,6 +170,8 @@
   function hideSaver() {
     if (!saverOn) return;
     saverOn = false;
+    cancelAnimationFrame(bounceFrame);
+    $("saver-burst").classList.remove("on");
     setRest();
     clearInterval(driftTimer);
     $("saver").className = "saver";
@@ -238,7 +278,7 @@
   }
   function agoLabel(ts) { var a = ago(ts); return /^\ds$/.test(a) ? "now" : a; }
   function sessionHtml(s) {
-    var who = s.kind === "codex" ? "Codex" : "Claude";
+    var who = s.agent_name || (s.kind === "codex" ? "Codex" : "Claude");
     var profile = s.kind === "claude" && s.profile && s.profile !== "default" ? " · " + s.profile : "";
     var state = STATE_LABEL[s.state] ? s.state : "idle";
     return '<div class="session ' + state + (s.prompt ? "" : " one") + '">' +
@@ -880,7 +920,7 @@
   /* ------------------------------------------------------------ big answer on screen */
   var replyMode = "big", bigTimer = null, bigQ = "";
   var sourceTimer, waitingForReply = false, replyTimer;
-  var REPLY_SOURCE = { gemma: "Local", local: "Local", claude: "Claude", haiku: "Claude", groq: "Groq",
+  var REPLY_SOURCE = { custom: "Custom provider", gemma: "Local", local: "Local", claude: "Claude", haiku: "Claude", groq: "Groq",
     codex: "Codex", quick: "Quick", command: "Quick", button: "Quick", repeat: "Quick", speaker: "Quick",
     "pc sound": "Quick", power: "Quick", approval: "Quick" };
   function setReply(text, route, error) {
@@ -1243,7 +1283,7 @@
   function showSounds(m) {
     if (m.sounds) sb.list = m.sounds;
     var html = '<div class="sb-grid">';
-    if (!sb.list.length) html = '<div class="sb-empty">No sounds yet. Add sounds in Safi → Soundboard.';
+    if (!sb.list.length) html = '<div class="sb-empty">No sounds yet. The soundboard plays the sounds of Safi (a mic app for Windows): add sounds in Safi → Soundboard.';
     sb.list.forEach(function (s, i) {        /* the number = what to say: "Hey Jarvis, play sound 3" */
       html += '<div class="snd" data-id="' + esc(s.id) + '" data-ms="' + (s.ms || 0) + '">' +
         '<div class="snd-n" dir="auto">' + esc(s.name) + '</div><div class="snd-t"></div><div class="snd-no">' + (i + 1) + '</div>' +
@@ -1408,7 +1448,13 @@
         if (fp) { wake(); openFolder(fp.concat([m.id])); }
       }
       else if (m.type === "settings") {
+        var oldMotion = saverCfg.motion;
         saverCfg = m.screensaver; gifs = m.gifs || []; replyMode = m.reply_display || "big"; if (replyMode !== "big") hideBig();
+        if (saverOn && oldMotion !== saverCfg.motion) {
+          $("saver").classList.toggle("dvd", saverCfg.motion === "bounce");
+          $("sclock").style.transform = "";
+          if (saverCfg.motion === "bounce") startBounce();
+        }
         pcOn = !!(m.phone_ui && m.phone_ui.pc_stats === true);
         if (!pcOn) { pcSeen = 0; $("pc").className = "pc hidden"; }
         if (m.prayer) prayerCfg = m.prayer;

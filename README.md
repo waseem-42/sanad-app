@@ -15,7 +15,12 @@ anything, including commercial use. Just keep the copyright notice. See [Make it
 
 ## Download
 
-From the **[latest release](https://github.com/waseem-42/sanad-app/releases/latest)**:
+### **[⬇ Download Sanad for Windows (Sanad-Setup.exe)](https://github.com/waseem-42/sanad-app/releases/latest/download/Sanad-Setup.exe)**
+
+Open it and press **Install**: that's all. It sets up everything by itself (no admin rights, no Python or other
+tools to install first), puts **Sanad** on your desktop and Start menu, and opens Sanad on its Setup page.
+
+Everything in the **[latest release](https://github.com/waseem-42/sanad-app/releases/latest)**:
 
 | File | For |
 |---|---|
@@ -52,7 +57,8 @@ Run **Sanad-Setup.exe** and press **Install**. It:
 - installs into `%LOCALAPPDATA%\Programs\Sanad` (your account only);
 - downloads Python 3.12 and Sanad's packages with [uv](https://docs.astral.sh/uv/) (a few GB the first time,
   mostly the NVIDIA speech-recognition libraries), Jarvis's voices, and Android's `adb`;
-- adds **Sanad** to the Start menu, starts the hub at every login, and opens the Sanad window.
+- installs Microsoft Edge WebView2 if the PC doesn't have it yet (Windows 11 already does);
+- adds **Sanad** to the desktop and Start menu, starts the hub at every login, and opens the Sanad window.
 
 When it's done, Sanad opens on its **Setup** page: a checklist of every step below, each with a live
 "Done / To do" and a button that does it (save your Groq key, download voices or ffmpeg, open the panel on the

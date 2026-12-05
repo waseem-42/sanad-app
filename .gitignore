@@ -69,3 +69,5 @@ tools/
 
 # written by Sanad-Setup.exe in installed copies only (updates.py)
 sanad/VERSION
+
+/sanad/providers/

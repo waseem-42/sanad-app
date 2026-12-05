@@ -671,3 +671,19 @@ header { height: 40px; }
 body.rest::before { animation-play-state: paused; }
 /* tight left column (app.js fitSessions): only the most urgent card keeps its prompt line */
 #sessions.tight .session + .session .sub { display: none; }
+
+.saver.dvd .sclock { right: auto; bottom: auto; max-width: 100%; max-height: 100%; transition: none; }
+.saver.dvd.clock-big .sc-time { font-size: min(150px, 19vw); font-size: clamp(24px, 19vw, 150px); }
+#saver-burst { position: absolute; pointer-events: none; z-index: 3; width: 8px; height: 8px; display: none;
+  color: var(--accent); background: currentColor; border-radius: 50%;
+  box-shadow: 12px 6px, 6px 12px, -12px 6px, -6px 12px, 12px -6px, 6px -12px, -12px -6px, -6px -12px; }
+#saver-burst::before, #saver-burst::after { content: ""; position: absolute; left: 0; top: 0; width: 6px; height: 6px;
+  border-radius: 50%; background: currentColor;
+  box-shadow: 18px 0, -18px 0, 0 18px, 0 -18px, 13px 13px, -13px 13px, 13px -13px, -13px -13px; }
+#saver-burst::before { color: #fff; }
+#saver-burst::after { color: #ffb347; transform: rotate(22deg); }
+#saver-burst.on { display: block; animation: dvd-sparks .9s ease-out both; }
+#saver-burst.on::before { animation: dvd-ring .9s .1s ease-out both; }
+#saver-burst.on::after { animation: dvd-ring .9s .25s ease-out both; }
+@keyframes dvd-sparks { 0% { transform: translate(-50%,-50%) scale(.2); } 60% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%,-50%) scale(3); } }
+@keyframes dvd-ring { 0% { opacity: 0; transform: scale(.3); } 30% { opacity: 1; } 100% { opacity: 0; transform: scale(3.4); } }

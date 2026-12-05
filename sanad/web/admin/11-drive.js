@@ -152,14 +152,18 @@ function renderDrive() {
   ].join("");
   $("dr-https").onclick = () => drvHttps(!hs.wanted);
   if ($("dr-fw")) $("dr-fw").onclick = drvFirewall;
-  if (ph.ok && document.activeElement !== $("dr-ph-gb")) {
-    /* sizes offered follow the phone that's plugged in (up to its own size); "auto" = half of it */
-    const auto = ph.gb === "auto", max = ph.data_gb || 16;
-    const gbs = [0, 1, 2, 4, 5, 8, 12, 16, 24, 32, 48, 64, 96, 128].filter((g) => g < max);
-    if (!auto && gbs.indexOf(+ph.gb) < 0) gbs.push(+ph.gb);
+  if (ph.ok && document.activeElement !== $("dr-ph-gb") && $("dr-ph-own").hidden) {
+    /* sizes offered follow the phone that's plugged in (up to its own size); "auto" = half of it, "all" = all of it,
+       "Choose an amount" = any number of GB (2026-12-05, user: "let me put it all the storage") */
+    const auto = ph.gb === "auto", all = ph.gb === "all", max = ph.data_gb || 16;
+    const gbs = [0, 1, 2, 4, 5, 8, 12, 16, 24, 32, 48, 64, 96, 128, 256, 512].filter((g) => g < max);
+    if (!auto && !all && gbs.indexOf(+ph.gb) < 0) gbs.push(+ph.gb);
     gbs.sort((a, b) => a - b);
     $("dr-ph-gb").innerHTML = `<option value="auto"${auto ? " selected" : ""}>Auto: half of ${esc(ph.phone || "the phone")} (${ph.auto_gb} GB)</option>`
-      + gbs.map((g) => `<option value="${g}"${!auto && g === +ph.gb ? " selected" : ""}>${g ? g + " GB of its storage" : "none of its storage"}</option>`).join("");
+      + `<option value="all"${all ? " selected" : ""}>All of its storage (${ph.data_gb ? ph.data_gb + " GB" : "all"})</option>`
+      + gbs.map((g) => `<option value="${g}"${!auto && !all && g === +ph.gb ? " selected" : ""}>${g ? g + " GB of its storage" : "none of its storage"}</option>`).join("")
+      + `<option value="own">Choose an amount…</option>`;
+    $("dr-ph-own-gb").max = max;
     $("dr-ph-note").textContent = (v.int ? `Phone storage: ${fsize(v.int.used)} used of ${fsize(v.int.size)} (the phone has ${fsize(v.int.fs_free)} free). ` : "")
       + (v.card ? `Memory card: ${fsize(v.card.used)} used of ${fsize(v.card.size)}. ` : "No memory card. ") + "New files go to the phone's storage first (faster), then the card.";
   }
@@ -389,7 +393,24 @@ $("dr-open").onclick = () => run(api("POST", "/api/admin/drive/open", {}), false
 $("dr-open-in").onclick = () => run(api("POST", "/api/admin/drive/req-show", {}), false);
 $("dr-pick").onclick = () => $("dr-file").click();
 $("dr-file").onchange = (e) => { drvUpload([...e.target.files]); e.target.value = ""; };
-$("dr-ph-gb").onchange = (e) => drvAction("phone-gb", { gb: e.target.value === "auto" ? "auto" : +e.target.value }, e.target);
+$("dr-ph-gb").onchange = (e) => {
+  const v = e.target.value;
+  $("dr-ph-own").hidden = v !== "own";
+  if (v === "own") {
+    const cur = drv && drv.phone && +drv.phone.gb;
+    $("dr-ph-own-gb").value = cur >= 0 ? cur : "";
+    $("dr-ph-own-gb").focus();
+    return;
+  }
+  drvAction("phone-gb", { gb: v === "auto" || v === "all" ? v : +v }, e.target);
+};
+$("dr-ph-own-save").onclick = async () => {
+  const gb = +$("dr-ph-own-gb").value, max = (drv && drv.phone && drv.phone.data_gb) || 1024;
+  if ($("dr-ph-own-gb").value === "" || !(gb >= 0 && gb <= max)) return toast(`Pick 0 to ${max} GB.`, "err");
+  const r = await drvAction("phone-gb", { gb: gb }, $("dr-ph-own-save"));
+  if (r) $("dr-ph-own").hidden = true;
+};
+$("dr-ph-own-gb").onkeydown = (e) => { if (e.key === "Enter") $("dr-ph-own-save").click(); };
 $("dr-port").onkeydown = (e) => { if (e.key === "Enter") $("dr-port-save").click(); };
 $("dr-port-save").onclick = async () => {
   const p = +$("dr-port").value;

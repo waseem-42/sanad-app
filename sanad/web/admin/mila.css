@@ -443,3 +443,19 @@ details.vmore .vchips { margin-top: 0.5rem; }
 /* fold open: the card grows with it (the page scrolls) instead of squeezing the chat or spilling out of the card */
 #tab-voice .v-convo:has(.v-say-fold[open]) { height: auto; position: static; }
 #tab-voice .v-convo:has(.v-say-fold[open]) .chat { max-height: 50vh; min-height: 12rem; }
+
+/* Sky (2026-12-05, user: "in the pc app put in the background the cloud moving like the one in the Identity"):
+   the identity cloud (cloud-body.png, same as the sidebar) drifts slowly across the back of the page, bobbing like
+   the sidebar cloud. Behind everything, faint, transform-only (GPU, no layout), still for reduced motion. */
+.sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+body { isolation: isolate; }
+.sky-c { position: absolute; left: 0; width: 15rem; opacity: .07; will-change: transform;
+  animation: sky-drift 140s linear infinite; }
+.sky-c.c1 { top: 14vh; animation-delay: -30s; }
+.sky-c.c2 { top: 52vh; width: 10rem; opacity: .05; animation-duration: 190s; animation-delay: -120s; }
+.sky-c.c3 { top: 78vh; width: 19rem; opacity: .045; animation-duration: 240s; animation-delay: -60s; }
+@keyframes sky-drift {
+  0% { transform: translate(-22rem, 0); } 25% { transform: translate(calc(25vw - 5rem), -10px); }
+  50% { transform: translate(50vw, 0); } 75% { transform: translate(calc(75vw + 5rem), 10px); }
+  100% { transform: translate(calc(100vw + 2rem), 0); } }
+@media (prefers-reduced-motion: reduce) { .sky-c { animation: none; transform: translate(70vw, 0); } .sky-c.c2, .sky-c.c3 { display: none; } }

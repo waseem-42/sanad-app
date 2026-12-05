@@ -9,8 +9,10 @@
 //  4. `uv sync --frozen --no-dev` in sanad\hub: Python 3.12 + every package (a few GB with the NVIDIA speech libraries).
 //  5. Jarvis's voices (Kokoro, Piper) into sanad\models, and Android platform-tools (adb) into
 //     %LOCALAPPDATA%\Android\Sdk\platform-tools when missing.
-//  6. install_autostart.ps1: Start menu "Sanad", the hub at every login, and starts the hub now.
-//  7. Registers "Sanad" in Settings > Apps (uninstall = this exe with --uninstall, copied into the install folder).
+//  6. Microsoft Edge WebView2 runtime when missing (the Sanad window; built into Windows 11).
+//  7. install_autostart.ps1 -Desktop: Start menu + desktop "Sanad", the hub at every login (its Sanad.exe gets the
+//     Sanad icon: hub\make_exe.py), and starts the hub now.
+//  8. Registers "Sanad" in Settings > Apps (uninstall = this exe with --uninstall, copied into the install folder).
 // Arguments: --uninstall, --dir=<folder> (another install folder), --auto (start at once, close when done; exit code
 // 1 on failure), --no-shortcuts (testing: skip step 6, the Settings > Apps entry and opening the app).
 // Built by build.ps1 (-Setup) with the .NET Framework compiler; payload.zip is made by hub\public_repo.py.
@@ -37,6 +39,9 @@ static class SanadSetup
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Sanad";
     const string UvUrl = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip";
     const string AdbUrl = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip";
+    // Microsoft's Evergreen WebView2 bootstrapper: the Sanad window needs the runtime (Windows 11 has it built in)
+    const string WebView2Url = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
+    const string WebView2Id = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
     const string FfmpegUrl = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip";
     static readonly string[][] Voices = {
         new[] { "kokoro-v1.0.onnx", "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx" },
@@ -240,10 +245,25 @@ static class SanadSetup
             catch (Exception e) { Log("ffmpeg skipped (Sanad -> Setup can get it later): " + e.Message); }
         }
 
+        Step(88, "Microsoft Edge WebView2 (draws the Sanad window)");
+        if (HasWebView2()) Log("WebView2: already installed");
+        else
+        {
+            try
+            {
+                string boot = Path.Combine(Path.GetTempPath(), "MicrosoftEdgeWebview2Setup.exe");
+                Download(WebView2Url, boot);
+                int wv = Exec(boot, "/silent /install", Path.GetTempPath());
+                Log(wv == 0 ? "WebView2: installed" : "WebView2 setup exit " + wv);
+                try { File.Delete(boot); } catch (IOException) { }
+            }
+            catch (Exception e) { Log("WebView2 skipped (Sanad opens in your browser until it's installed): " + e.Message); }
+        }
+
         if (noShortcuts) { Finish(true, "Installed (test: no shortcuts)."); return; }
         Step(90, "Shortcuts, start at login, starting the hub");
         string ps = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-        code = Exec(ps, "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(App, "install_autostart.ps1") + "\"", App);
+        code = Exec(ps, "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(App, "install_autostart.ps1") + "\" -Desktop", App);
         if (code != 0) Log("install_autostart.ps1 exit " + code + " (shortcuts may be missing)");
 
         Step(96, "Adding Sanad to Settings > Apps");
@@ -295,6 +315,26 @@ static class SanadSetup
     }
 
     // ------------------------------------------------------------------ helpers
+    /// <summary>The Evergreen WebView2 runtime is installed for the machine or this user (Microsoft's documented check).</summary>
+    static bool HasWebView2()
+    {
+        string[] keys = { @"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\" + WebView2Id, @"SOFTWARE\Microsoft\EdgeUpdate\Clients\" + WebView2Id };
+        foreach (RegistryKey hive in new[] { Registry.LocalMachine, Registry.CurrentUser })
+            foreach (string key in keys)
+            {
+                try
+                {
+                    using (RegistryKey k = hive.OpenSubKey(key))
+                    {
+                        string pv = k == null ? null : k.GetValue("pv") as string;
+                        if (!string.IsNullOrEmpty(pv) && pv != "0.0.0.0") return true;
+                    }
+                }
+                catch (Exception) { }
+            }
+        return false;
+    }
+
     static void StopRunning()
     {
         string prefix = App + Path.DirectorySeparatorChar;

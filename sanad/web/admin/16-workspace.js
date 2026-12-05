@@ -105,8 +105,20 @@ async function loadSystem() {
   }
 }
 
+$("workspace-agents").onclick = async e => {
+  const b = e.target.closest("[data-agent]");
+  if (!b || !await confirmDialog("Add this integration to the agent’s settings for your Windows account?", { ok: "Connect" })) return;
+  b.disabled = true;
+  try { toast((await api("POST", "/api/admin/agents/" + b.dataset.agent + "/" + b.dataset.kind, {})).text, "ok"); }
+  catch (err) { toast(err.message, "err"); } finally { b.disabled = false; }
+};
+
 function renderWorkspaceTools() {
   if (!skillInventory) return;
+  $("workspace-agents").innerHTML = (skillInventory.agents || []).map(a =>
+    `<div class="workspace-entry"><b>${esc(a.name)}</b><span>${a.installed ? esc(a.support) : "Not detected on this PC"}</span>` +
+    (a.installed ? `<small>Hooks: ${esc(a.hooks)}<br>MCP: ${esc(a.mcp)}</small><div class="row"><button class="b sm" data-agent="${esc(a.id)}" data-kind="hooks">Connect activity</button>` +
+      (a.can_mcp ? `<button class="b sm" data-agent="${esc(a.id)}" data-kind="mcp">Add Sanad MCP</button>` : "") + "</div>" : "") + "</div>").join("");
   const query = $("workspace-skill-search").value.toLowerCase().trim();
   const match = (...values) => values.join(" ").toLowerCase().includes(query);
   $("workspace-mcp").innerHTML = skillInventory.mcp.filter((s) => match(s.name, s.transport, s.note))

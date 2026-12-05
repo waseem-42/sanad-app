@@ -2,12 +2,14 @@
 # Run:      powershell -ExecutionPolicy Bypass -File <this folder>\install_autostart.ps1
 # Undo:     powershell -ExecutionPolicy Bypass -File <this folder>\install_autostart.ps1 -Remove
 # Paths come from where this script sits, so moving the project folder only needs a re-run.
-param([switch]$Remove, [switch]$AppOnly)
+#           -Desktop also puts a "Sanad" shortcut on the desktop (Sanad-Setup.exe passes it)
+param([switch]$Remove, [switch]$AppOnly, [switch]$Desktop)
 
 $hub = Join-Path $PSScriptRoot "hub"
 $startup = [Environment]::GetFolderPath('Startup')
 $lnk = Join-Path $startup "Sanad.lnk"
 $menuLnk = Join-Path ([Environment]::GetFolderPath('Programs')) "Sanad.lnk"    # Start menu: opens the Sanad app window
+$deskLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) "Sanad.lnk"     # -Desktop: the same, on the desktop
 $ico = Join-Path $PSScriptRoot "web\brand\sanad.ico"                           # the cloud (hub\brand.py draws it)
 if (-not $AppOnly) {
     Remove-Item (Join-Path $startup "Deck Hub.lnk") -ErrorAction SilentlyContinue   # name before the rename
@@ -16,6 +18,10 @@ if (-not $AppOnly) {
 if ($Remove) {
     if (-not $AppOnly) { Remove-Item -LiteralPath $lnk -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath $menuLnk -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $deskLnk) {          # only our own desktop shortcut (it points into this folder)
+        $t = (New-Object -ComObject WScript.Shell).CreateShortcut($deskLnk).TargetPath
+        if ($t -and $t.StartsWith($PSScriptRoot, [StringComparison]::OrdinalIgnoreCase)) { Remove-Item -LiteralPath $deskLnk }
+    }
     Write-Host "Removed Sanad shortcuts."
     return
 }
@@ -32,6 +38,7 @@ $m.Description = "Sanad"
 if (Test-Path $ico) { $m.IconLocation = "$ico,0" }
 $m.Save()
 Write-Host "Created $menuLnk"
+if ($Desktop) { Copy-Item -LiteralPath $menuLnk -Destination $deskLnk -Force; Write-Host "Created $deskLnk" }
 if ($AppOnly) { return }
 
 # Sanad.exe = pythonw renamed (one process called "Sanad" in Task Manager); falls back to pythonw.exe

@@ -79,6 +79,7 @@ function fillSaver() {
     el.onblur = () => { el.value = s[key]; el.classList.remove("bad"); el.removeAttribute("aria-invalid"); el.title = ""; };
   };
   num("s-idle", "idle_minutes"); num("s-every", "every_minutes"); num("s-show", "show_seconds");
+  seg("s-motion", s.motion || "drift", (v) => svSet({ motion: v }, true));
   seg("s-fit", s.fit || "fill", (v) => svSet({ fit: v }));
   seg("s-clock", s.clock || "off", (v) => svSet({ clock: v }));
   $("s-clock-date").checked = s.clock_date !== false;

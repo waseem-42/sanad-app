@@ -849,7 +849,7 @@ function renderArgs() {
       const list = cfg.sounds || [];
       const opts = [`<option value="">Pick a sound…</option>`, ...list.map((x, i) => `<option value="${esc(x.id)}"${x.id === v ? " selected" : ""}>${i + 1}. ${esc(x.name)} · ${Math.round(x.ms / 1000)} s</option>`)];
       if (v && !list.some((x) => x.id === v)) opts.push(`<option value="${esc(v)}" selected>Missing sound (${esc(v)})</option>`);
-      return `<div class="argf"><label>${esc(a.label)}</label><select data-arg="id" dir="auto">${opts.join("")}</select><div class="sub">${list.length ? "Sounds come from Safi → Soundboard (name, trim and volume too)." : "No sounds in Safi yet: add them in Safi → Soundboard."}</div></div>`;
+      return `<div class="argf"><label>${esc(a.label)}</label><select data-arg="id" dir="auto">${opts.join("")}</select><div class="sub">${list.length ? "Sounds come from Safi → Soundboard (name, trim and volume too)." : "No sounds yet. The soundboard plays sounds from Safi (a mic app for Windows): add them in Safi → Soundboard."}</div></div>`;
     }
     const list = a.type === "app" ? ' list="apps"' : a.type === "path" ? ' list="paths"' : "";
     return `<div class="argf"><label>${esc(a.label)}</label><input data-arg="${a.k}" placeholder="${esc(a.ph || "")}" value="${esc(v)}"${list} spellcheck="false"><div class="sub" id="i-sub-${a.k}"></div></div>`;

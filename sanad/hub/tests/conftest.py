@@ -211,6 +211,11 @@ def no_real_pc(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(github_sync, "_git", lambda *a, **k: (pressed.append(("git",) + a), (1, "git is off in tests"))[1])
     monkeypatch.setattr(github_sync, "_run", lambda cmd, **k: (pressed.append(("run", cmd[-1])), (1, "off in tests"))[1])
     # Setup page (setup_guide.py) + updates (updates.py): no downloads, no installers, no Startup shortcut, no GitHub
+    import providers
+    import agent_registry
+    monkeypatch.setattr(providers, "PROVIDER_DIR", tmp_path_factory.mktemp("private-providers"))
+    monkeypatch.setattr(agent_registry, "_run", lambda cmd: pressed.append(("connect", cmd[-1])))
+    monkeypatch.setattr(agent_registry, "_merge", lambda path, change: pressed.append(("agent-config", path.name)))
     import setup_guide
     import updates
     monkeypatch.setattr(setup_guide, "_run", lambda cmd, **k: (pressed.append(("setup", cmd[-1])), 0)[1])
