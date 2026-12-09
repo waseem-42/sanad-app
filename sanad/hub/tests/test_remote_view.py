@@ -171,6 +171,9 @@ def test_session_sends_the_screen_and_takes_mouse_and_keys(client, no_real_pc):
         ws.send_text(json.dumps({"t": "k", "vk": 0x11}))                   # Ctrl down... and the page vanishes
         ws.send_text(json.dumps({"t": "w", "dy": -240, "x": 0.1, "y": 0.1}))
         ws.send_text(json.dumps({"t": "t", "s": "hello"}))
+        ws.send_text(json.dumps({"t": "cfg"}))      # its "mon" reply = everything above was handled (a slow CI
+        while json.loads(ws.receive().get("text") or '{"t": ""}')["t"] != "mon":   # dropped the text otherwise)
+            pass
         ws.send_text(json.dumps({"t": "bye"}))
     assert ("pointer", "move", 1280, 720, 0) in no_real_pc
     assert ("pointer", "left_down", 2559, 0, 0) in no_real_pc
