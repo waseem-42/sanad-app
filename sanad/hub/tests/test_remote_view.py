@@ -279,7 +279,6 @@ def test_no_capture_without_a_session(client, monkeypatch):
 
 # ------------------------------------------------------------------ Jarvis + pages
 async def test_jarvis_end_and_status(monkeypatch):
-    import server
     import tailnet
     monkeypatch.setattr(tailnet, "self_ip", lambda: "100.1.2.3")
     monkeypatch.setattr(server.ui, "event", AsyncMock())

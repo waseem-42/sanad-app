@@ -12,7 +12,7 @@ import android.content.Intent;
  *  again, and leave a "Sanad updated" notification to tap in case Android doesn't let an app open itself from here. */
 public final class UpdatedReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent intent) {
-        if (!Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) return;
+        if (intent == null || !Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) return;
         AlertService.start(c);                              // AI notifications keep going after an update
         Intent open = new Intent(c, PocketActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         try { c.startActivity(open); } catch (RuntimeException ignored) { /* not allowed from the background */ }

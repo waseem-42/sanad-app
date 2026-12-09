@@ -2,19 +2,18 @@
 /* Sanad admin page, part 2 of 14 (classic scripts loaded in order by admin.html; they share one
    global scope, so later files may use what earlier ones declare). */
 /* ================================================================ overview */
-const FEED_KIND = { heard: "You", reply: "Jarvis", toast: "Phone", agent_result: "Agent", button: "Button", test: "Test", phone: "Phone", voice: "Voice", event: "Event",
-  dictation: "Typed", night: "Night", timer: "Timer", brain: "Brain", prayer: "Prayer", network: "Network", pcaudio: "PC sound" };
-let feedFilter = "all";
-const O_FEED_MAX = 120;
-const O_REPLY_ROUTE = { gemma: "Local", local: "Local", claude: "Claude", haiku: "Claude", groq: "Groq",
-  codex: "Codex", quick: "Quick", button: "Quick", command: "Quick", repeat: "Quick", speaker: "Quick",
-  "pc sound": "Quick", approval: "Quick", power: "Quick" };
-
 function renderHomeState(state) {
   const home = $("tab-overview");
   if (home.dataset.homeState === state) return;
   home.dataset.homeState = state;
   const reason = { loading: "Loading…", error: "Couldn’t load this card", offline: "Hub offline" }[state];
+  /* one line under the Ask bar says what is going on and what happens next (the cards only say "Loading…" etc.) */
+  const hint = $("hm-hint");
+  if (hint) {
+    hint.textContent = { loading: "Loading the hub's status…", offline: "The hub is offline. This page reconnects by itself.",
+      error: "Couldn’t read the hub's status. Trying again every 10 seconds." }[state] || "Jarvis's answer shows here. Press ↑ for the last one.";
+    hint.classList.toggle("err", state === "error" || state === "offline");
+  }
   for (const card of $$(".card", home)) {
     let el = card.querySelector(":scope > .home-state");
     if (!el) {
@@ -27,90 +26,16 @@ function renderHomeState(state) {
   }
 }
 renderHomeState("loading");
-function feedMatch(it, f = feedFilter) {
-  const k = it.type === "event" ? it.kind : it.type;
-  if (f === "talk") return ["heard", "reply", "agent_result"].includes(k);
-  if (f === "buttons") return ["button", "test"].includes(k);
-  if (f === "system") return !["heard", "reply", "agent_result", "button", "test"].includes(k);
-  return true;
-}
-/* the kind goes in data-k, not a class: class "phone" picked up the Buttons page's phone-mockup style */
-function feedItem(it, fresh) {
-  const k = it.type === "event" ? (it.kind || "event") : it.type;
-  const text = it.type === "agent_result" ? `${it.who}: ${it.text}` : it.text;
-  const source = it.source || it.route;
-  const route = k === "reply" && Object.hasOwn(O_REPLY_ROUTE, source) ? O_REPLY_ROUTE[source] : "";
-  return `<div class="it${fresh ? " new" : ""}"><span class="t">${hhmmss(it.ts)}</span><span class="k" data-k="${esc(k)}">${esc(FEED_KIND[k] || k)}</span><span class="x"><span dir="auto">${esc(text)}</span>${route ? ` <span class="o-route" title="Answer source">${route}</span>` : ""}</span></div>`;
-}
-const feedDay = (ts) => { const d = new Date(ts * 1000), t = new Date(); if (d.toDateString() === t.toDateString()) return "Today";
-  t.setDate(t.getDate() - 1); return d.toDateString() === t.toDateString() ? "Yesterday" : d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }); };
-function renderFeedChips() {
-  for (const button of $$("#feed-filter [data-f]")) {
-    const filter = button.dataset.f;
-    button.classList.toggle("on", filter === feedFilter);
-    button.setAttribute("aria-pressed", String(filter === feedFilter));
-    button.querySelector(".chip-n").textContent = status.history.filter((i) => feedMatch(i, filter)).length;
-  }
-}
-$("feed-filter").onclick = (e) => {
-  const button = e.target.closest("[data-f]");
-  if (!status || !button || feedFilter === button.dataset.f) return;
-  feedFilter = button.dataset.f;
-  renderFeed();
-  $("feed").scrollTop = 0;
-};
-function renderFeed(fresh) {
-  renderFeedChips();
-  const items = status.history.filter((i) => feedMatch(i)).slice(-O_FEED_MAX).reverse();
-  let day = "";
-  $("feed").innerHTML = items.length ? items.map((i) => {
-    const date = new Date(i.ts * 1000).toDateString();
-    const sep = date !== day ? `<div class="day" data-day="${esc(date)}">${esc(feedDay(i.ts))}</div>` : "";
-    day = date;
-    return sep + feedItem(i, i === fresh);
-  }).join("")
-    : `<div class="empty">${feedFilter === "all" ? "Nothing yet. Say “Hey Jarvis”, press a button, or send a command." : "Nothing here yet."}</div>`;
-}
+/* a new history item: Jarvis's reply goes on the line under Home's Ask bar (the Activity feed was removed 2026-12-07) */
 function addFeed(it, fresh) {
-  if (!feedMatch(it)) { renderFeedChips(); return; }
-  const feed = $("feed"), first = feed.firstElementChild;
-  if (!first || first.dataset.day !== new Date(it.ts * 1000).toDateString()) {
-    renderFeed(fresh ? it : null);
-    return;
-  }
-  renderFeedChips();
-  const top = feed.scrollTop;
-  const row = first.nextElementSibling;
-  const before = row ? row.getBoundingClientRect().top : 0;
-  first.insertAdjacentHTML("afterend", feedItem(it, fresh));
-  if (top > 0 && row) feed.scrollTop = top + row.getBoundingClientRect().top - before;
-  const rows = $$(".it", feed);
-  if (rows.length > O_FEED_MAX) {
-    feed.lastElementChild.remove();
-    if (feed.lastElementChild.classList.contains("day")) feed.lastElementChild.remove();
-  }
+  if (fresh) homeReply(it);
 }
 
 function renderVoice() {
   if (!status) return;
   const v = status.voice, st = v.enabled ? v.state : "off";
-  $("o-voice").textContent = VOICE_LABEL[st] || st;
-  const listening = $("o-voice-on");
-  listening.checked = v.enabled;
-  listening.disabled = listening.classList.contains("busy");
   $("v-on").checked = v.enabled;
-  const br = status.brain || {};
-  const gName = ((br.groq_models || []).find((m) => m.id === br.groq_model) || {}).name || "Groq";
-  if ((br.engine || "").startsWith("provider:")) $("o-brain").textContent = "Brain: " + br.engine_name;
-  else if (br.engine === "groq") {
-    $("o-brain").textContent = br.groq_ready ? `Brain: ${gName} on Groq (cloud) · ${br.server ? localName() : "Claude"} as backup` : "Brain: Groq picked but no key → backup answers";
-  } else if (br.engine === "claude") {
-    const name = "Claude " + (br.claude_model || "sonnet")[0].toUpperCase() + (br.claude_model || "sonnet").slice(1);
-    $("o-brain").textContent = `Brain: ${name} (${br.claude_alive ? "ready" : "starting…"}) · ${localName()} as backup`;
-  } else {
-    $("o-brain").textContent = !br.server ? "Brain: Bionic offline → Claude Haiku" : br.loaded ? `Brain: ${localName()} loaded (GPU)` : `Brain: ${localName()} unloaded (loads on demand)`;
-  }
-  renderVoiceTab();   /* Jarvis tab: brain pill/now line, mic line, chat */
+  renderVoiceTab();   /* Jarvis tab: brain pill/now line, mic line */
   $("v-dict").textContent = st === "dictating" ? "Stop typing" : "Start typing";
   renderDictation();
   $("v-dict").classList.toggle("danger", st === "dictating"); $("v-dict").classList.toggle("primary", st !== "dictating");
@@ -189,7 +114,7 @@ function renderHealth() {
       n.active ? `<button class="b sm" data-hn="off" data-o-action="night">Wake</button>` : "");
   const bad = lv.filter((c) => c === "bad").length, warn = lv.filter((c) => c === "warn").length;
   const sum = $("o-health-sum");
-  sum.className = "right o-hsum " + (bad ? "bad" : warn ? "warn" : "ok");
+  sum.className = "o-hsum " + (bad ? "bad" : warn ? "warn" : "ok");
   const issues = bad + warn;
   const summary = issues ? `${issues} issue${issues === 1 ? "" : "s"}` : "All good";
   if (sum.textContent !== summary) sum.textContent = summary;
@@ -259,11 +184,6 @@ async function setListening(on) {
   try { await api("POST", "/api/voice/" + (on ? "on" : "off")); status.voice.enabled = on; renderVoice(); }
   catch (e) { toast(e.message, "err"); }
 }
-$("o-voice-on").onchange = async (e) => {
-  const control = e.currentTarget;
-  await oBusy(control, setListening(control.checked));
-  control.checked = status.voice.enabled;
-};
 $("v-on").onchange = (e) => setListening(e.target.checked);
 
 function renderCam() {
@@ -273,11 +193,12 @@ function renderCam() {
   const error = c.on && /^error\b/.test(c.status);
   const waiting = c.on && (c.status === "waiting for phone" || !status.pages);
   $("o-cam").textContent = !c.on ? "Off" : error ? "Error" : waiting ? "Waiting" : c.status === "live" ? "Live" : "Starting";
-  $("o-cam-sub").textContent = !c.on ? "Phone camera → OBS Virtual Camera"
+  $("o-cam-sub").textContent = !c.on ? "Click to start"
     : error ? "Open Webcam for details" : waiting ? "Waiting for video from the phone"
     : `${cfg.settings.webcam.resolution} · ${cfg.settings.webcam.fps} fps`;
-  const button = $("o-cam-btn");
-  button.textContent = c.on ? "Stop" : "Start";
+  const button = $("o-cam-btn");                     /* Home's Webcam tile: lit while on */
+  button.classList.toggle("on", !!c.on);
+  button.title = c.on ? "Stop the webcam" : "Start the webcam (phone camera → OBS Virtual Camera)";
   button.disabled = button.classList.contains("busy");
 }
 async function camSwitch(on) {
@@ -321,7 +242,7 @@ function renderSessions() {
   oSet($("o-ai-sub"), aps.length ? `<span style="color:var(--warn)">${aps.length} waiting for your OK</span>`
     : ss.length ? `${working} working${waiting ? ` · <span style="color:var(--warn)">${waiting} need you</span>` : ""}` : "None running");
 }
-const O_SESS_MAX = 6;
+const O_SESS_MAX = 4;
 let oSessAll = false;
 $("o-approvals").onclick = (e) => {
   const button = e.target.closest("[data-ap]");
@@ -355,9 +276,9 @@ $("o-pcaudio").onclick = (e) => {
 };
 function renderPcAudio(on) {
   oPcAudioOn = !!on;
-  const button = $("o-pcaudio");
-  button.textContent = on ? "Return PC sound" : "Play PC sound on phone";
-  button.classList.toggle("primary", oPcAudioOn);
+  const button = $("o-pcaudio");                     /* Home's tile: lit while the phone plays the PC's sound */
+  $("o-pcaudio-sub").textContent = on ? "On · click to bring it back" : "Plays on the PC";
+  button.classList.toggle("on", oPcAudioOn);
   button.disabled = button.classList.contains("busy");
 }
 function bindInput(input, btn, fn) {
@@ -365,12 +286,7 @@ function bindInput(input, btn, fn) {
   $(btn).onclick = go; $(input).onkeydown = (e) => { if (e.key === "Enter") go(); };
 }
 const ask = (t) => run(api("POST", "/api/ask", { text: t }), false);
-let oAskLast = "";
-bindInput("o-ask", "o-ask-go", (t) => { oAskLast = t; ask(t); });
-$("o-ask").addEventListener("keydown", (e) => { if (e.key === "ArrowUp" && !e.target.value && oAskLast) { e.preventDefault(); e.target.value = oAskLast; } });
-bindInput("v-ask", "v-ask-go", (t) => vAsk(t));
-bindInput("o-msg", "o-msg-go", (t) => run(api("POST", "/api/admin/toast", { text: t }), "Shown on the phone"));
-bindInput("o-say", "o-say-go", (t) => run(api("POST", "/api/admin/say", { text: t }), false));
+/* Home's Ask bar (Ask / Say / Show on the phone) is wired in 22-home.js */
 bindInput("v-say", "v-say-go", (t) => run(api("POST", "/api/admin/say", { text: t }), false));
 
 /* screenshots (phone) */

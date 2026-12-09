@@ -13,6 +13,8 @@
 #   build         both builds
 #   graph         refresh the code graph ("the brain"): graphify update . at the repo root
 #   check         tests + both builds (stops at the first failure)
+#   tokens        Claude Code usage for this project: which sessions, files and tools cost the most
+#                 (hub\token_report.py). Extra args go to it:  dev.ps1 tokens --days 7
 #   github        is this PC in sync with GitHub (the private repo)?
 #   publish       tests, then upload to GitHub: saves edited files as a commit, checks that no key, password or
 #                 backup goes, pushes (hub\github_sync.py; /admin -> PC -> System -> GitHub does the same)
@@ -126,6 +128,7 @@ switch ($Command.ToLowerInvariant()) {
     'build-phone' { $code = Invoke-BuildPhone $Rest }
     'build'       { $code = Invoke-Steps @({ Invoke-BuildPc }, { Invoke-BuildPhone @() }) }
     'graph'       { $code = Invoke-Graph }
+    'tokens'      { $code = Invoke-Python (@('token_report.py') + $Rest) }
     'check'       { $code = Invoke-Steps @({ Invoke-Test $Rest }, { Invoke-BuildPc }, { Invoke-BuildPhone @() }) }
     'github'      { $code = Invoke-Python @('github_sync.py', 'status') }
     'publish'     { $code = Invoke-Steps @({ Invoke-Test @() }, { Invoke-Python @('github_sync.py', 'upload') }) }

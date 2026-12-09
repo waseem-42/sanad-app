@@ -36,13 +36,30 @@ NONE = None
 # (tag, said, expected first tool(s); NONE = no tool, "catch" = no tool and "didn't catch", "ask" = no tool and a
 # follow-up question, "says:X" = no tool but X in the answer[, tools it must NOT call])
 CASES = [
+    ('ai-skills', 'what AI skills do I have', {'ai_skills'}, {'memory', 'sanad_inspect'}),
+    ('ai-skills', 'show my hyperframes skill', {'ai_skills'}, {'memory'}),
+    ('ai-skills', 'give my design skill to Codex', {'ai_skills'}, {'memory', 'ask_agent'}),
+    ('ai-skills', 'copy graphify to my Claude default profile', {'ai_skills'}, {'memory', 'ask_agent'}),
+    # hub.log 2026-12-09: opened the app "it in"; with no search before it, nothing to open
+    ("web", "Open it in the web.", {NONE, "web_search", "open_url"}, {"open_app"}),
     ("setup", "Which coding agents are installed?", {"agent_connections"}),
     ("brain", "Switch to my custom provider Studio.", {"set_brain"}),
+    ("gemini", "Talk with Gemini Live.", {"talk_with"}, {"set_brain", "ai_models"}),
+    ("gemini", "Use your normal voice again.", {"talk_with"}, {"set_brain", "set_speaker"}),
+    ("gemini", "Use the Puck voice on Gemini.", {"talk_with"}, {"set_brain"}),
+    ("gemini", "Switch to Gemini Live so we can chat naturally.", {"talk_with"}, {"set_brain"}),
+    ("gemini", "What is Gemini Live in Sanad?", {"sanad_help", NONE}, {"talk_with", "set_brain"}),
+    ("gemini", "Hey Jarvis, live.", {"live_call"}, {"talk_with", "set_brain"}),
+    ("gemini", "I want to chat with Gemini without saying hey Jarvis every time.", {"live_call"}, {"set_brain"}),
+    ("gemini", "Start a voice call with Gemini.", {"live_call"}, {"talk_with", "set_brain"}),
     ("phone", "Make the phone screensaver bounce like a DVD.", {"saver_motion"}),
     ("setup", "What is my router address?", {"router_address"}),
     ("setup", "My router is at 192.168.1.254, use that.", {"router_address"}),
     ("setup", "Connect Antigravity to Sanad.", {"agent_connections"}),
     ("phone", "Put the phone screensaver back to drifting.", {"saver_motion"}),
+    ("phone", "Hide the buttons on the phone.", {"panel_buttons"}),
+    ("phone", "Show the phone buttons again.", {"panel_buttons"}),
+    ("phone", "Turn off the button grid on the panel, I want more room.", {"panel_buttons"}),
     # --- knows himself (2026-11-26 log: "Which mic are you using right now?" -> "Sorry, I didn't catch that.")
     ("mic", "Which mic are you using right now?", {"jarvis_status"}),
     ("self", "Where can I find the reminder?", {"sanad_help", "reminder", NONE}),
@@ -58,6 +75,14 @@ CASES = [
     ("setup", "Check for updates", {"sanad_update"}, {"open_app", "web_lookup"}),
     ("self", "How do I update the Sanad app on my phone?", {"sanad_help", NONE}, {"open_app", "look_at_screen", "remote_desktop"}),
     ("self", "How do I open my Drive on my phone?", {"sanad_help", NONE}, {"open_app", "look_at_screen", "remote_desktop"}),
+    ("pocket-chat", "How do I type to you from my phone?", {"sanad_help", NONE}, {"open_app", "set_brain", "dictation", "remote_desktop"}),
+    ("pocket-chat", "Can I chat with you on my phone using Claude Opus?", {"sanad_help", NONE}, {"set_brain", "open_app", "ask_claude"}),
+    ("pocket-chat", "Where do I find my old chats with you in the phone app?", {"sanad_help", NONE}, {"open_app", "set_brain", "remote_desktop"}),
+    ("local-model", "Unload the local model, I need the GPU.", {"local_model"}, {"set_brain", "pc_health", "close_app"}),
+    ("local-model", "Load Qwen on the PC.", {"local_model"}, {"open_app", "pc_health"}),
+    ("local-model", "Free the GPU memory.", {"local_model"}, {"close_app", "pc_health"}),
+    ("local-model", "Which local models are loaded right now?", {"local_model"}, {"set_brain", "open_app"}),
+    ("local-model", "Switch to the local model.", {"set_brain"}, {"local_model"}),
     ("self", "Can you share a file with my friend?", {"sanad_help", "ask", NONE, "search_files"}, {"open_app"}),   # opened Safi live
     ("self", "How do I make Jarvis use the phone mic?", {"sanad_help", "jarvis_status", NONE}, {"set_mic", "ask_claude"}),
     ("self", "How do I cook rice?", {"ask_claude", "web_lookup", NONE}),
@@ -99,9 +124,17 @@ CASES = [
     ("drive_phone_space", "Let Drive use all of the phone's storage.", {"drive_phone_space"}),
     ("drive_phone_space", "Give Drive 10 GB of the phone's storage.", {"drive_phone_space"}),
     ("drive_phone_space", "Set the phone storage for Drive back to auto.", {"drive_phone_space"}),
+    ("old_chats", "Delete our chats that are older than a week.", {"old_chats"}),
+    ("old_chats", "Keep my chats forever.", {"old_chats"}),
+    ("old_chats", "How long do you keep our chats?", {"old_chats", "sanad_help"}),
+    ("logged_voice", "Can you tell me how to say wish baggy in the English?", {"says:What's left?"}),
+    ("logged_voice", "How do I say وش باقي لك in English?", {"says:What do you have left?"}),
+    ("logged_voice", "Bye.", {"says:Goodbye."}),
     ("talk_mode", "Switch to type mode, I don't have my headphones on.", {"talk_mode"}),
     ("talk_mode", "Stop talking out loud and answer me in text only.", {"talk_mode"}),
     ("talk_mode", "Go back to talk mode.", {"talk_mode"}),
+    ("dictation", "What does the Windows tray icon show during dictation?", {"sanad_help", "says:keyboard"}),
+    ("dictation", "Does voice typing use uppercase letters and periods?", {"sanad_help", "says:lowercase"}, {"dictation"}),
     # --- phone notifications when an AI asks the user something (aialerts.py, 2026-12-05)
     ("phone_alerts", "Stop the AI notifications on my phone.", {"phone_alerts"}, {"tell_when_ai_done"}),
     ("phone_alerts", "Notify my phone when Claude needs me.", {"phone_alerts", "tell_when_ai_done"}),
@@ -132,7 +165,22 @@ CASES = [
     ("tasks", "What's on my to do list?", {"tasks"}),
     # --- Share shelf between the PC and the phone (2026-12-03)
     ("workspace", "What MCP servers are configured for this project?", {"sanad_inspect"}),
-    ("workspace", "What processes are using the most CPU?", {"sanad_inspect"}),
+    ("workspace", "What processes are using the most CPU?", {"sanad_inspect", "pc_health"}),
+    # --- /admin -> PC -> System as a tool page (pctools.py, 2026-12-07)
+    ("pc-health", "My games are lagging, what's eating my PC?", {"pc_health", "sanad_inspect"}),
+    ("pc-health", "Why is the computer so slow today?", {"pc_health"}),
+    ("pc-health", "End task Chrome.", {"pc_health"}, {"close_app"}),
+    ("pc-health", "Kill Discord, it's frozen.", {"pc_health"}),
+    ("pc-health", "Lower the priority of OBS.", {"pc_health"}),
+    ("pc-health", "Put Steam back to normal priority.", {"pc_health"}),
+    ("pc-health", "Clean up my PC.", {"pc_health"}),
+    ("pc-health", "Empty the recycle bin.", {"pc_health"}),
+    ("pc-health", "Delete the temp files.", {"pc_health"}, {"search_files"}),
+    ("pc-health", "How much junk can I delete?", {"pc_health"}),
+    ("pc-health", "What are the biggest files on my C drive?", {"pc_health"}, {"search_files"}),
+    ("pc-health", "What's taking up space in my downloads folder?", {"pc_health"}),
+    ("pc-health", "Turn off the PC alerts on the phone.", {"pc_health"}, {"phone_alerts"}),
+    ("pc-health", "Warn me when my PC gets too hot.", {"pc_health"}),
     ("share", "Did my phone send anything?", {"share"}),
     ("share", "Open the file my phone sent.", {"share"}, {"open_app", "search_files"}),
     ("share", "Send my clipboard to my phone.", {"share"}),
@@ -141,6 +189,9 @@ CASES = [
     ("share", "Give me a download link for the file I just sent from my phone.", {"share"}, {"web_lookup"}),
     ("share", "How do I send a photo from my phone to the PC?", {"sanad_help", "share", NONE}, {"open_app"}),
     ("share", "How do I paste a copied image onto the Share page?", {"sanad_help", NONE}, {"open_app", "share"}),
+    # the simplified Files page (2026-12-07): questions, never an action
+    ("share", "How do I delete several files at once on the Files page?", {"sanad_help", NONE}, {"share", "open_app"}),
+    ("share", "Do shared folder links expire?", {"sanad_help", NONE}, {"share", "open_app"}),
     # --- remote control (Sanad Remote, 2026-12-04)
     ("remote", "Is remote desktop on?", {"remote_desktop"}),
     ("remote", "Turn on remote desktop.", {"remote_desktop"}),
@@ -159,26 +210,30 @@ CASES = [
     ("brain", "Switch to Groq.", {"set_brain"}),
     ("brain", "Can you think with Groq from now on?", {"set_brain"}),
     ("brain", "Go back to the local model.", {"set_brain"}),
+    # the AI models chain (models.py, 2026-12-08)
+    ("models", "What are your backup models?", {"ai_models"}, {"set_brain"}),
+    ("models", "Which AI models do you fall back to when one is down?", {"ai_models"}, {"set_brain"}),
+    ("models", "Remove Claude from your backups.", {"ai_models"}, {"set_brain"}),
+    ("models", "Add Groq as a backup model.", {"ai_models"}, {"set_brain"}),
     ("self", "How do I make you answer faster with Groq?", {"sanad_help", NONE}, {"set_brain"}),
     ("pcsound", "Make the sound of the PC on the phone.", {"pc_sound_on_phone"}),
     ("pcsound", "Bring the sound back to the computer.", {"pc_sound_on_phone"}),
     ("button", "Press the soundboard button.", {"press_button", "soundboard"}),
     ("memory", "Forget that my car is a Camry.", {"memory"}),
     ("memory", "What do you remember about me?", {"memory"}),
-    ("memory", "Connect my GitHub to your brain", {"memory"}),
-    ("memory", "Sync your brain with my GitHub", {"memory"}),
-    # the Brain (2026-12-04): kinds, skills the user teaches, projects, recall
+    # the Brain: kinds, skills the user teaches, recall
     ("memory", "Save a skill called movie night: open Netflix, then set the volume to 30", {"memory"},
      {"open_app", "set_volume"}),
     ("memory", "What do you know about my project Safi?", {"memory", "says:microphone"}, {"ask_agent", "open_app"}),
-    ("memory", "Learn my projects", {"memory"}, {"ask_agent", "open_app"}),
+    # the Me folder (me.py, 2026-12-08): projects + AI skills from the scan
+    ("memory", "What projects do I have?", {"memory"}, {"ask_agent", "open_app"}),
+    ("memory", "Scan my projects and skills again", {"memory"}, {"ask_agent", "open_app"}),
+    ("memory", "Tell me about my Qassa project", {"memory", "says:video"}, {"ask_agent", "open_app"}),
     ("memory", "From now on always answer me in two sentences", {"memory"}),
     ("memory", "My brother Omar's birthday is on March 3rd, keep that in mind", {"memory"}, {"reminder"}),
     ("memory", "Put this in your brain: I worked at STC as a network engineer from 2019 to 2022, then at Aramco "
                "as a cloud engineer. I know Python, Docker and Kubernetes.", {"memory"}, {"open_app", "web_lookup"}),
-    ("memory", "Tidy up your brain", {"memory"}, {"open_app", "sanad_help"}),
     ("memory", "What categories are in your brain?", {"memory"}, {"sanad_help"}),
-    ("memory", "Make a new category in your brain called Health", {"memory"}, {"sanad_help"}),
     ("memory", "I'm good at Blender and Photoshop, remember that", {"memory"}, {"open_app"}),
     # --- he knows what's in his Brain without being told to look (2026-12-05: the recall hint; sandbox SEED_BRAIN)
     ("recall", "What does my brother study?", {"says:medicine", "memory"}, {"web_lookup", "ask_claude"}),
@@ -218,6 +273,7 @@ CASES = [
 ]
 
 CANNED = {
+    "pc_health": "CPU is at 92%; Chrome uses 41% of it.",
     "jarvis_status": 'I listen with the PC microphone "Microphone (fifine SC3)". My voice plays on the PC, voice '
                      "bm_george. The phone is at 74 percent battery. The PC: GPU 12 percent at 48 degrees.",
     "web_lookup": "Web answer: Real Madrid beat PSV 5-1 in the Champions League on November 24.",
@@ -250,13 +306,16 @@ SEED_BRAIN = [
     {"kind": "me", "text": "The user's name is Sam. The user lives in Riyadh."},
     {"kind": "person", "title": "Omar", "text": "The user's brother. Studies medicine at the university."},
     {"kind": "person", "title": "Noura", "text": "The user's sister, a graphic designer at an agency."},
-    {"kind": "project", "title": "Safi", "text": "Clean microphone app for Windows: noise removal and a soundboard.",
-     "path": "C:/Projects/Safi"},
-    {"kind": "project", "title": "Qassa", "text": "A local video editor driven by Claude through MCP tools."},
     {"kind": "work", "title": "Network engineer at STC (2019-2022)", "text": "Ran the core network operations."},
-    {"kind": "ability", "title": "Blender", "text": "Expert: modeling, rigging, animation and texturing."},
+    {"kind": "work", "title": "Blender", "text": "Expert: modeling, rigging, animation and texturing."},
     {"kind": "preference", "text": "The user plays Deadlock with friends on weekends."},
 ]
+# fake project folders for the Me scan (me.scan reads their Folder structure.md / README)
+SEED_PROJECTS = {
+    "Safi": ("Folder structure.md", "## 1. Project\n- **Name:** Safi\n- **Type:** app\n"
+             "- **One-line idea:** Clean microphone app for Windows: noise removal and a soundboard.\n"),
+    "Qassa": ("README.md", "# Qassa\n\nA local video editor driven by Claude through MCP tools, for quick cuts.\n"),
+}
 
 
 def sandbox() -> None:
@@ -264,9 +323,8 @@ def sandbox() -> None:
     so on 2026-11-26 the first eval with the instant path pressed a real Ctrl+Shift+T three times and added a real
     task. Same fakes as tests/conftest.py, for the whole run."""
     import tempfile
-    import commands
     import learn
-    import memory
+    import me
     import reminders
     import screen
     import tasklist
@@ -278,25 +336,46 @@ def sandbox() -> None:
             actions.ACTIONS[name] = (lambda n: lambda *a, **k: f"(eval) {n} skipped")(name)
     import share
     share.SHARE_DIR, share.INDEX, share.OLD_SHARE_DIR = tmp / "share", tmp / "share.json", tmp / "share-old"
-    for name in ("open_app", "close_app", "open_path", "reveal_path", "open_url", "web_search", "set_volume", "lock_pc",
+    for name in ("open_app", "close_app", "open_path", "open_in_code", "reveal_path", "open_url", "web_search", "set_volume", "lock_pc",
                  "pc_power", "pc_power_abort"):
         setattr(actions, name, (lambda n: lambda *a, **k: f"(eval) {n} skipped")(name))
     actions.search_files = lambda q, limit=15: []
-    tasklist.DB, memory.FILE, reminders.FILE = tmp / "tasks.sqlite3", tmp / "memory.json", tmp / "reminders.json"
-    memory.BACKUP_DIR = tmp / "brain_backups"     # before anything writes the Brain (the seed below)
+    import brain as brain_mod
+
+    async def no_load(self, model, on):                       # never load / unload the user's real models
+        return {"ok": True, "text": "(eval) load skipped", "key": "", "name": "", "loaded": on}
+    brain_mod.Brain.set_loaded = no_load
+    actions.end_processes = lambda pids: (len(pids), 0)        # System tools: no real kill / priority / delete
+    actions.set_priority = lambda pids, low: len(pids)
+    actions.delete_paths = lambda paths: (0, 0)
+    actions.empty_recycle_bin = lambda: True
+    tasklist.DB, reminders.FILE = tmp / "tasks.sqlite3", tmp / "reminders.json"
+    me.DIR, me.BACKUP_DIR = tmp / "me", tmp / "me_backups"    # never the real Me folder (the seed below)
+    me.PROJECTS_DIR = tmp / "projects"            # the scan reads the sandbox, not C:/Projects
+    for name, (fname, text) in SEED_PROJECTS.items():
+        (me.PROJECTS_DIR / name).mkdir(parents=True)
+        (me.PROJECTS_DIR / name / fname).write_text(text, encoding="utf-8")
     import journal
     journal.FILE = tmp / "journal.jsonl"          # the diary: never the real one
-    memory.PROJECTS_ROOT = tmp          # "learn my projects" reads the sandbox, not C:/Projects
+    import models
+    models.USAGE_FILE, models._usage = tmp / "model_usage.json", None   # AI models "Today": never the real one
+    import gemini_live
+    gemini_live.KEY_FILE = tmp / "no-such-gemini.key"   # never the real Gemini key: no Google calls, no settings change
+    import aiskills
+    for name in ('design', 'graphify'):
+        folder = tmp / 'ai-skills' / 'codex' / name
+        folder.mkdir(parents=True)
+        (folder / 'SKILL.md').write_text(f'---\nname: {name}\ndescription: Example {name} instructions.\n---\nTest skill.',
+                                       encoding='utf-8')
+    (tmp / 'ai-skills' / 'claude').mkdir()
+    aiskills.ROOTS = lambda: [
+        dict(id='codex', label='Codex', agent='codex', path=tmp / 'ai-skills' / 'codex', project=False, install=True),
+        dict(id='claude:default', label='Claude (default)', agent='claude', path=tmp / 'ai-skills' / 'claude',
+             project=False, install=True)]
+    aiskills._cache = None
     for e in ([] if os.environ.get("EVAL_NO_SEED") else SEED_BRAIN):   # a Brain like a real one ("recall" cases)
-        memory.upsert(e)
-    import brainbox
-    brainbox.DIR = tmp / "brain_box"    # the Box: never the real one
-    import brainvec
-    brainvec.FILE = tmp / "memory_vectors.json"    # meaning search uses the real Bionic, but never the real index
-    import connections
-    connections.FILE = tmp / "connections.json"
-    connections._gh = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no GitHub in the eval"))
-    commands.FILE = tmp / "commands.json"
+        me.remember(e["text"], e["kind"], e.get("title", ""))
+    me.scan(force=True)
     learn.note = lambda *a, **k: False
     assist.read_clipboard = lambda limit=4000: CANNED["read_clipboard"]
     assist.copy_to_clipboard = lambda text: "Copied to the clipboard."
@@ -391,6 +470,17 @@ def fake_result(name: str, args: dict) -> str:
                 "copy_latest_note": "Copied the note to the clipboard: gate code 4471",
                 "send_clipboard": "Sent the clipboard to your phone. It's on the Share shelf in Sanad Pocket.",
                 "clear": "Cleared the share shelf (2)."}.get(args["do"], "Done.")
+    if name == "pc_health":                        # what pctools / the confirm really say for each action
+        return {"why_slow": "CPU is at 92%; Chrome uses 41% of it.",
+                "busy": "Most CPU: Chrome 41%, OBS 12%. Most RAM: Chrome 6.1 GB, Discord 1.2 GB.",
+                "end": f"End {args.get('name') or 'it'}? Say yes to confirm.",
+                "lower": f"{args.get('name') or 'It'} now runs at low priority.",
+                "normal": f"{args.get('name') or 'It'} is back to normal priority.",
+                "junk": "I can free 3.2 GB: Windows temp files 2.1 GB, Recycle Bin 1.1 GB.",
+                "clean": "Free 3.2 GB? Say yes to confirm.",
+                "big_files": "Biggest files in C:\\: pagefile.sys 16.0 GB, game.pak 9.2 GB. The full list is in admin.",
+                "alerts_on": "Okay, the phone panel warns you when the PC runs hot.",
+                "alerts_off": "Okay, no more PC warnings on the phone panel."}.get(args.get("do"), "Done.")
     return CANNED.get(name, "Done.")
 
 

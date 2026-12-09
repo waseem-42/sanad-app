@@ -240,6 +240,19 @@ def lookup(token):
     return None
 
 
+def own_file(key):
+    """/admin's own preview (2026-12-05, user: a file sent from the phone said "Preview unavailable"): the file for a
+    Drive key whether its link is public, private (a shelf file) or expired: Path or PhoneItem, else None."""
+    key = str(key or "")
+    with _lock:
+        if key not in _load():
+            return None
+    if is_phone(key):
+        return PhoneItem(key[len(PHONE):])
+    p = DRIVE_DIR / key
+    return p if p.parent == DRIVE_DIR and p.is_file() and _visible(p) else None
+
+
 def count_download(name):
     with _lock:
         links = _load()
@@ -269,14 +282,14 @@ def set_expiry(name, days):
         _save(links)
 
 
-def set_private(name, off=True):
+def set_private(name, off=True, new_phone=False):
     """A shelf file's link is off until the user asks for it (off=False = "Get link"). Creates the entry for a file
     that just landed (sync would give it a live link otherwise)."""
     with _lock:
         links = _load()
         if name not in links:
-            if is_phone(name) or not (DRIVE_DIR / name).exists():
-                raise KeyError(name)
+            if (not new_phone if is_phone(name) else not (DRIVE_DIR / name).exists()):
+                raise KeyError(name)            # new_phone: a phone file that just landed (_enqueue_drive_upload)
             links[name] = {"token": secrets.token_urlsafe(12), "created": int(time.time()),
                            "expires": 0, "downloads": 0, "last": 0}
         if off:
@@ -430,7 +443,7 @@ def req_live(r):
     return bool(r.get("open", True)) and not (r.get("expires") and time.time() > r["expires"])
 
 
-def req_create(name, days=7, max_gb=5, to="pc", manage=True, pin=""):
+def req_create(name, days=0, max_gb=5, to="pc", manage=True, pin=""):
     name = safe_name(name or time.strftime("Upload %Y-%m-%d"))[:80]
     pin = clean_pin(pin)
     with _lock:
@@ -456,6 +469,21 @@ def req_create(name, days=7, max_gb=5, to="pc", manage=True, pin=""):
             reqs[rid]["pin"] = pin
         _rsave(reqs)
         return rid, reqs[rid]
+
+
+def req_never_expire() -> int:
+    """Shared folders never expire (user, 2026-12-07 Files Q&A: "remove the link expired", also the old dates).
+    Clears every end date; run at startup. Returns how many changed."""
+    with _lock:
+        reqs = _rload()
+        n = 0
+        for r in reqs.values():
+            if isinstance(r, dict) and r.get("expires"):
+                r["expires"] = 0
+                n += 1
+        if n:
+            _rsave(reqs)
+        return n
 
 
 def req_set(rid, **kw):
@@ -1445,9 +1473,9 @@ def build_app():
                '.err{color:var(--s-bad);font-size:14px;margin:0 0 12px}.ar{direction:rtl;unicode-bidi:isolate}</style></head><body>'
                '<form method="post" autocomplete="off"><div class="ic"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/>'
                '<path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div><h1 dir="auto">%(title)s</h1>'
-               '<p>This link needs a password.<br><span class="ar" lang="ar">هذا الرابط يحتاج رقم سري.</span></p>%(msg)s'
+               '<p>This link needs a password.<br><span class="ar" lang="ar">هالرابط يبي له رقم سري.</span></p>%(msg)s'
                '<input type="password" name="pin" maxlength="%(max)d" autofocus required %(mode)s aria-label="Password"%(error_attr)s>'
-               '<button type="submit">Open · فتح</button></form></body></html>')
+               '<button type="submit">Open · افتح</button></form></body></html>')
 
     def client_ip(request):
         return request.client.host if request.client else "?"
@@ -1481,7 +1509,7 @@ def build_app():
         if pin_blocked(token, ip):
             log.warning("drive: password attempts blocked for %s on %s %s", ip, prefix, title)
             return pin_form(title, pin, "Too many wrong tries. Wait a while and try again.<br>"
-                                        '<span class="ar">محاولات خاطئة كثيرة، انتظر شوي وجرب بعدين.</span>', 429)
+                                        '<span class="ar">دخلت الرقم غلط واجد. انتظر شوي وجرب بعدين.</span>', 429)
         body = await request.body()
         got = (parse_qs(body[:2048].decode("utf-8", "replace")).get("pin") or [""])[0].strip()
         if not hmac.compare_digest(got.encode(), pin.encode()):
@@ -1682,7 +1710,7 @@ def build_app():
         found = await manage_lookup(request)
         if found == "pin":
             return HTMLResponse(page % "This link needs its password: open the link first.<br>"
-                                       '<span dir="rtl">هذا الرابط يحتاج رقم سري، افتح الرابط أول.</span>',
+                                       '<span dir="rtl">هالرابط يبي له رقم سري، افتح الرابط أول.</span>',
                                 status_code=401, headers=headers)
         if not found:
             return HTMLResponse(page % gone, status_code=404, headers=headers)
@@ -1763,7 +1791,7 @@ def build_app():
         found = await manage_lookup(request)
         if found == "pin":
             return HTMLResponse(page % "This link needs its password: open the link first.<br>"
-                                       '<span dir="rtl">هذا الرابط يحتاج رقم سري، افتح الرابط أول.</span>',
+                                       '<span dir="rtl">هالرابط يبي له رقم سري، افتح الرابط أول.</span>',
                                 status_code=401, headers=headers)
         if not found:
             return HTMLResponse(page % gone, status_code=404, headers=headers)
@@ -2277,9 +2305,14 @@ def _enqueue_inbox(rid, staged: Path):
     _enqueue("stage:" + str(staged), "inbox", staged.name, staged.stat().st_size, run)
 
 
-def _enqueue_drive_upload(staged: Path):
+def _enqueue_drive_upload(staged: Path, private=False):
     def run():
         final = phonestore.push(staged, "drive", staged.name)
+        if private:                         # /admin's one drop zone: private until Get link (like a shelf file)
+            try:
+                set_private(PHONE + final, True, new_phone=True)
+            except (KeyError, OSError) as e:
+                log.warning("drive: couldn't make %s private: %r", final, e)
         staged.unlink()
         _rmdirs(staged.parent, STAGE_DRIVE)
         _done(f"{final} is on the phone now.")
@@ -2311,8 +2344,8 @@ def stage_upload(name) -> Path:
     return p
 
 
-def queue_staged(p: Path):
-    _enqueue_drive_upload(p)
+def queue_staged(p: Path, private=False):
+    _enqueue_drive_upload(p, private)
 
 
 def phone_room():

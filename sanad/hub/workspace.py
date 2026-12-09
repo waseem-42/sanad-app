@@ -45,4 +45,4 @@ def describe(topic: str) -> str:
         names = ", ".join(server["name"] for server in data["mcp"])
         return f"Project MCP configuration lists {names}." if names else "The project has no configured MCP servers."
     return (f"Jarvis has {len(data['tools'])} tools. The project has {len(data['project_skills'])} Claude Code skills. "
-            "Open Skills & MCP to search the tools and see example phrases.")
+            "Ask me what I can do, or open Jarvis → Settings.")

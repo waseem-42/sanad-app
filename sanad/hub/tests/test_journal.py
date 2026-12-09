@@ -5,7 +5,6 @@ from datetime import datetime, timedelta
 
 import brain
 import journal
-import memory
 from conftest import FakeHub
 
 
@@ -65,7 +64,6 @@ def test_topic_questions():
 
 
 async def test_jarvis_keeps_the_diary_and_answers_from_it(tmp_path, monkeypatch):
-    monkeypatch.setattr(memory, "FILE", tmp_path / "memory.json")
     jarvis = brain.Brain(FakeHub())
     await jarvis.handle("what time is it")                             # quick answers go in the diary too
     reply = await jarvis.handle("what did we talk about today")

@@ -17,6 +17,9 @@ function suStep(s) {
   const state = s.done ? "ok" : s.skipped ? "" : s.required ? "warn" : "";
   const label = s.done ? "Done" : s.skipped ? "Skipped" : s.required ? "To do" : "Optional";
   const how = s.done || !s.how.length ? "" : `<ol class="setup-how">${s.how.map((h) => `<li>${esc(h)}</li>`).join("")}</ol>`;
+  /* links to open (Sanad Pocket's, moved here from the Files page 2026-12-07): shown even when the step is done */
+  const links = (s.links || []).length ? `<div class="sh-links">${s.links.map((l) => `<div class="sh-link"><span class="muted">${esc(l.label)}</span>` +
+    `<code>${esc(l.url)}</code><button class="b sm" data-copy="${esc(l.url)}" type="button">Copy</button></div>`).join("")}</div>` : "";
   let act = "";
   if (s.action && !s.done) {
     act += s.action.input
@@ -24,11 +27,12 @@ function suStep(s) {
       : "";
     act += `<button class="b sm primary" type="button" data-do="${esc(s.action.do)}">${esc(s.action.label)}</button>`;
   }
+  if (s.apk) act += `<a class="b sm" href="/pocket.apk" download>Download Sanad Pocket APK</a>`;
   if (s.go) act += `<a class="b sm" href="#${esc(s.go)}">Open ${esc(TITLES[s.go] || s.go)}</a>`;
   if (!s.required && !s.done) act += `<button class="b sm" type="button" data-do="${s.skipped ? "unskip" : "skip"}" data-id="${esc(s.id)}">${s.skipped ? "Undo skip" : "Skip"}</button>`;
   return `<article class="card setup-step${s.done ? " done" : ""}" id="su-${esc(s.id)}">
     <h2><span class="dotc ${state}" aria-hidden="true"></span>${esc(s.title)}<span class="pill right ${state}"><i></i>${label}</span></h2>
-    <p class="muted">${esc(s.text)}</p>${s.warn ? `<p class="setup-warn" role="alert">${esc(s.warn)}</p>` : ""}${how}
+    <p class="muted">${esc(s.text)}</p>${s.warn ? `<p class="setup-warn" role="alert">${esc(s.warn)}</p>` : ""}${how}${links}
     ${act ? `<div class="row setup-act">${act}</div>` : ""}</article>`;
 }
 
@@ -36,18 +40,42 @@ function renderSetup(r) {
   const focus = document.activeElement && document.activeElement.classList.contains("setup-in");
   if (focus) return;                      /* typing a key: don't redraw under the cursor */
   $("su-required").innerHTML = r.steps.filter((s) => s.required).map(suStep).join("");
-  $("su-optional").innerHTML = r.steps.filter((s) => !s.required).map(suStep).join("");
+  const opened = $$("#su-optional details[open]").map((el) => el.dataset.group);
+  $("su-optional").innerHTML = ["Voice assistant (Jarvis)", "Extras"].map((group) =>
+    `<details class="setup-group" data-group="${esc(group)}"${opened.includes(group) ? " open" : ""}>
+      <summary>${esc(group)} <span class="muted">Optional</span></summary>
+      ${r.steps.filter((s) => s.group === group).map(suStep).join("")}</details>`).join("");
+  $("su-path").innerHTML = r.steps.filter((s) => s.required).map((s, i) =>
+    `<li class="${s.done ? "done" : ""}"${r.next && r.next.id === s.id ? ' aria-current="step"' : ""}>
+      <a href="#su-${esc(s.id)}"><span>${s.done ? "✓" : i + 1}</span>${["Connect", "Open", "Try"][i]}</a></li>`).join("");
+  $$("#su-path a").forEach((link) => { link.onclick = (event) => {
+    event.preventDefault();
+    const card = $(link.getAttribute("href").slice(1));
+    if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+  }; });
   const pct = r.required ? Math.round(100 * r.required_done / r.required) : 100;
   $("su-bar").style.width = pct + "%";
-  setPill("su-pill", r.complete ? "ok" : "warn", r.complete ? "Ready" : `${r.required_done} of ${r.required} done`);
+  setPill("su-pill", r.complete ? "ok" : "warn", r.complete ? "Panel ready" : "Let's get started");
   $("su-lead").textContent = r.complete
-    ? "Sanad is ready. The optional steps below add more; do them any time."
-    : "Each step shows if it's done. Press its button, or follow the steps under it. This page updates by itself.";
+    ? "Your phone panel is ready. Add Jarvis or extras any time below."
+    : "Connect the phone, open the panel, then try a button. AI is optional. This page updates by itself.";
+  const next = r.next;
+  $("su-next").hidden = !next;
+  $("su-next-label").textContent = next ? `${next.required ? "Next" : "Optional next"}: ${next.title}` : "You're ready";
+  $("su-next").onclick = () => {
+    if (!next) return;
+    const card = $("su-" + next.id);
+    const group = card && card.closest("details");
+    if (group) group.open = true;
+    if (next.action && !next.action.input) setupDo(next.action.do, $("su-next"));
+    else if (card) { card.scrollIntoView({ behavior: "smooth", block: "start" }); const input = card.querySelector("input"); if (input) input.focus(); }
+  };
   $("su-finish").hidden = !r.complete || r.done;
   const u = r.update || {};
   $("su-ver").textContent = u.installed ? `Version ${u.version}` : "Running from source";
   $("su-update").hidden = !u.installed;
   $$("#tab-setup [data-do]").forEach((b) => { b.onclick = () => setupDo(b.dataset.do, b); });
+  $$("#tab-setup [data-copy]").forEach((b) => { b.onclick = () => drvCopy(b.dataset.copy, b); });
 }
 
 async function setupDo(what, btn) {
@@ -59,22 +87,40 @@ async function setupDo(what, btn) {
     if (!body.key) { toast("Paste your Groq key first (it starts with gsk_).", "err"); if (input) input.focus(); return; }
     if (input) input.value = "";
   }
-  if (what === "finish") { show("overview"); }
   suBusy = true; btn.disabled = true;
+  btn.setAttribute("aria-busy", "true");
+  let ok = false;
   try {
     const r = await api("POST", "/api/admin/setup/" + what, body);
     toast(r.text || "Done", "ok");
+    ok = true;
   } catch (e) { toast(e.message, "err"); }
   suBusy = false; btn.disabled = false;
+  btn.removeAttribute("aria-busy");
+  if (what === "finish" && ok) { show("overview"); return; }   /* only leave Setup once the hub has accepted it */
   if (tab === "setup") loadSetup();
 }
 
+let suLoaded = false;
 async function loadSetup() {
   clearTimeout(suTimer);
-  try { renderSetup(await api("GET", "/api/admin/setup")); }
-  catch (e) { $("su-lead").textContent = "Couldn't read the setup state: " + e.message; }
-  if (tab === "setup") suTimer = setTimeout(loadSetup, 4000);
+  const lead = $("su-lead");
+  if (!suLoaded) { setPill("su-pill", "", "Checking…"); $("su-next-label").textContent = "Finding your next step…"; }
+  try {
+    renderSetup(await api("GET", "/api/admin/setup"));
+    suLoaded = true;
+    lead.classList.remove("err");
+  } catch (e) {
+    /* offline or an error: say so, keep the last good checklist on screen, and try again by itself (every 4 s) */
+    lead.textContent = (e.kind === "offline" ? "The hub is offline. " : "Couldn't read the setup state. ") + e.message + " Trying again…";
+    lead.classList.add("err");
+    setPill("su-pill", "bad", e.kind === "offline" ? "Hub offline" : "Can't check");
+    $("su-next-label").textContent = suLoaded ? "Showing the last state" : "Waiting for the hub…";
+  }
+  /* a hidden window doesn't poll; it checks again the moment it is shown (visibilitychange below) */
+  if (tab === "setup" && !document.hidden) suTimer = setTimeout(loadSetup, 4000);
 }
+document.addEventListener("visibilitychange", () => { if (!document.hidden && tab === "setup") loadSetup(); });
 $("su-recheck").onclick = loadSetup;
 $("su-finish").onclick = () => setupDo("finish", $("su-finish"));
 $("su-update").onclick = async () => {

@@ -1,0 +1,110 @@
+/* Jarvis (2026-12-08, redone the same evening: "it looks so bad, the settings don't match the chat"). ONE system for
+   both pages, after tasteskill's rules (github.com/Leonxlnx/taste-skill: one frame, one radius family, one hairline,
+   one row style, no box in a box, no blur or transparency, a fixed spacing scale 4/8/12/16/24/32/48):
+   - the Jarvis section is the whole window: pills "Chat | Settings", then ONE frame (radius 16, 1px hairline);
+   - Chat = Sanad Pocket's chat in that frame (its list on the left, the conversation in a centred column);
+   - Settings = the same frame: the same left list (Brain · Voice · Hearing · Words), the same centred column, sections
+     separated by hairlines instead of cards.
+   Sanad's own tokens only (theme.css --s-*): no new colours. body.jv-page is set by 01-core.js show(). */
+:root { --jv-side: 280px; --jv-col: 760px; --jv-r: 16px; --jv-r-sm: 12px; }
+
+/* ------------------------------------------------------------ the whole window, only the inside scrolls */
+html:has(body.jv-page), body.jv-page { height: 100%; overflow: hidden; }
+body.jv-page main { height: 100vh; height: 100dvh; max-width: none; padding: 12px 16px; display: flex; flex-direction: column; overflow: hidden; }
+body.jv-page main > .top { display: block; flex: none; margin: 0 0 12px; padding: 0; }
+body.jv-page main > .top .mtop, body.jv-page main > .top .ttl { display: none; }
+body.jv-page main > .top .subnav { margin: 0; }
+body.jv-page .sky-track, body.jv-page .sky-c { animation-play-state: paused; }     /* covered by the frame */
+#tab-voice.on, #tab-jsettings.on { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 32rem; }
+body.jv-page #tab-voice.on, body.jv-page #tab-jsettings.on { min-height: 0; }
+
+/* ------------------------------------------------------------ the frame (both pages) */
+.jv-frame { flex: 1 1 auto; min-height: 0; display: flex; overflow: hidden; border: 1px solid var(--s-line); border-radius: var(--jv-r);
+  background: var(--s-bg); contain: strict; }
+.jv-pocket iframe { display: block; flex: 1; width: 100%; height: 100%; border: 0; background: var(--s-bg); color-scheme: dark; }
+
+/* ------------------------------------------------------------ Settings: the left list (= the chat list's look) */
+.jv-side { flex: none; width: var(--jv-side); display: flex; flex-direction: column; gap: 4px; padding: 12px 10px;
+  background: var(--s-card); border-right: 1px solid var(--s-line); overflow-y: auto; }
+.jv-side-head { margin: 0 0 8px; padding: 4px 10px 0; font: 700 1.375rem var(--t-brand, var(--t-font)); color: var(--text); }
+.jv-side button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 10px; border: 0;
+  border-radius: var(--jv-r-sm); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.jv-side button:hover { background: rgba(255,255,255,.04); }
+.jv-side button.on { background: var(--accent-bg); }
+.jv-side button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.jv-side svg.i { flex: none; width: 20px; height: 20px; color: var(--muted); }
+.jv-side button.on svg.i { color: var(--accent); }
+.jv-side span { display: flex; flex-direction: column; min-width: 0; }
+.jv-side b { font-weight: 600; font-size: .9375rem; }
+.jv-side small { color: var(--muted); font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ------------------------------------------------------------ Settings: the content column */
+.jv-main { flex: 1 1 auto; min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
+.jv-col { max-width: var(--jv-col); margin: 0 auto; padding: 24px 32px 48px; }
+.jv-pane { display: none; flex-direction: column; }
+#jv-set[data-pane="chats"] .jv-pane[data-pane="chats"], #jv-set[data-pane="brain"] .jv-pane[data-pane="brain"], #jv-set[data-pane="voice"] .jv-pane[data-pane="voice"],
+#jv-set[data-pane="hearing"] .jv-pane[data-pane="hearing"], #jv-set[data-pane="words"] .jv-pane[data-pane="words"] { display: flex; }
+.jv-ptitle { padding: 8px 0 16px; border-bottom: 1px solid var(--s-line); }
+.jv-ptitle h2 { margin: 0; font-size: 1.5rem; font-weight: 600; letter-spacing: -.01em; }
+.jv-ptitle p { margin: 4px 0 0; color: var(--muted); font-size: .9375rem; }
+
+/* every card in Settings = a flat section: no box, a hairline under it, one title size, no icon tiles */
+#tab-jsettings :is(.jv-pane, .jv-adv-body) > .card { margin: 0; padding: 24px 0 !important; background: none; border: 0; border-bottom: 1px solid var(--s-line);
+  border-radius: 0; box-shadow: none; }
+#tab-jsettings :is(.jv-pane, .jv-adv-body) > .card:last-child { border-bottom: 0; }
+#tab-jsettings .gi, #tab-jsettings .am-tile { display: none !important; }
+#tab-jsettings .card > h2, #tab-jsettings .card h3, #tab-jsettings .am-sec h3 { margin: 0 0 12px; font-size: 1rem; font-weight: 600; }
+#tab-jsettings .card > h2 .tabt { font-size: 1rem; }
+#tab-jsettings .hint, #tab-jsettings .am-muted { font-size: .875rem; color: var(--muted); }
+#tab-jsettings .field { margin: 12px 0 0; }
+#tab-jsettings .field > label, #tab-jsettings .lbl { font-size: .8125rem; color: var(--muted); }
+
+/* the header card ("Thinks with") at the top of Brain: one row */
+#tab-jsettings .am-now-row { gap: 12px 16px; }
+#tab-jsettings .am-now-name { font-size: 1.25rem; }
+#tab-jsettings .am-status:empty { display: none; }
+.jv-live { display: inline-flex; align-items: center; gap: 6px; }
+.jv-live #v-cloud-slot svg { width: 1.75rem; height: 1.75rem; }
+/* Brain, simple (2026-12-09): Thinks / Talks / Sees on one card, split by hairlines; the rest in the Advanced fold */
+#tab-jsettings .jv-now { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; margin-top: 12px; font-size: .875rem; color: var(--muted); }
+#tab-jsettings .jv-now .v-now { flex: 1 1 16rem; margin: 0; }
+#tab-jsettings .jv-sub { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--s-line); }
+#tab-jsettings .jv-sub > h3 { margin: 0 0 12px; }
+#tab-jsettings .jv-sub > .hint { margin: 10px 0 0; }
+#tab-jsettings .am-talk .am-cardhead { align-items: flex-start; }
+.jv-adv { border-top: 1px solid var(--s-line); }
+.jv-adv > summary { cursor: pointer; padding: 20px 0; font-weight: 600; color: var(--dim); list-style: none; display: flex; align-items: center; gap: 8px; }
+.jv-adv > summary::-webkit-details-marker { display: none; }
+.jv-adv > summary::before { content: "▸"; color: var(--muted); transition: transform .15s; }
+.jv-adv[open] > summary::before { transform: rotate(90deg); }
+.jv-adv > summary:hover { color: var(--text); }
+.jv-adv > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.jv-adv-body { display: flex; flex-direction: column; }
+.jv-adv-body > .am-sec:first-child { margin-top: 0; }
+#tab-jsettings .am-sublbl { display: flex; align-items: center; gap: 8px; margin: 20px 0 8px; }
+
+/* lists and tiles inside a section: the chat's raised look, one radius */
+#tab-jsettings .am-sec { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 24px 0 12px; }
+#tab-jsettings .am-sec h3 { margin: 0; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+#tab-jsettings :is(.jv-pane, .jv-adv-body) > .am-chain { background: var(--s-card); border: 1px solid var(--s-line); border-radius: var(--jv-r-sm);
+  padding: 4px 16px !important; }
+#tab-jsettings :is(.jv-pane, .jv-adv-body) > .am-add { background: var(--s-card); border: 1px solid var(--s-line); border-radius: var(--jv-r-sm);
+  padding: 16px !important; margin-bottom: 12px; }
+#tab-jsettings .am-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 12px; }
+#tab-jsettings .am-grid > .card { margin: 0; min-height: 0; padding: 16px; background: var(--s-card); border: 1px solid var(--s-line);
+  border-radius: var(--jv-r-sm); box-shadow: none; }
+#tab-jsettings .am-grid > .card.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+#tab-jsettings .am-row { flex-wrap: wrap; gap: 10px; }
+#tab-jsettings .am-row .am-grow { flex: 1 1 12rem; }
+#tab-jsettings .am-use { order: 5; width: calc(100% - 2.4rem); margin-left: 2.4rem; }
+#tab-jsettings .am-st { width: auto; }
+#tab-jsettings .am-mtop { flex-wrap: wrap; }
+
+/* ------------------------------------------------------------ narrow windows: the list becomes a row of four */
+@media (max-width: 820px) {
+  .jv-setframe { flex-direction: column; }
+  .jv-side { width: auto; flex-direction: row; gap: 4px; padding: 8px; border-right: 0; border-bottom: 1px solid var(--s-line); overflow-x: auto; }
+  .jv-side-head, .jv-side small { display: none; }
+  .jv-side button { flex: 1 0 auto; width: auto; min-height: 44px; justify-content: center; }
+  .jv-col { padding: 16px 16px 32px; }
+}

@@ -109,7 +109,7 @@ final class Hub {
 
     // ------------------------------------------------------------------ remembered settings
 
-    private static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
     /** Version 1.1 kept one address in the activity's own preferences: move it over once. */
     static void migrate(Context c, SharedPreferences old) {
@@ -126,11 +126,15 @@ final class Hub {
 
     /** Remember an address the user typed (it goes in the home or away slot by its range). */
     static void save(Context c, String origin, String pc, Hello hello) {
+        if (hello != null) {
+            learn(c, hello);
+            AlertService.start(c);
+            return;
+        }
         SharedPreferences.Editor e = prefs(c).edit();
         e.putString(isTailscale(origin) ? "away" : "home", origin).putString("last", origin);
         if (pc != null && !pc.isEmpty()) e.putString("pc", pc);
         e.apply();
-        if (hello != null) learn(c, hello);
         AlertService.start(c);                              // the PC is known now: AI notifications can start
     }
 
@@ -152,6 +156,10 @@ final class Hub {
 
     static void forget(Context c) { prefs(c).edit().remove("home").remove("away").remove("last").remove("pc").apply(); }
 
+    static boolean matches(String expected, Hello hello) {
+        return expected.isEmpty() || hello.pc.isEmpty() || expected.equalsIgnoreCase(hello.pc);
+    }
+
     /** The order to try: on Wi-Fi the home address first (fails fast on the LAN), on mobile data Tailscale first. */
     static List<String> candidates(Context c) {
         LinkedHashSet<String> out = new LinkedHashSet<>();
@@ -168,7 +176,9 @@ final class Hub {
     static boolean onWifi(Context c) {
         ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
         if (cm == null) return false;
-        NetworkCapabilities caps = cm.getNetworkCapabilities(cm.getActiveNetwork());
+        Network active = cm.getActiveNetwork();
+        if (active == null) return false;                   // no network at all (airplane mode, between networks)
+        NetworkCapabilities caps = cm.getNetworkCapabilities(active);
         return caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
             || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET));
     }
@@ -179,9 +189,11 @@ final class Hub {
         ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
         if (cm == null) return null;
         List<Network> nets = new ArrayList<>();
-        if (cm.getActiveNetwork() != null) nets.add(cm.getActiveNetwork());
+        Network active = cm.getActiveNetwork();
+        if (active != null) nets.add(active);
         Collections.addAll(nets, cm.getAllNetworks());
         for (Network n : nets) {
+            if (n == null) continue;
             NetworkCapabilities caps = cm.getNetworkCapabilities(n);
             if (caps == null || !(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
                 || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) continue;
@@ -199,6 +211,10 @@ final class Hub {
 
     /** Ask origin whether Sanad is there. IOException when not (or it's something else). */
     static Hello hello(String origin, int connectMs, int readMs) throws IOException {
+        return hello(origin, connectMs, readMs, true);
+    }
+
+    private static Hello hello(String origin, int connectMs, int readMs, boolean allowLegacy) throws IOException {
         HttpURLConnection http = (HttpURLConnection)new URL(origin + "/api/share/hello").openConnection();
         try {
             http.setInstanceFollowRedirects(false);
@@ -206,10 +222,10 @@ final class Hub {
             http.setReadTimeout(readMs);
             http.setUseCaches(false);
             int code = http.getResponseCode();
-            if (code == 404) return helloFromShelf(origin, connectMs, readMs);    // a hub from before 2026-12-04
+            if (code == 404 && allowLegacy) return helloFromShelf(origin, connectMs, readMs);
             if (code != 200) throw new HttpError(code);
             JSONObject j = new JSONObject(read(http.getInputStream()));
-            if (!"sanad".equals(j.optString("app"))) throw new IOException("not Sanad");
+            if (!j.optBoolean("ok") || !"sanad".equals(j.optString("app"))) throw new IOException("not Sanad");
             return new Hello(origin, j.optString("pc", "").trim(), j.isNull("lan") ? null : j.optString("lan", null),
                 j.isNull("tailscale") ? null : j.optString("tailscale", null));
         } catch (org.json.JSONException e) {
@@ -268,25 +284,49 @@ final class Hub {
         for (String known : new String[] {home(c), away(c)}) if (known != null) ports.add(URI.create(known).getPort());
         List<String> targets = new ArrayList<>();
         String net = (mine[0] & 0xff) + "." + (mine[1] & 0xff) + "." + (mine[2] & 0xff) + ".";
-        for (int host = base + 1; host < base + span - 1; host++) {
+        int reserved = prefix < 31 ? 1 : 0;
+        for (int host = base + reserved; host < base + span - reserved; host++) {
             if (host == self) continue;
             for (int port : ports) targets.add("http://" + net + host + ":" + port);
         }
-        Map<String, Hello> found = Collections.synchronizedMap(new LinkedHashMap<String, Hello>());
+        Map<String, Hello> found = Collections.synchronizedMap(new LinkedHashMap<>());
         AtomicInteger done = new AtomicInteger();
         ExecutorService pool = Executors.newFixedThreadPool(48);
         for (String target : targets) pool.execute(() -> {
-            if (!cancel.get()) {
-                try {
-                    Hello h = hello(target, 700, 2500);
-                    found.put(h.pc.isEmpty() ? target : h.pc.toLowerCase() + "@" + target, h);
-                } catch (IOException | RuntimeException ignored) { /* nothing there */ }
-            }
-            progress.update(done.incrementAndGet(), targets.size());
+            if (cancel.get()) return;
+            try {
+                Hello h = hello(target, 700, 2000, false);
+                if (!cancel.get()) found.put(target, h);
+            } catch (IOException | RuntimeException ignored) { /* nothing there */ }
+            int checked = done.incrementAndGet();
+            if (!cancel.get() && (checked % 8 == 0 || checked == targets.size())) progress.update(checked, targets.size());
         });
         pool.shutdown();
         try { pool.awaitTermination(30, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         pool.shutdownNow();
         synchronized (found) { return new ArrayList<>(found.values()); }
+    }
+
+    /** The remembered addresses don't answer but the phone is on Wi-Fi: the PC may have a new address (its router gave
+     *  it another one). Scans this Wi-Fi quietly for the same PC: by its name, or the only Sanad there when no name is
+     *  known yet. null = not found. The caller decides whether to switch by itself (trusted()) or to ask first. */
+    static Hello findAgain(Context c, AtomicBoolean cancel) {
+        List<Hello> found = scan(c, (done, total) -> { }, cancel);
+        if (found == null || found.isEmpty() || cancel.get()) return null;
+        String pc = pcName(c);
+        Hello onlyMatch = null;
+        int matches = 0;
+        for (Hello h : found) {
+            if (trusted(c, h)) return h;
+            if (pc.isEmpty() || pc.equalsIgnoreCase(h.pc)) { onlyMatch = h; matches++; }
+        }
+        return matches == 1 ? onlyMatch : null;
+    }
+
+    /** A PC found at a new address is the same one when it reports the Tailscale address already remembered (a
+     *  stranger's PC on a café Wi-Fi with the same name doesn't): then the phone may switch to it without asking. */
+    static boolean trusted(Context c, Hello h) {
+        String away = away(c), ts = validOrNull(h.tailscale);
+        return away != null && away.equals(ts) && !pcName(c).isEmpty() && pcName(c).equalsIgnoreCase(h.pc);
     }
 }

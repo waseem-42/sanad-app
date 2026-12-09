@@ -108,7 +108,7 @@ def test_copilot_hooks_call_the_bridge():
 def test_bridge_mcp_is_read_only():
     import agent_bridge
     tools = agent_bridge.rpc({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})["result"]["tools"]
-    assert [t["name"] for t in tools] == ["sanad_status"]
+    assert [t["name"] for t in tools] == ["sanad_status", "sanad_profile", "sanad_brain_search", "sanad_skills", "sanad_skill"]
     assert "error" in agent_bridge.rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
                                         "params": {"name": "shell"}})
 
@@ -128,3 +128,21 @@ def test_pc_app_has_the_drifting_clouds():
     js = (WEB / "admin" / "17-look.js").read_text(encoding="utf-8")
     assert 'id="sky-track"' in admin and 'id="sky-blob"' in admin and "function skyPattern" in js
     assert "@keyframes sky-slide" in css and "prefers-reduced-motion" in css
+
+
+def test_phone_panel_has_the_same_sky():
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    css = (WEB / "style.css").read_text(encoding="utf-8")
+    js = (WEB / "app.js").read_text(encoding="utf-8")
+    assert 'id="sky-track"' in html and 'id="sky-blob"' in html and "function skyPattern" in js
+    assert "@keyframes sky-slide" in css and "body.rest .sky-track" in css
+    assert "url(\"brand/cloud-pattern.svg\")" not in css   # the old tiled pattern is gone
+
+
+def test_pocket_has_the_same_sky():
+    html = (WEB / "pocket.html").read_text(encoding="utf-8")
+    css = (WEB / "pocket.css").read_text(encoding="utf-8")
+    js = (WEB / "pocket.js").read_text(encoding="utf-8")
+    assert 'id="sky-track"' in html and 'id="sky-blob"' in html and 'id="sky-happy"' in html
+    assert "function skyPattern" in js and "@keyframes sky-slide" in css
+    assert "html.paused .sky-track" in css and "prefers-reduced-motion" in css

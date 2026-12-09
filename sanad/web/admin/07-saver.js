@@ -146,7 +146,9 @@ function svClock() {
   }
   $("s-pprayer").textContent = prayer;
 }
-const svVisible = () => $("tab-saver").classList.contains("on") && $("tab-saver").dataset.detailState === "ready" && !document.hidden;
+/* the Screensaver is a tab of the Phone page's "On the phone panel" card since 2026-12-07 (22-home.js phPane) */
+const svOpen = () => tab === "phone" && $("ph-panelcard").dataset.pane === "saver";
+const svVisible = () => svOpen() && $("tab-saver").dataset.detailState === "ready" && !document.hidden;
 function svPlayback() {
   const vid = $("s-pvid");
   if (!svVisible() || !vid.getAttribute("src")) vid.pause();
@@ -327,11 +329,11 @@ $("s-file").onchange = (e) => { upload(e.target.files); e.target.value = ""; };
 (function () {
   const hasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].indexOf("Files") >= 0;
   const lit = (on) => { drop.classList.toggle("over", on); $("s-mediacard").classList.toggle("sv-over", on); };
-  window.addEventListener("dragenter", (e) => { if (tab === "saver" && hasFiles(e)) { SV.drag++; lit(true); } });
-  window.addEventListener("dragleave", () => { if (tab === "saver" && --SV.drag <= 0) { SV.drag = 0; lit(false); } });
-  window.addEventListener("dragover", (e) => { if (tab === "saver" && hasFiles(e)) e.preventDefault(); });
+  window.addEventListener("dragenter", (e) => { if (svOpen() && hasFiles(e)) { SV.drag++; lit(true); } });
+  window.addEventListener("dragleave", () => { if (svOpen() && --SV.drag <= 0) { SV.drag = 0; lit(false); } });
+  window.addEventListener("dragover", (e) => { if (svOpen() && hasFiles(e)) e.preventDefault(); });
   window.addEventListener("drop", (e) => {
-    if (tab !== "saver") return;
+    if (!svOpen()) return;
     e.preventDefault(); SV.drag = 0; lit(false);
     if (hasFiles(e)) upload(e.dataTransfer.files);
   });

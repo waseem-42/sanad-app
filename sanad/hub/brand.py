@@ -15,6 +15,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 BLUE = "#4c9aff"      # Sanad Blue: the cloud, buttons, active states
+GREEN = "#4cd388"     # Sanad status green (--s-ok)
 WHITE = "#ffffff"     # Cloud White
 SKY = "#a9cdff"       # soft tint: hovers, cheeks, the pattern
 NIGHT = "#16243a"     # splash, night mode
@@ -101,6 +102,25 @@ def character(size: int, mood: str = "idle") -> Image.Image:
     """The character on its own: the Sanad Blue cloud with dark eyes and white glints, transparent around it
     (the same cloud the pages and the Jarvis chip show). The apps' icon."""
     return image(size, mood, tile=None, body=BLUE)
+
+
+def keyboard(size: int) -> Image.Image:
+    """The tray's voice typing icon. The keyboard fills the tile so it reads at 16 px."""
+    canvas = max(size * 4, 256)
+    img = Image.new("RGBA", (canvas, canvas))
+    draw = ImageDraw.Draw(img)
+    unit = canvas / 64
+
+    def box(x0, y0, x1, y1):
+        return tuple(round(v * unit) for v in (x0, y0, x1, y1))
+
+    draw.rounded_rectangle(box(0, 0, 64, 64), radius=15 * unit, fill=GREEN)
+    draw.rounded_rectangle(box(6, 14, 58, 50), radius=6 * unit, fill=INK)
+    for y in (20, 29):
+        for x in (12, 23, 34, 45):
+            draw.rectangle(box(x, y, x + 6, y + 5), fill=GREEN)
+    draw.rounded_rectangle(box(19, 39, 45, 44), radius=2 * unit, fill=GREEN)
+    return img.resize((size, size), Image.LANCZOS)
 
 
 # ---------------------------------------------------------------- SVG (pages draw it live, moods by CSS class)

@@ -23,6 +23,10 @@ def test_every_mood_draws():
     assert brand.image(48, tile=None).getpixel((0, 0))[3] == 0
 
 
+def test_voice_typing_icon_is_green():
+    assert brand.keyboard(64).getpixel((32, 6)) == (0x4c, 0xd3, 0x88, 255)
+
+
 def test_app_icon_is_the_character():
     """Both apps (Sanad.exe, Sanad Pocket) wear the character: the blue cloud with eyes, no tile around it."""
     im = brand.character(64)

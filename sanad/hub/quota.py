@@ -13,6 +13,8 @@ from datetime import datetime
 
 import httpx
 
+import httpssl
+
 from config import CLAUDE_PROFILES
 
 log = logging.getLogger("quota")
@@ -76,7 +78,7 @@ class Quota:
         return "Claude usage: " + "; ".join(parts) + "." if parts else "No Claude usage data yet."
 
     async def loop(self) -> None:
-        async with httpx.AsyncClient(timeout=15) as client:
+        async with httpx.AsyncClient(verify=httpssl.SSL, timeout=15) as client:
             while True:
                 if self.enabled:
                     changed = False

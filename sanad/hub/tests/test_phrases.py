@@ -7,7 +7,8 @@ import brain
 import commands
 import prayer
 from phrases import (ALLOW, CANT_HEAR, DENY, DICTATE_AGAIN, DICTATE_OFF, DICTATE_OFF_AR, PC_AUDIO_OFF, PC_AUDIO_ON, REPEAT, SPEAK_PC, SPEAK_PHONE,
-                     dictation_request, dictation_request_lang, split_phone_suffix)
+                     dictation_request, dictation_request_lang, format_dictation, split_phone_suffix)
+from brain import fix_heard
 
 
 @pytest.mark.parametrize("said", ["Sound on Phone", "Sound and Phone.", "play the sound on the phone",
@@ -43,6 +44,8 @@ def test_cant_hear():
 
 @pytest.mark.parametrize("said,on,text", [
     ("type hello", True, "hello"),
+    ("Typing.", True, ""),
+    ("type typing", True, "typing"),
     ("dictation", True, ""),
     ("Type what I'm saying right now. Hello there", True, "Hello there"),
     ("I want to type", True, ""),
@@ -68,6 +71,9 @@ def test_dictation_request(said, on, text):
     ("type in english hello", "hello", "en"),
     ("type hello", "hello", None),
     ("type", "", None),
+    # hub.log 2026-12-06..08: "Tape." x4 for "Type." (brain.MISHEARD fixes it before this)
+    (fix_heard("Tape."), "", None),
+    (fix_heard("Tape in Arabic."), "", "ar"),
 ])
 def test_dictation_language(said, text, lang):
     assert dictation_request_lang(said) == (True, text, lang)
@@ -84,7 +90,7 @@ def test_dictation_off_not_text():
     assert not DICTATE_OFF.match("وقف السيارة")
 
 
-@pytest.mark.parametrize("said", ["top", "Top.", "stob", "stop"])   # Arabic typing: "stop" heard as "top"
+@pytest.mark.parametrize("said", ["top", "Top.", "stob", "stop", "سأب"])
 def test_dictation_off_arabic_typing(said):
     assert DICTATE_OFF_AR.match(said)
     assert not DICTATE_OFF_AR.match("top of the page")
@@ -136,34 +142,29 @@ def test_friday_is_jumuah():
     assert "Jumuah" in names and "Dhuhr" not in names
 
 
-CMDS = [{"id": "1", "enabled": True, "phrases": ["movie time"], "steps": []},
-        {"id": "2", "enabled": True, "phrases": ["play * on youtube"], "steps": []},
-        {"id": "3", "enabled": False, "phrases": ["secret"], "steps": []}]
+
+def test_step_words_fill():       # "My commands" is gone (2026-12-08); a button's steps still use fill()
+    assert commands.fill({"q": "{}", "n": [1, "{}"]}, "cats") == {"q": "cats", "n": [1, "cats"]}
 
 
-def test_commands_match():
-    assert commands.match("Movie time.", CMDS)[0]["id"] == "1"
-    c, caught, how = commands.match("play lofi beats on youtube", CMDS)
-    assert (c["id"], caught, how) == ("2", "lofi beats", "words")
-    assert commands.match("movie dime", CMDS)[2] == "close"
-    assert commands.match("secret", CMDS) is None
-    assert commands.match("open chrome", CMDS) is None
-    assert commands.fill({"q": "{}"}, "cats") == {"q": "cats"}
-
-
-def test_command_wildcard_keeps_word_boundaries():
-    assert commands.match("playground on youtube", CMDS) is None
-    assert commands.match("play cats onyoutube", CMDS) is None
-    assert commands.match("play on youtube", CMDS) is None
-    assert commands.match("Play   cats and dogs on YouTube!", CMDS)[1] == "cats and dogs"
-    assert commands.match("youtube cats", [{"phrases": ["youtube*"]}])[1] == "cats"
-
-
-@pytest.mark.parametrize("said", ["Hey Jarvis", "Hey Jarvis.", "Jarvis", "Type", "Hey Jarvis, type.", "typing mode"])
+@pytest.mark.parametrize("said", ["Hey Jarvis", "Hey Jarvis.", "Jarvis", "Type", "Hey Jarvis, type.",
+                                  "Hey Jarvis, typing.", "start typing", "typing mode", "هيا جالباس"])
 def test_dictate_again_not_typed(said):          # hub.log 2026-11-27: these were typed into the document
     assert DICTATE_AGAIN.match(said)
 
 
-@pytest.mark.parametrize("said", ["", "OK", "Hey", "type the letter", "and make an accurate measurement", "Jarvis is great"])
+@pytest.mark.parametrize("said", ["", "OK", "Hey", "type the letter", "and make an accurate measurement",
+                                  "Jarvis is great", "typing", "Typing.", "TYPING…", "  Typing.  "])
 def test_dictate_again_keeps_text(said):
     assert not DICTATE_AGAIN.match(said)
+
+
+@pytest.mark.parametrize("said,typed", [
+    ("  Hello. MEET Sam, please!  ", "hello meet sam, please!"),
+    ("Typing…", "typing"),
+    ("File.TXT and 3.14", "filetxt and 314"),
+    ("مرحبا۔ HELLO。", "مرحبا hello"),
+    (" ... … ", ""),
+])
+def test_format_dictation(said, typed):
+    assert format_dictation(said) == typed

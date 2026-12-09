@@ -28,7 +28,6 @@ GIF_DIR.mkdir(exist_ok=True)
 # Tracked in git (the user's setup, edited from /admin; the live hub reads them in place):
 SETTINGS_FILE = APP_DIR / "settings.json"              # server.SETTINGS_FILE: every setting (DEFAULT_SETTINGS in server.py)
 # BUTTONS_FILE (above)                                  # phone buttons / deck (schema at the top of deck.py)
-COMMANDS_FILE = APP_DIR / "commands.json"              # commands.FILE: "My commands" (phrases -> steps)
 PORTS_FILE = APP_DIR / "ports.json"                    # ports.RULES_FILE: open-port rules (router UPnP)
 ADHAN_DIR = APP_DIR / "adhan"                          # server.ADHAN_DIR: adhan mp3s (uploads land here too)
 # Gitignored state (machine-local):
@@ -36,12 +35,10 @@ HISTORY_FILE = JARVIS_CWD / "history.json"             # server.HISTORY_FILE: th
 TASKS_DB = JARVIS_CWD / "tasks.sqlite3"                # tasklist.DB: voice task list
 # JARVIS_CWD / "screen", "seen"                         # screen.SHOT_DIR / SEEN_DIR: screen looks (deleted / last 30)
 BUTTON_STATES_FILE = APP_DIR / "button_states.json"    # server.toggles: two-state buttons that are on
-MEMORY_FILE = APP_DIR / "memory.json"                  # memory.FILE: the Brain (categories + entries)
-MEMORY_VECTORS_FILE = APP_DIR / "memory_vectors.json"  # brainvec.FILE: meaning (embedding) of each Brain entry
+ME_DIR = APP_DIR / "me"                                # me.DIR: everything about the user, for Jarvis and any AI
+                                                       #   (Folder structure.md = his memory, projects.md, skills.md)
+ME_BACKUP_DIR = APP_DIR / "me_backups"                 # me.BACKUP_DIR: copies of me/Folder structure.md before changes
 JOURNAL_FILE = APP_DIR / "journal.jsonl"                # journal.FILE: Jarvis's diary of conversations (60 days)
-MEMORY_BACKUP_DIR = APP_DIR / "brain_backups"          # memory.BACKUP_DIR: copies of memory.json (daily + before big changes)
-BRAIN_BOX_DIR = APP_DIR / "brain_box"                  # brainbox.DIR: the Box (drops: box.json, <id>.txt, files)
-BRAIN_CONNECTIONS_FILE = BRAIN_BOX_DIR / "connections.json"   # connections.py: GitHub + folders the Brain reads
 LEARN_FILE = APP_DIR / "memory_learn.json"             # learn.FILE: facts Jarvis learned, waiting for Keep / Skip
 REMINDERS_FILE = APP_DIR / "reminders.json"            # reminders.FILE
 APPROVAL_RULES_FILE = APP_DIR / "approval_rules.json"  # approvals.RULES_FILE: "Always allow" rules for Claude Code
@@ -50,6 +47,8 @@ PHONE_WIFI_FILE = APP_DIR / "phone_wifi.json"          # adb_link.WIFI_FILE: pho
 ROUTER_NAMES_FILE = APP_DIR / "router_names.json"      # router.NAMES_FILE: names the user gave Wi-Fi devices
 BLOCKED_SITES_FILE = APP_DIR / "blocked_sites.json"    # sitefilter.NOTES_FILE: blocked websites (names, dates)
 SHARE_DIR = APP_DIR / "share"                          # share.SHARE_DIR: Share shelf files (PC <-> Pocket)
+POCKET_CHAT_FILE = APP_DIR / "pocket_chat.json"        # pocket_chat.FILE: Sanad Pocket -> Jarvis chat (thread, model, actions)
+POCKET_CHAT_DIR = APP_DIR / "pocket_chat"             # pocket_chat.IMG_DIR: photos sent in that chat
 SHARE_INDEX_FILE = APP_DIR / "share.json"              # share.INDEX: who sent what + text notes
 DRIVE_DIR = APP_DIR / "drive"                          # drive.DRIVE_DIR: files with public download links
 DRIVE_LINKS_FILE = APP_DIR / "drive_links.json"        # drive.LINKS_FILE: download link tokens
@@ -62,7 +61,9 @@ MODELS_DIR = APP_DIR / "models"                        # tts.MODELS: Kokoro / Pi
 POCKET_APK = APP_DIR / "android" / "build" / "Sanad-Pocket.apk"   # served at /pocket.apk (android/build.ps1)
 # Secrets (gitignored; never log them or send them to a page):
 PROVIDER_DIR = APP_DIR / "providers"                  # one private .key file per OpenAI-compatible brain
+MODEL_USAGE_FILE = APP_DIR / "model_usage.json"      # models.USAGE_FILE: requests / errors / limits per AI model, per day
 GROQ_KEY_FILE = APP_DIR / "groq.key"                   # groq.KEY_FILE
+GEMINI_KEY_FILE = APP_DIR / "gemini.key"               # gemini_live.KEY_FILE: Gemini Live (Talks with), never in git
 DRIVE_SECRET_FILE = APP_DIR / "drive_secret.key"       # drive.SECRET_FILE: signs Drive password cookies
 DRIVE_CARD_KEY_FILE = APP_DIR / "drive_card.key"       # phonestore.KEY_FILE: memory-card encryption key (if turned on)
 PHONE_READER_KEY_FILE = APP_DIR / "phone_reader.key"   # phonestore.READER_KEY_FILE: fast phone reader handshake

@@ -27,10 +27,11 @@ ENERGY_RATIO = 2.5          # ...so also count "clearly louder than the room" as
 ENERGY_MIN = 250
 END_SILENCE_S = 0.7         # stop after this much silence once speech started
 NO_SPEECH_GIVEUP_S = 4.0    # detectors heard nothing: transcribe what we have anyway
+CALL_TAIL_S = 0.3           # live call: the mic is sent again this long after his voice stops (room echo)
 IGNORE_START_S = 0.35       # the wake chime may be in the first moments: don't count it as speech
 WHISPER_PROMPT = ("Jarvis voice commands: open Chrome, search the web for, find files named, play, pause, volume up, "
                   "mute, next track, lock the PC, webcam on, speak on phone, Claude status, dictation, press enter, "
-                  "type hello, ask Claude, ask Codex, pray time, prayer time, when is Maghrib, play soundboard.")
+                  "type hello, ask Claude, ask Codex, pray time, prayer time, when is Maghrib, play soundboard, live, live call.")
 PROMPT_TOKENS = 215         # Whisper keeps at most 223 prompt tokens; the rest would be cut from the front
 
 
@@ -124,11 +125,16 @@ class Voice:
         """on_state(state, extra), on_text(text), on_wake(), on_dictation(text) are async callbacks into the hub."""
         self.on_state = on_state
         self.on_text = on_text
+        self.last_pcm: tuple[str, bytes] | None = None     # (words, 16 kHz PCM) of the turn being answered
+        # () -> bool: Talks with Gemini Live is on (server.py). Then a command is checked for Arabic first: Arabic is
+        # written down in Arabic and goes to Gemini (user, 2026-12-08: "Arabic only in Gemini Live")
+        self.arabic_ok = None
         self.on_wake = on_wake
         self.on_dictation = on_dictation
         self.on_nothing = on_nothing     # async () -> seconds: only "Hey Jarvis" was said; hub says "Yes?"
         self.on_dict_timeout = None      # async (): dictation stopped by itself (hub tells the user)
         self.on_barge = None             # async (): "Jarvis" was said while he talks -> hub stops the speech
+        self.on_call_audio = None        # (pcm bytes): a live call is on (state "call"): every packet goes to Gemini
         self.talking_until = 0.0         # set by the hub: Jarvis's own voice plays until then
         self._followup = False           # this recording is the second chance after "Yes?"
         self._turn_speech = False
@@ -203,6 +209,8 @@ class Voice:
                 await self._recording(chunk)
             elif self.state == "dictating":
                 await self._dictating(chunk)
+            elif self.state == "call":
+                await self._calling(chunk)
             elif self.state == "thinking":
                 self._held.append(chunk)   # kept in case the command was "type": the user keeps talking
                 if time.time() < self.talking_until:     # answer already playing: "Jarvis" stops it
@@ -264,6 +272,30 @@ class Voice:
             await self._finish()
         elif now >= MAX_RECORD_S:
             await self._finish()
+
+    # ------------------------------------------------------------ live call (gemini_live.LiveCall)
+    async def start_call(self) -> None:
+        """Everything the mic hears goes to Gemini Live (on_call_audio) until stop_call: no wake word, no Whisper."""
+        self._rec, self._speech_seen = [], False
+        self._held.clear()
+        self.oww.reset()
+        await self._set("call")
+
+    async def stop_call(self) -> None:
+        if self.state == "call":
+            await self._set("idle")
+            self.oww.reset()
+            self.hold(WAKE_COOLDOWN_S)
+
+    async def _calling(self, chunk: np.ndarray) -> None:
+        """Half duplex: while his voice plays the mic isn't sent (he'd hear himself on a speaker and stop); "Jarvis"
+        over him still stops him (barge-in), then the mic is his again at once."""
+        if time.time() < self.talking_until + CALL_TAIL_S:
+            if time.time() < self.talking_until:
+                await self._barge(self.oww.predict(chunk).get("hey_jarvis", 0.0), listen=False)
+            return
+        if self.on_call_audio:
+            self.on_call_audio(chunk.tobytes())
 
     # ------------------------------------------------------------ dictation
     async def start_dictation(self, replay: bool = False) -> None:
@@ -389,19 +421,32 @@ class Voice:
     async def _process(self, audio: np.ndarray) -> None:
         relisten = False
         try:
-            text = await asyncio.to_thread(self.transcribe, audio, "en_cmd")
-            if text.lower().strip() in HALLUCINATIONS or HALLUC_RE.search(text):
+            try:
+                heard = await asyncio.to_thread(self.transcribe, audio, "en_cmd")
+            except Exception:
+                log.exception("command transcription failed")
+                heard = None
+            text = heard.strip() if isinstance(heard, str) else ""
+            farewell = text.lower().rstrip(".!?") == "bye"
+            junk = (not self._turn_speech or self.unsure) if farewell else text.lower() in HALLUCINATIONS
+            if (junk or HALLUC_RE.search(text) or GARBLED.search(text)
+                    or not re.search(r"[^\W_]", text)):
                 log.info("ignored empty/hallucinated transcript %r", text)
                 # only "Hey Jarvis", then silence: the user is waiting for us. Say "Yes?" and listen once more
                 if not self._turn_speech and not self._followup and self.on_nothing:
                     seconds = await self.on_nothing()
                     await asyncio.sleep(seconds + 0.4)          # don't record our own "Yes?"
                     relisten = True
+                elif self._turn_speech or text:
+                    await self.on_text("")                     # ask for a repeat without routing noise as a command
             else:
+                # the recording itself goes along: Talks with Gemini Live hears it (server.heard picks it up)
+                self.last_pcm = (text, (np.clip(audio, -1, 1) * 32767).astype(np.int16).tobytes())
                 await self.on_text(text)
         except Exception:
             log.exception("voice turn failed")
         finally:
+            self.last_pcm = None
             self.unsure = False                       # typed text from /admin is never "unsure"
             self.oww.reset()
             self._buf = np.zeros(0, dtype=np.int16)
@@ -410,7 +455,7 @@ class Voice:
                 self._followup = True
                 self._rec, self._speech_seen, self._last_speech, self._max_prob = [], False, 0.0, 0.0
                 await self._set("recording")
-            elif self.state != "dictating":           # the command may have started dictation: keep listening
+            elif self.state not in ("dictating", "call"):   # the command started dictation / a live call: keep it
                 self.hold(WAKE_COOLDOWN_S)
                 await self._set("idle")
             self._held.clear()
@@ -443,6 +488,18 @@ class Voice:
         text = " ".join(s.text.strip() for s in segs).strip()
         return text, max((getattr(s, "temperature", 0.0) or 0.0 for s in segs), default=0.0)
 
+    def _spoke_arabic(self, audio: np.ndarray) -> bool:
+        """Only while Gemini Live is on (arabic_ok()): one language check (~1 encoder pass) before the English pass."""
+        try:
+            if not self.arabic_ok():
+                return False
+            _, _, probs = self.whisper.detect_language(audio)
+            p = dict(probs)
+            return p.get("ar", 0) > max(0.5, p.get("en", 0))
+        except Exception:
+            log.exception("language check failed")
+            return False
+
     def transcribe(self, audio: np.ndarray, lang: str = "en") -> str:
         """lang "en" = commands (with the command vocabulary prompt); "auto"/"ar"/... = dictation.
 
@@ -455,6 +512,11 @@ class Voice:
         command = lang == "en_cmd" or lang is None
         language = None if lang in ("auto", None) else lang.replace("_cmd", "")
         prompt = self.prompt() if command else None
+        if command and self.arabic_ok is not None and self._spoke_arabic(audio):
+            text, temp = self._run_whisper(audio, "ar", None)
+            self.unsure = temp >= UNSURE_TEMP
+            log.info("heard [ar] %r (%.2fs%s)", text, time.time() - t, f", temperature {temp:.1f}" if temp else "")
+            return text
         text, temp = self._run_whisper(audio, language, prompt)
         first = text
         # temperature >= 0.8: greedy decoding failed its checks and sampling took over, so the words are a guess

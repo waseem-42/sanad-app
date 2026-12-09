@@ -131,3 +131,17 @@ def test_folder_colors_kept_through_trash(tmp_path, monkeypatch):
     assert drive._rload()[rid]["colors"] == {"Day 1": "blue", "Day 1/Beach": "pink"}
     drive.req_color(rid, "Day 1", "")
     assert drive._rload()[rid]["colors"] == {"Day 1/Beach": "pink"}
+
+
+def test_admin_preview_finds_private_shelf_files(tmp_path, monkeypatch):
+    """2026-12-05: a screenshot sent from the phone (private link, "off") said "Preview unavailable" in /admin.
+    /admin's own preview (GET /api/admin/drive/view) reads the file itself; the public lookup still refuses it."""
+    (tmp_path / "shot.png").write_bytes(b"\x89PNG")
+    links = {"shot.png": {"token": "t" * 20, "off": True}, "../evil.txt": {"token": "e" * 20}}
+    monkeypatch.setattr(drive, "DRIVE_DIR", tmp_path)
+    monkeypatch.setattr(drive, "_load", lambda: links)
+    assert drive.lookup("t" * 20) is None                    # still private for the outside world
+    assert drive.own_file("shot.png") == tmp_path / "shot.png"
+    assert drive.own_file("nope.png") is None and drive.own_file("../evil.txt") is None
+    phone = drive.own_file(drive.PHONE + "clip.mp4") if links.setdefault(drive.PHONE + "clip.mp4", {}) == {} else None
+    assert isinstance(phone, drive.PhoneItem) and phone.rel == "drive/clip.mp4"

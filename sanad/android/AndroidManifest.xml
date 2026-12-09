@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.sanad.pocket"
-    android:versionCode="8" android:versionName="1.7">
+    android:versionCode="11" android:versionName="1.10">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- finding the PC on the Wi-Fi, retrying when the network comes back -->
@@ -13,13 +13,18 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- the Jarvis tab's mic button (1.9, 2026-12-08): records only after a tap, then the PC's Whisper writes it down -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- "Update now" (1.3): hands a newer Sanad Pocket from the PC to Android's installer, which asks the user and
          accepts only an APK signed with this app's own key -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <application android:label="Sanad" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false" android:usesCleartextTraffic="true" android:theme="@style/Pocket">
+        <!-- adjustResize (1.10): the keyboard shrinks the page instead of sliding it up, so the Jarvis chat's top bar
+             stays and its message box sits right on the keyboard -->
         <activity android:name=".PocketActivity" android:exported="true" android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -86,9 +86,7 @@ async def test_jarvis_turns_it_on_and_off(jarvis_real):
 @pytest.fixture
 def jarvis_real(tmp_path, monkeypatch):
     import brain
-    import memory
     from conftest import FakeHub
-    monkeypatch.setattr(memory, "FILE", tmp_path / "memory.json")
     return brain.Brain(FakeHub())
 
 
@@ -221,3 +219,77 @@ def test_pocket_control_lists_what_waits(hook):
         stub.approvals.answer(aid, {"Ship it?": "Yes"})
         return await task
     asyncio.run(run())
+
+
+def _pending_bash(routes_phone, cmd="npm run build", **kw):
+    return asyncio.create_task(routes_phone.hook_permission(
+        _Req(ev("PermissionRequest", tool_name="Bash", tool_input={"command": cmd, "description": "x"}, **kw)),
+        "work"))
+
+
+async def _settle():
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+
+def test_allowed_elsewhere_drops_the_desk_card(hook):
+    """2026-12-07: approved with Claude on the S22, the J6 kept "Run a command" until the timeout, because Claude
+    Code left the blocking hook's curl open (_Req never disconnects). The PostToolUse of that same command now
+    ends it at once."""
+    import types
+    routes_phone, stub = hook
+    aialerts.polled()
+
+    async def hook_event(src, payload):
+        pass
+    stub.agents = types.SimpleNamespace(hook_event=hook_event)
+
+    async def run():
+        task = _pending_bash(routes_phone)
+        await _answer_when_asked(stub, lambda a: a)
+        # a parallel tool of the same session, the same command in another session, the prompt's own
+        # Notification: still waiting
+        stub.approvals.agent_event("work", ev("PostToolUse", tool_name="Read", tool_input={"file_path": "D:/a.py"}))
+        stub.approvals.agent_event("work", ev("PostToolUse", "s9", tool_name="Bash",
+                                                tool_input={"command": "npm run build"}))
+        stub.approvals.agent_event("work", ev("Notification", notification_type="permission_prompt"))
+        await _settle()
+        assert len(stub.approvals.snapshot()) == 1 and not task.done()
+        # the command ran (allowed on the PC / S22); the event comes through /api/agent-event
+        await routes_phone.agent_event(_Req(ev("PostToolUse", tool_name="Bash",
+                                                tool_input={"command": "npm  run build", "description": "x"})),
+                                       "work")
+        return await asyncio.wait_for(task, 2)
+    r = asyncio.run(run())
+    assert r.status_code == 204                        # no decision from Sanad: Claude Code already has its answer
+    assert stub.approvals.snapshot() == []
+
+
+@pytest.mark.parametrize("event", ["UserPromptSubmit", "Stop", "SessionEnd"])
+def test_turn_moved_on_drops_the_desk_card(hook, event):
+    routes_phone, stub = hook
+    aialerts.polled()
+
+    async def run():
+        task = _pending_bash(routes_phone)
+        await _answer_when_asked(stub, lambda a: a)
+        assert stub.approvals.agent_event("work", ev(event)) == 1     # denied / Esc on the PC
+        return await asyncio.wait_for(task, 2)
+    assert asyncio.run(run()).status_code == 204
+
+
+def test_background_subagent_card_survives_the_main_turn_ending(hook):
+    routes_phone, stub = hook
+    aialerts.polled()
+
+    async def run():
+        task = _pending_bash(routes_phone, agent_id="sub1")
+        await _answer_when_asked(stub, lambda a: a)
+        assert stub.approvals.agent_event("work", ev("Stop")) == 0               # the main turn, not the subagent
+        assert stub.approvals.agent_event("work", ev("Stop", agent_id="sub2")) == 0
+        await _settle()
+        assert len(stub.approvals.snapshot()) == 1
+        assert stub.approvals.decide(stub.approvals.snapshot()[0]["id"], "deny")
+        return await asyncio.wait_for(task, 2)
+    out = asyncio.run(run())
+    assert out["hookSpecificOutput"]["decision"]["behavior"] == "deny"

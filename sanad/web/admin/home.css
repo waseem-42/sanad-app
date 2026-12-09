@@ -1,0 +1,137 @@
+/* Sanad /admin → Home (2026-12-06, user: "recreate the home panel ... with icons ... simple for the user ... put
+   gadgets ... for the PC panel"). An Ask bar, then a grid of gadgets: each a card with an orange icon tile (the Mila
+   stat tile), one big number or word, and at most one row of controls. Sanad's colours only (theme.css tokens).
+   Loaded after mila.css, so it wins over the old Home rules. Markup: admin.html #tab-overview; script: 22-home.js. */
+
+/* ---------------------------------------------------------------- Ask bar */
+#tab-overview .hm-ask { display: flex; align-items: center; gap: 0.5rem; padding: 0.375rem 0.375rem 0.375rem 0.875rem;
+  background: var(--card); border: 1px solid var(--hair); border-radius: 999px; transition: border-color var(--t-in) var(--t-ease); }
+#tab-overview .hm-ask:focus-within { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-bg); }
+#tab-overview .hm-ask-ic { display: grid; place-items: center; color: var(--accent); flex: none; }
+#tab-overview .hm-ask-ic svg.i { width: 1.25rem; height: 1.25rem; }
+#tab-overview .hm-ask input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; box-shadow: none; color: var(--text);
+  font: inherit; font-size: 1rem; padding: 0.625rem 0.25rem; }
+#tab-overview .hm-modes { display: flex; gap: 0.125rem; padding: 0.1875rem; border-radius: 999px; background: var(--s-control-well); flex: none; }
+#tab-overview .hm-mode { font: inherit; font-size: 0.8125rem; color: var(--muted); background: none; border: 0; cursor: pointer;
+  padding: 0.375rem 0.75rem; border-radius: 999px; transition: background var(--t-in) var(--t-ease), color var(--t-in) var(--t-ease); }
+#tab-overview .hm-mode:hover { color: var(--text); }
+#tab-overview .hm-mode.on { background: var(--accent-bg); color: var(--accent-hi); }
+#tab-overview .hm-go { width: 2.625rem; height: 2.625rem; padding: 0; border-radius: 50%; display: grid; place-items: center; flex: none; }
+#tab-overview .hm-go svg.i { width: 1.125rem; height: 1.125rem; }
+#tab-overview .hm-send { transform: scaleX(-1); }   /* icons.js has only a left arrow */
+
+#tab-overview .hm-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0.625rem 0.25rem 0.875rem; }
+#tab-overview .hm-bar .muted { font-size: 0.78125rem; }
+#tab-overview #hm-hint { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+/* (2026-12-07, user: "just put the stuff that really matter") Home drops the big title and the Overview | Setup tabs;
+   the top status pill stays and Setup is a small link under the Ask bar */
+body[data-page="overview"] main > .top .ttl, body[data-page="overview"] #subnav { display: none; }
+
+/* ---------------------------------------------------------------- the grid of gadgets */
+#tab-overview .hm-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 0.875rem; align-items: stretch; }
+#tab-overview .hm-grid > .gadget { margin: 0 !important; min-width: 0; display: flex; flex-direction: column; gap: 0.25rem; padding: 1rem 1.125rem; }
+/* (2026-12-07) Clock + Phone, then Upcoming · AI sessions · Health, then Quick actions */
+#tab-overview .g-hello, #tab-overview .g-phone { grid-column: span 6; }
+#tab-overview .g-upcoming, #tab-overview .g-ai, #tab-overview .g-health { grid-column: span 4; }
+#tab-overview .g-quick { grid-column: span 12; }
+@media (max-width: 1180px) {
+  #tab-overview .g-hello, #tab-overview .g-quick { grid-column: span 12; }
+  #tab-overview .g-phone, #tab-overview .g-upcoming, #tab-overview .g-ai, #tab-overview .g-health { grid-column: span 6; }
+}
+@media (max-width: 700px) { #tab-overview .hm-grid > .gadget { grid-column: span 12; } #tab-overview .hm-modes { display: none; } }
+
+/* a gadget's head: icon tile · title · "Open" */
+#tab-overview .gh { display: flex; align-items: center; gap: 0.625rem; min-height: 2rem; margin-bottom: 0.5rem; list-style: none; }
+#tab-overview .gh::-webkit-details-marker { display: none; }
+#tab-overview .gh > b { font-size: 0.875rem; font-weight: 600; color: var(--text); }
+#tab-overview .gi { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 0.6875rem; flex: none;
+  color: var(--orange); background: var(--orange-bg); }
+#tab-overview .gi svg.i { width: 1.0625rem; height: 1.0625rem; }
+#tab-overview .gh > .go, #tab-overview .gh > .b, #tab-overview .gh > .g-count + .b { margin-left: auto; }
+#tab-overview .gh > .go { font-size: 0.75rem; color: var(--dim); text-decoration: none; padding: 0.25rem 0.5rem; border-radius: 999px; }
+#tab-overview .gh > .go:hover { color: var(--accent-hi); background: var(--accent-bg); }
+#tab-overview .g-count { font-size: 0.75rem; color: var(--muted); background: var(--s-control-well); border-radius: 999px; padding: 0.125rem 0.5rem;
+  font-variant-numeric: tabular-nums; }
+#tab-overview .g-big { font-size: 1.875rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
+#tab-overview .g-big small { font-size: 0.8125rem; font-weight: 400; color: var(--muted); margin-left: 0.375rem; letter-spacing: 0; }
+#tab-overview .g-sub { font-size: 0.8125rem; color: var(--muted); overflow-wrap: anywhere; }
+#tab-overview .g-foot { display: flex; align-items: center; gap: 0.625rem; margin-top: auto; padding-top: 0.75rem; }
+#tab-overview .gadget .bar { margin: 0.375rem 0 0.25rem; }
+#tab-overview .gadget > .home-state { font-size: 0.75rem; color: var(--dim); margin: 0.25rem 0 0; }
+
+/* clock gadget */
+#tab-overview .g-hello { position: relative; overflow: hidden; justify-content: center; padding: 1.25rem 1.5rem;
+  background: radial-gradient(28rem 14rem at 100% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 70%), var(--card); }
+#tab-overview .hm-greet { font-size: 0.875rem; color: var(--muted); }
+#tab-overview .hm-clock { font-size: 3.5rem; font-weight: 600; letter-spacing: -0.035em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+#tab-overview .hm-clock small { font-size: 1.125rem; font-weight: 500; color: var(--muted); margin-left: 0.375rem; letter-spacing: 0; }
+#tab-overview .hm-date { font-size: 0.9375rem; color: var(--muted); }
+#tab-overview .hm-prayer { margin-top: 0.875rem; }
+#tab-overview .hm-prayer .o-agenda-row { display: inline-flex; align-items: center; gap: 0.625rem; padding: 0.4375rem 0.875rem; border-radius: 999px;
+  background: var(--s-control-well); border: 1px solid var(--hair); font-size: 0.8125rem; }
+#tab-overview .hm-prayer .o-agenda-row b { font-weight: 500; }
+#tab-overview .hm-prayer .o-agenda-row span { color: var(--accent-hi); font-variant-numeric: tabular-nums; }
+#tab-overview .hm-prayer .empty { padding: 0; font-size: 0.8125rem; }
+#tab-overview .hm-health-chip { position: absolute; top: 1rem; right: 1.125rem; text-decoration: none; padding: 0.3125rem 0.75rem; border-radius: 999px;
+  background: var(--s-control-well); border: 1px solid var(--hair); }
+#tab-overview .hm-health-chip .o-hsum::before { content: ""; width: 0.4375rem; height: 0.4375rem; border-radius: 50%; background: currentColor; }
+
+/* phone gadget: icon buttons */
+#tab-overview .g-icons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.375rem; margin-top: auto; padding-top: 0.75rem; }
+#tab-overview .ib { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; padding: 0.5rem 0.25rem; border-radius: 0.75rem;
+  background: var(--s-control-well); border: 1px solid var(--hair); color: var(--muted); font: inherit; font-size: 0.6875rem; cursor: pointer;
+  transition: color var(--t-in) var(--t-ease), border-color var(--t-in) var(--t-ease), transform var(--t-press) var(--t-ease); }
+#tab-overview .ib svg.i { width: 1.125rem; height: 1.125rem; }
+#tab-overview .ib:hover { color: var(--accent-hi); border-color: var(--accent-line); }
+#tab-overview .ib:active { transform: translateY(1px); }
+#tab-overview .ib:disabled, #tab-overview .ib.busy { opacity: .5; pointer-events: none; }
+
+/* upcoming + AI sessions: compact lists */
+#tab-overview .g-upcoming .o-agenda-row { display: flex; align-items: center; justify-content: space-between; gap: 0.625rem; padding: 0.5rem 0; }
+#tab-overview .g-upcoming .o-agenda-row + .o-agenda-row { border-top: 1px solid var(--line); }
+#tab-overview .g-upcoming .o-agenda-row b { font-weight: 500; font-size: 0.875rem; }
+#tab-overview .g-upcoming .o-agenda-row .muted { font-size: 0.75rem; }
+#tab-overview .g-upcoming .empty, #tab-overview .g-ai .empty { padding: 0.375rem 0; font-size: 0.8125rem; color: var(--dim); text-align: left; }
+#tab-overview .g-ai .sess { padding: 0.5rem 0; }
+#tab-overview .g-ai .g-sub:empty { display: none; }
+#tab-overview .g-pills { margin-top: 0.5rem; gap: 0.375rem; }
+#tab-overview .g-pills .pill { font-size: 0.6875rem; max-width: 100%; }
+#tab-overview .g-pills .pill > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* quick actions: icon tiles */
+#tab-overview .hm-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.625rem; }
+@media (max-width: 700px) { #tab-overview .hm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+#tab-overview .tile { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1875rem; text-align: left; min-width: 0;
+  padding: 0.875rem; border-radius: 0.875rem; background: var(--s-control-well); border: 1px solid var(--hair); color: var(--text);
+  font: inherit; text-decoration: none; cursor: pointer;
+  transition: border-color var(--t-in) var(--t-ease), background var(--t-in) var(--t-ease), transform var(--t-press) var(--t-ease); }
+#tab-overview .tile svg.i { width: 1.375rem; height: 1.375rem; color: var(--accent); margin-bottom: 0.375rem; }
+#tab-overview .tile b { font-size: 0.875rem; font-weight: 600; }
+#tab-overview .tile > span { font-size: 0.75rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+#tab-overview .tile .t-state { font-weight: 400; font-size: 0.75rem; color: var(--dim); margin-left: 0.25rem; }
+#tab-overview .tile:hover { border-color: var(--accent-line); background: color-mix(in srgb, var(--accent) 6%, var(--s-control-well)); transform: translateY(-1px); }
+#tab-overview .tile:active { transform: translateY(1px); }
+#tab-overview .tile.on { border-color: var(--accent-line); background: var(--accent-bg); }
+#tab-overview .tile.on .t-state { color: var(--accent-hi); }
+#tab-overview .tile:disabled, #tab-overview .tile.busy { opacity: .55; pointer-events: none; }
+
+/* ---------------------------------------------------------------- small screens and touch (the S22 opens /admin too)
+   Ask / Say / Show stay reachable on a phone (they were hidden under 700 px); every control is >= 48 px to hit. */
+#tab-overview #hm-hint.err { color: var(--warn); }
+@media (max-width: 700px) {
+  #tab-overview .hm-modes { display: flex; }
+  #tab-overview .hm-ask { flex-wrap: wrap; border-radius: 1.5rem; padding: 0.5rem 0.5rem 0.5rem 0.875rem; }
+  #tab-overview .hm-ask input { flex: 1 1 8rem; }
+  #tab-overview .hm-modes { order: 3; flex: 1 0 100%; }
+  #tab-overview .hm-mode { flex: 1; }
+  #tab-overview .hm-bar { flex-wrap: wrap; }
+}
+@media (pointer: coarse), (max-width: 860px) {
+  #tab-overview .hm-mode, #tab-overview .hm-bar .b, #tab-overview .gadget .b, #tab-overview .ib, #tab-overview .chip,
+  #tab-overview .gh > .go { min-height: 3rem; }
+  #tab-overview .hm-go { width: 3rem; height: 3rem; }
+  #tab-overview .gh > .go { display: inline-flex; align-items: center; padding-inline: 0.75rem; }
+  #tab-overview .hm-bar .b, #tab-overview .gadget .b { justify-content: center; }
+  #tab-overview .g-foot { min-height: 3rem; }
+  #tab-overview .tile { min-height: 4.5rem; }
+}

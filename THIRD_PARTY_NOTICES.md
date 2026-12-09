@@ -14,5 +14,7 @@ from others and keep their own licenses:
 No adhan recording ships with Sanad: add your own in Sanad → Prayer.
 
 ## Credits
-The Brain page (categories, a galaxy view, recall) and the admin page's true-black layout were inspired by
-[Mila](https://github.com/Faris372/Mila). Only ideas and design were followed: no Mila code is included.
+The Brain page (a galaxy of everything about you: constellations around a black hole, search, the info card, the
+control bar) and the admin page's true-black layout follow the design of
+[Mila](https://github.com/Faris372/Mila) by FatihMakes (Mark LVII, licensed CC BY-NC 4.0). Only the design and
+behaviour were followed and rewritten for the web: no Mila code is included.

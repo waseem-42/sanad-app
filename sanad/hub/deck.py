@@ -39,7 +39,7 @@ LIVE_STATES = {                                   # state name -> what "on" mean
 HUB_VARS = ("cpu", "ram", "gpu", "gpu_temp", "vram", "volume", "playing", "artist")
 PHONE_VARS = ("time", "date", "day", "timer", "prayer", "prayer_in", "battery")
 BUTTON_ONLY = ("folder", "steps")                 # button actions that aren't PC actions (no voice tool, no step)
-STEP_HUB = ("wait", "say", "jarvis", "button", "command")   # = commands.HUB_STEPS
+STEP_HUB = ("wait", "say", "jarvis", "button")   # = commands.HUB_STEPS
 MAX_DEPTH = 4                                     # folders inside folders
 MAX_STEPS = 20
 LABEL_MAX = 24
@@ -62,12 +62,16 @@ def walk(buttons: list, depth: int = 0):
 
 
 def find(buttons: list, bid: str) -> dict | None:
+    if not isinstance(bid, str) or not bid:          # a My command step / request with no id or a non-text one
+        return None
     return next((b for b in walk(buttons) if b.get("id") == bid), None)
 
 
 def path_to(buttons: list, bid: str) -> list[str] | None:
     """Folder ids from the top down to the button ([] = on the first screen), None = no such button."""
     for b in buttons or []:
+        if not isinstance(b, dict):
+            continue
         if b.get("id") == bid:
             return []
         if b.get("action") == "folder":

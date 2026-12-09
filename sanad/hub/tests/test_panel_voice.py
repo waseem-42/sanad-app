@@ -24,7 +24,6 @@ def panel_hub(monkeypatch):
                                                            (False, "quick", "codex"), (True, "groq", "local")])
 async def test_final_phone_reply_carries_its_own_route(monkeypatch, streamed, route, reader):
     hub, phone = panel_hub(monkeypatch)
-    monkeypatch.setattr(server.commands_mod, "match", lambda text: None)
     monkeypatch.setattr(server.approvals, "snapshot", lambda: [])
     monkeypatch.setattr(server, "button_for_phrase", lambda text: None)
     fake = Brain(hub)

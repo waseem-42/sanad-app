@@ -3,29 +3,31 @@ Split out of main.py (2026-11-22). Core state lives in server.py, reached as S.<
 import actions
 import asyncio
 import brain as brain_mod
-import commands as commands_mod
 import deck
+import drive
 import github_sync
 import agent_registry
 import providers
+import models
 import groq
+import gemini_live
 import adb_link
 import device
 import json
 import kiosk
 import logging
+import math
 import approvals as approvals_mod
 import learn
-import brainbox
-import brainvec
 import journal
-import connections
-import memory as memory_mod
+import me
+import aiskills
 import night as night_mod
 import os
 import pcmic
 import phone
 import pcstats
+import pctools
 import prayer
 import reminders
 import screen
@@ -43,14 +45,16 @@ from brain import fix_heard, prayer_answer
 from config import APP_DIR, BUTTONS_FILE, GIF_DIR, LOG_DIR, PORT, WEB_DIR
 from datetime import datetime
 from fastapi import APIRouter, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pathlib import Path
-from phrases import dictation_request_lang
+from starlette.requests import ClientDisconnect
+from phrases import dictation_request_lang, format_dictation
 from webcam import cam
 
 import server as S
 import routes_phone
 import routes_share
+from routes_share import (BadRequest, check_fields, check_upload_name, json_body, read_body, upload_length)
 
 log = logging.getLogger("hub")
 router = APIRouter()
@@ -78,7 +82,65 @@ async def admin_page():
 @router.get("/api/admin/system")
 async def admin_system():
     d = await asyncio.to_thread(pcstats.dashboard)
-    return {**d, "disks": d["disks"] + await asyncio.to_thread(pcstats.phone_disks)}
+    groups = await asyncio.to_thread(pctools.apps)
+    return {**d, "disks": d["disks"] + await asyncio.to_thread(pcstats.phone_disks),
+            "apps": [{k: g[k] for k in ("name", "key", "count", "cpu", "memory", "protected", "low")}
+                     for g in groups if g["key"] not in ("system idle process", "idle")][:30]}
+
+
+# ---------------------------------------------------------------- System as a tool page (pctools.py, 2026-12-07)
+@router.post("/api/admin/system/app")
+async def admin_system_app(request: Request):
+    """{"name": <app key>, "do": "end" | "lower" | "normal"}: End task / low priority / normal priority."""
+    body = await json_body(request)
+    name, do = str(body.get("name") or ""), body.get("do")
+    if not name or do not in ("end", "lower", "normal"):
+        return JSONResponse({"ok": False, "text": 'Send {"name": ..., "do": "end" | "lower" | "normal"}.'},
+                            status_code=400)
+    text = await asyncio.to_thread(pctools.end_app, name) if do == "end" else         await asyncio.to_thread(pctools.lower_app, name, do == "lower")
+    await S.ui.event("pc", text)
+    return {"ok": pctools.done(text), "text": text}
+
+
+@router.get("/api/admin/system/why")
+async def admin_system_why():
+    return await asyncio.to_thread(pctools.diagnose)
+
+
+@router.get("/api/admin/system/junk")
+async def admin_system_junk():
+    return await asyncio.to_thread(pctools.junk)
+
+
+@router.post("/api/admin/system/clean")
+async def admin_system_clean(request: Request):
+    what = str((await json_body(request)).get("what") or "")
+    if what not in (*pctools.JUNK, "all"):
+        return JSONResponse({"ok": False, "text": "Clean temp, recycle, sanad or all."}, status_code=400)
+    text = await asyncio.to_thread(pctools.clean, what)
+    await S.ui.event("pc", text)
+    return {"ok": True, "text": text, "junk": await asyncio.to_thread(pctools.junk)}
+
+
+_big_seen: set[str] = set()      # paths the last big-files scans showed: only these can be shown in Explorer
+
+
+@router.get("/api/admin/system/big")
+async def admin_system_big(path: str = ""):
+    r = await asyncio.to_thread(pctools.big_files, path)
+    if r.get("ok"):
+        if len(_big_seen) > 2000:
+            _big_seen.clear()
+        _big_seen.update(x["path"] for x in r["files"] + r["folders"])
+    return r
+
+
+@router.post("/api/admin/system/reveal")
+async def admin_system_reveal(request: Request):
+    path = str((await json_body(request)).get("path") or "")
+    if path not in _big_seen:
+        return JSONResponse({"ok": False, "text": "Scan the folder first."}, status_code=403)
+    return {"ok": True, "text": await asyncio.to_thread(actions.reveal_path, path)}
 
 
 @router.get("/api/admin/skills")
@@ -120,10 +182,15 @@ async def admin_config():
 
 @router.put("/api/admin/buttons")
 async def admin_save_buttons(request: Request):
+    items = await json_body(request, list)
     try:
-        clean = deck.clean(await request.json(), ADMIN_ACTIONS)     # folders, steps, states, long press (deck.py)
+        clean = deck.clean(items, ADMIN_ACTIONS)     # folders, steps, states, long press (deck.py)
     except deck.BadButtons as e:
         return JSONResponse({"ok": False, "text": str(e)}, status_code=400)
+    except (TypeError, ValueError, AttributeError) as e:          # e.g. an action that's a list, not a name
+        log.info("buttons not saved, bad shape: %r", e)
+        return JSONResponse({"ok": False, "text": "Those buttons couldn't be saved: something in them has the "
+                             "wrong type."}, status_code=400)
     BUTTONS_FILE.write_text(json.dumps(clean, indent=2, ensure_ascii=False), encoding="utf-8")
     await S.ui.send_all({"type": "buttons"})
     log.info("buttons saved (%d, %d with folders)", len(clean), sum(1 for _ in deck.walk(clean)))
@@ -131,12 +198,62 @@ async def admin_save_buttons(request: Request):
     return {"ok": True, "buttons": clean}
 
 
+def _bad_settings(patch: dict) -> str | None:
+    """Check the patch before saving it or applying any of its side effects."""
+    def validate(values, defaults, section=""):
+        for name in values.keys() & defaults.keys():
+            value, default = values[name], defaults[name]
+            path = section + name
+            if isinstance(default, dict):
+                if not isinstance(value, dict):
+                    return f"Settings: {path} must be a group of settings."
+                bad = validate(value, default, path + ".")
+                if bad:
+                    return bad
+            elif type(default) in (int, float) or path == "drive.phone_gb" and value != "auto":
+                try:
+                    if type(value) not in (int, float, str) or not math.isfinite(float(value)):
+                        raise ValueError
+                    if type(default) is int and not float(value).is_integer():
+                        raise ValueError
+                except (ValueError, OverflowError):
+                    return f"Settings: {path} must be a number."
+            elif type(value) is not type(default):
+                return f"Settings: invalid value for {path}."
+        return None
+
+    bad = validate(patch, S.DEFAULT_SETTINGS)
+    if bad:
+        return bad
+    j = patch.get("jarvis", {})
+    if (any(not isinstance(v, str) for v in j.get("aliases", {}).values())
+            or any(not isinstance(v, str) for key in ("words", "hidden") for v in j.get(key, []))
+            or any(not isinstance(v, dict) or not all(isinstance(v.get(k), str) for k in ("heard", "means"))
+                   for v in j.get("corrections", []))):
+        return "Settings: provide text for Jarvis's aliases, words, and corrections."
+    for section, keys in (("setup", ("skipped", "confirmed")), ("", ("onair_ignore",))):
+        values = patch.get(section, {}) if section else patch
+        if any(not isinstance(v, str) for key in keys for v in values.get(key, [])):
+            return "Settings: expected a list of names."
+    days = (patch.get("chats") or {}).get("delete_after_days")
+    if days is not None and not 0 <= float(days) <= 3650:
+        return "Settings: chats.delete_after_days is 0 (keep them) to 3650 days."
+    prayer_patch = patch.get("prayer", {})
+    for key, limit in (("lat", 90), ("lon", 180)):
+        if key in prayer_patch and not -limit <= float(prayer_patch[key]) <= limit:
+            return f"Settings: {key} is out of range."
+    return None
+
+
 @router.put("/api/admin/settings")
 async def admin_save_settings(request: Request):
-    patch = await request.json()
+    patch = await json_body(request)
     if "router" in patch:
         return JSONResponse({"text": "Use Network → Save address to change routers."}, status_code=400)
-    engine = (patch.get("brain") or {}).get("engine", "")
+    bad = _bad_settings(patch)
+    if bad:
+        return JSONResponse({"ok": False, "text": bad}, status_code=400)
+    engine = str((patch.get("brain") or {}).get("engine") or "")
     if engine.startswith("provider:") and all(row["id"] != engine[9:] for row in providers.listed()):
         return JSONResponse({"text": "Choose an existing provider."}, status_code=400)
     if (patch.get("screensaver") or {}).get("motion", "drift") not in ("drift", "bounce"):
@@ -149,6 +266,14 @@ async def admin_save_settings(request: Request):
             S.settings[k].update(v)
         else:
             S.settings[k] = v
+    b = S.settings["brain"]
+    try:                                        # AI models chain: engine = #1 (models.py)
+        if isinstance((patch.get("brain") or {}).get("chain"), list):
+            models.set_chain(b, patch["brain"]["chain"])
+        elif engine:
+            models.put_first(b, engine)
+    except ValueError as exc:
+        return JSONResponse({"text": str(exc)}, status_code=400)
     S.save_settings(S.settings)
     if "prayer" in patch:
         S.apply_prayer()
@@ -156,7 +281,7 @@ async def admin_save_settings(request: Request):
     if "brain" in patch and "local_model" in patch["brain"]:
         S.brain.local_model = S.settings["brain"].get("local_model") or ""
         S.brain.model = None
-    if "brain" in patch and ({"engine", "claude_model", "groq_model"} & set(patch["brain"])):
+    if "brain" in patch and ({"engine", "chain", "claude_model", "groq_model"} & set(patch["brain"])):
         await asyncio.to_thread(S.apply_brain, True)
         await S.ui.event("brain", f"Brain: {S.brain.engine_label()}")
     if "vision" in patch:
@@ -168,6 +293,9 @@ async def admin_save_settings(request: Request):
         await asyncio.to_thread(S.apply_vocab)
     if "memory" in patch:
         await S.on_learned()
+    if "chats" in patch:                        # a shorter keep time deletes the old chats now
+        import routes_chat
+        await asyncio.to_thread(routes_chat.prune)
     if "tts" in patch:
         asyncio.create_task(asyncio.to_thread(tts.warm))   # load the new engine before the next sentence
     if "quota" in patch:
@@ -194,13 +322,18 @@ async def admin_save_settings(request: Request):
 @router.post("/api/phone/idle")
 async def phone_idle(request: Request):
     """The phone page went idle (screensaver / dimmed) or active again: brightness follows."""
-    idle = bool((await request.json()).get("idle"))
+    body = await json_body(request)
+    if type(body.get("idle")) is not bool:
+        raise BadRequest("Send idle as true or false.")
+    idle = body["idle"]
     asyncio.create_task(S.ui.phone_idle(idle))
     return {"ok": True}
 
 
 @router.post("/api/night/{onoff}")
 async def night_toggle(onoff: str):
+    if onoff not in ("on", "off"):
+        raise BadRequest("Choose on or off.")
     if onoff == "on":
         await S.night.enter("admin/phone")
     else:
@@ -220,13 +353,18 @@ def _saver_upload_target(name: str) -> tuple[str, str] | None:
 
 @router.post("/api/admin/gifs")
 async def admin_upload_gif(request: Request, name: str):
+    check_upload_name(name)
     target = _saver_upload_target(name)
     if target is None:
         return JSONResponse({"ok": False, "text": "Only GIF / WebP / PNG / JPG or a video (MP4, WebM, MOV...)"},
                             status_code=400)
     filename, ext = target
+    if drive.WIN_RESERVED.fullmatch(filename.split(".")[0].strip()):
+        raise BadRequest("Choose a different file name.")
     video = ext in routes_phone.VIDEO_EXT
     limit = 1_000_000_000 if video else 25_000_000
+    if (upload_length(request) or 0) > limit:
+        raise BadRequest(f"File too big (max {limit // 1_000_000} MB).")
     dst = GIF_DIR / filename
     size = 0
     try:
@@ -251,6 +389,8 @@ async def admin_upload_gif(request: Request, name: str):
                 tmp = converted
             saved_size = tmp.stat().st_size
             tmp.replace(dst)
+    except ClientDisconnect:
+        return JSONResponse({"ok": False, "text": "The upload was cut off. Try again."}, status_code=400)
     except OSError:
         log.exception("screensaver upload could not be saved: %s", filename)
         return JSONResponse({"ok": False, "text": "Couldn't save this file."}, status_code=500)
@@ -262,9 +402,13 @@ async def admin_upload_gif(request: Request, name: str):
 
 @router.delete("/api/admin/gifs/{name}")
 async def admin_delete_gif(name: str):
+    check_upload_name(name)
     p = GIF_DIR / name
-    if p.parent == GIF_DIR and p.exists():
-        p.unlink()
+    if p.parent == GIF_DIR and p.is_file():
+        try:
+            p.unlink()
+        except OSError as e:                          # in use by the phone's player right now
+            return JSONResponse({"ok": False, "text": f"Couldn't delete {name}: {e.strerror or e}"}, status_code=409)
     await S.ui.push_settings()
     return {"ok": True, "gifs": routes_phone.list_gifs()}
 
@@ -272,6 +416,7 @@ async def admin_delete_gif(name: str):
 # ---------------------------------------------------------------- prayer times + adhan
 @router.get("/adhan/{name}")
 async def adhan_file(name: str):
+    check_upload_name(name)
     p = S.ADHAN_DIR / name
     if p.parent != S.ADHAN_DIR or not p.is_file():
         return Response(status_code=404)
@@ -299,13 +444,22 @@ async def admin_prayer_test():
 
 @router.post("/api/admin/adhan")
 async def admin_upload_adhan(request: Request, name: str):
+    check_upload_name(name)
     stem = re.sub(r"[^\w.-]", "_", name.rsplit("/", 1)[-1].rsplit("\\", 1)[-1])[:80]
     if not stem.lower().endswith(S.AUDIO_EXT):
         return JSONResponse({"ok": False, "text": "Audio only (MP3, M4A, OGG, WAV...)"}, status_code=400)
-    data = await request.body()
-    if len(data) > 30_000_000:
+    if drive.WIN_RESERVED.fullmatch(stem.split(".")[0].strip()):
+        raise BadRequest("Choose a different file name.")
+    data = await read_body(request, 30_000_000)
+    if data is None:
         return JSONResponse({"ok": False, "text": "File too big (max 30 MB)"}, status_code=400)
-    (S.ADHAN_DIR / stem).write_bytes(data)
+    if not data:
+        return JSONResponse({"ok": False, "text": "The file is empty."}, status_code=400)
+    try:
+        (S.ADHAN_DIR / stem).write_bytes(data)
+    except OSError as e:
+        log.warning("adhan upload not saved: %r", e)
+        return JSONResponse({"ok": False, "text": "Couldn't save this file on the PC."}, status_code=500)
     S.settings["prayer"]["file"] = stem
     S.save_settings(S.settings)
     return {"ok": True, "text": f"Adhan set to {stem}.", "file": stem, "files": S.adhan_files()}
@@ -338,7 +492,7 @@ async def admin_voices():
 @router.post("/api/admin/say")
 async def admin_say(request: Request):
     """Make Jarvis say a sentence (PC or phone speaker, per settings)."""
-    text = str((await request.json()).get("text", "")).strip()[:300]
+    text = _message_text(await json_body(request), 300)
     if text:
         await S.ui.say(text)
     return {"ok": True}
@@ -347,20 +501,30 @@ async def admin_say(request: Request):
 @router.post("/api/admin/toast")
 async def admin_toast(request: Request):
     """Show a message on the phone screen."""
-    text = str((await request.json()).get("text", "")).strip()[:200]
+    text = _message_text(await json_body(request), 200)
     if text:
         await S.ui.toast(text)
     return {"ok": True}
 
 
+def _message_text(body: dict, limit: int) -> str:
+    """The text to say / show: "" (nothing happens, as before) when there's none; 400 when it isn't text."""
+    check_fields(body, text=str)
+    return body.get("text", "").strip()[:limit]
+
+
 @router.post("/api/admin/run")
 async def admin_run(request: Request):
     """Run one action with its arguments right now (button test from /admin, nothing is saved)."""
-    b = await request.json()
+    b = await json_body(request)
+    check_fields(b, run=str, hold=(dict, type(None)), on_action=(dict, type(None)))
     which = b.get("run")                                # "hold" / "on": try the long-press / tap-while-on action
     if which in ("hold", "on_action") and isinstance(b.get(which), dict):
         b = {**b, **b[which]}
+    check_fields(b, id=str, label=str)
     action, args = b.get("action"), b.get("args") or {}
+    if not isinstance(action, str) or not isinstance(args, dict):
+        return JSONResponse({"ok": False, "text": "Send an action name and its arguments."}, status_code=400)
     if action not in ADMIN_ACTIONS and action not in deck.BUTTON_ONLY:
         return JSONResponse({"ok": False, "text": f"Action not allowed: {action}"}, status_code=400)
     if action in deck.BUTTON_ONLY:
@@ -374,61 +538,172 @@ async def admin_run(request: Request):
     return {"ok": True, "text": text}
 
 
-@router.get("/api/admin/commands")
-async def admin_get_commands():
-    return {"commands": commands_mod.load(), "examples": commands_mod.EXAMPLES,
-            "buttons": [{"id": b["id"], "label": b.get("label") or b["id"]} for b in deck.walk(routes_phone.load_buttons())
-                        if b.get("action") != "folder"]}
 
 
-def _bad_step(items: list) -> str | None:
-    for c in items:
-        for st in (c or {}).get("steps") or []:
-            if st.get("action") not in ADMIN_ACTIONS and st.get("action") not in commands_mod.HUB_STEPS:
-                return str(st.get("action"))
+# ---------------------------------------------------------------- the Brain = the Me folder (me.py, 2026-12-08)
+def _warm_claude() -> None:
+    if S.brain.engine == "claude":                       # a kept-open Claude conversation re-reads the prompt
+        threading.Thread(target=S.brain.warm_claude, daemon=True).start()
+
+
+async def _me_state() -> dict:
+    data = await asyncio.to_thread(me.galaxy)
+    return {**data, "learn": {"mode": learn.mode(), "items": learn.pending()}, "journal": journal.enabled(),
+            "backups": me.backups()[:12]}
+
+
+@router.get("/api/admin/me")
+async def admin_me():
+    """The Brain page: every star (Me entries, projects, AI skills, conversations, reminders / tasks / commands)."""
+    return await _me_state()
+
+
+@router.post("/api/admin/me/scan")
+async def admin_me_scan():
+    await asyncio.to_thread(me.scan, True)
+    return await _me_state()
+
+
+@router.post("/api/admin/me/entry")
+async def admin_me_entry(request: Request):
+    """{kind, title, text} adds a fact; with {id, ...} it edits that one."""
+    body = await json_body(request)
+    check_fields(body, id=str, kind=str, title=str, text=str)
+    if body.get("id"):
+        e = await asyncio.to_thread(me.edit, body["id"], body.get("text"), body.get("title"), body.get("kind"))
+        if not e:
+            return JSONResponse({"ok": False, "text": "That entry is gone, or the text is empty."}, status_code=400)
+    else:
+        text = str(body.get("text") or "").strip()
+        if not text:
+            return JSONResponse({"ok": False, "text": "Write something first."}, status_code=400)
+        kind = me.kind_of(body.get("kind"))
+        e, _how = await asyncio.to_thread(me.remember, text if kind == "skill" else me.third_person(text),
+                                          kind, str(body.get("title") or ""))
+    _warm_claude()
+    return {"ok": True, "entry": e, **(await _me_state())}
+
+
+@router.delete("/api/admin/me/entry/{eid}")
+async def admin_me_forget(eid: str):
+    gone = await asyncio.to_thread(me.delete, eid)
+    if not gone:
+        return JSONResponse({"ok": False, "text": "That entry is already gone."}, status_code=404)
+    _warm_claude()
+    return {"ok": True, "text": "Forgotten.", **(await _me_state())}
+
+
+@router.post("/api/admin/me/restore")
+async def admin_me_restore(request: Request):
+    body = await json_body(request)
+    check_fields(body, name=str)
+    name = body.get("name", "")
+    if name:
+        check_upload_name(name)
+    text = await asyncio.to_thread(me.restore, name)
+    await S.ui.event("memory", text)
+    _warm_claude()
+    return {"ok": text.startswith("Restored"), "text": text, **(await _me_state())}
+
+
+@router.get("/api/admin/me/file")
+async def admin_me_file(path: str = ""):
+    """A project's Folder structure.md / README or a skill's SKILL.md from the last scan (no other file)."""
+    f = me.readable(path)
+    if not f:
+        return JSONResponse({"ok": False, "text": "Only files from the Brain's scan can be read."}, status_code=403)
+    text = await asyncio.to_thread(lambda: f.read_text(encoding="utf-8", errors="replace")[:200_000])
+    return {"ok": True, "path": str(f), "text": text}
+
+
+@router.post("/api/admin/me/open")
+async def admin_me_open(request: Request):
+    """{path, how: folder | code}: a project, skill or the Me folder in Explorer or VS Code (from the scan only)."""
+    body = await json_body(request)
+    check_fields(body, path=str, how=str)
+    p = me.openable(body.get("path", "")) or me.readable(body.get("path", ""))
+    if not p:
+        return JSONResponse({"ok": False, "text": "Only folders from the Brain's scan can be opened."}, status_code=403)
+    if body.get("how") == "code":
+        text = await asyncio.to_thread(actions.open_in_code, str(p))
+    else:
+        text = await asyncio.to_thread(actions.reveal_path if p.is_file() else actions.open_path, str(p))
+    return {"ok": True, "text": text}
+
+
+def _profile_refusal(request):
+    """Sanad's MCP bridge (agent_bridge.py) on this PC only: forwarded headers never grant access."""
+    if not S.LoopbackOnly.allowed(request.scope):
+        return PlainTextResponse('Local PC only', status_code=403, headers={'Cache-Control': 'no-store'})
     return None
 
 
-@router.put("/api/admin/commands")
-async def admin_save_commands(request: Request):
-    items = await request.json()
-    if not isinstance(items, list):
-        return JSONResponse({"ok": False, "text": "Expected a list"}, status_code=400)
-    bad = _bad_step(items)
-    if bad:
-        return JSONResponse({"ok": False, "text": f"Step not allowed: {bad}"}, status_code=400)
-    saved = await asyncio.to_thread(commands_mod.save, items)
-    log.info("commands saved (%d)", len(saved))
-    if S.brain.engine == "claude":          # its system prompt lists the commands
-        threading.Thread(target=S.brain.warm_claude, daemon=True).start()
-    return {"ok": True, "commands": saved}
+@router.get('/api/brain/profile')
+async def brain_profile(request: Request):
+    refused = _profile_refusal(request)
+    if refused is not None:
+        return refused
+    me.ensure()
+    text = await asyncio.to_thread(lambda: me.main_file().read_text(encoding="utf-8"))
+    return PlainTextResponse(text, headers={'Cache-Control': 'no-store'})
 
 
-@router.post("/api/admin/commands/run")
-async def admin_run_command(request: Request):
-    """Run a command now (saved one by id, or the unsaved one being edited)."""
-    b = await request.json()
-    c = b.get("command") or next((c for c in commands_mod.load() if c["id"] == b.get("id")), None)
-    if not c:
-        return JSONResponse({"ok": False, "text": "Unknown command"}, status_code=404)
-    bad = _bad_step([c])
-    if bad:
-        return JSONResponse({"ok": False, "text": f"Step not allowed: {bad}"}, status_code=400)
-    text = await routes_phone.run_command(c, str(b.get("words") or ""), "admin")
-    if text:
-        await S.ui.say(text)
-    return {"ok": True, "text": text or "Done."}
+@router.get('/api/brain/search')
+async def brain_search(request: Request, q: str = ''):
+    refused = _profile_refusal(request)
+    if refused is not None:
+        return refused
+    text = await asyncio.to_thread(me.search, q[:500])
+    return PlainTextResponse(text, headers={'Cache-Control': 'no-store'})
 
 
-@router.get("/api/admin/memory")
-async def admin_get_memory():
-    """The Brain: every entry, and its categories (built-in + the user's own: id, label, titled, prompt, help)."""
-    return {"facts": memory_mod.load(), "kinds": memory_mod.categories()}
+@router.get('/api/admin/aiskills')
+async def admin_aiskills():
+    return {'skills': await asyncio.to_thread(aiskills.scan), 'targets': aiskills.targets()}
 
 
-# ---------------------------------------------------------------- the Brain's recall test, backups, export / import
-def _brain_tools() -> dict:
-    return {"backups": memory_mod.backups()[:12], "semantic": brainvec.status()}
+@router.get('/api/admin/aiskills/{sid}')
+async def admin_aiskill(sid: str):
+    try:
+        return await asyncio.to_thread(aiskills.read, sid)
+    except (ValueError, OSError):
+        return JSONResponse({'ok': False, 'text': 'This AI skill could not be read.'}, status_code=404)
+
+
+@router.post('/api/admin/aiskills/{sid}/install')
+async def admin_install_aiskill(sid: str, request: Request):
+    body = await json_body(request, None)
+    if (not isinstance(body, dict) or not isinstance(body.get('target'), str)
+            or not isinstance(body.get('overwrite', False), bool)):
+        return JSONResponse({'ok': False, 'text': 'Choose a target and an optional overwrite boolean.'}, status_code=400)
+    result = await asyncio.to_thread(aiskills.install, sid, body['target'], body.get('overwrite', False))
+    if result['ok']:
+        result['skills'] = await asyncio.to_thread(aiskills.scan)
+    return result
+
+
+@router.get('/api/brain/skills')
+async def brain_skills(request: Request):
+    refused = _profile_refusal(request)
+    if refused is not None:
+        return refused
+    text = await asyncio.to_thread(aiskills.listing)
+    return PlainTextResponse(text, headers={'Cache-Control': 'no-store'})
+
+
+@router.get('/api/brain/skill')
+async def brain_skill(request: Request, name: str = ''):
+    refused = _profile_refusal(request)
+    if refused is not None:
+        return refused
+    try:
+        result = await asyncio.to_thread(aiskills.read, name)
+    except (ValueError, OSError):
+        return PlainTextResponse('This AI skill could not be read.', status_code=404,
+                                 headers={'Cache-Control': 'no-store'})
+    text = result['text'] + '\n\nOther files (up to 200):\n' + '\n'.join(
+        '- ' + f['path'] + f" ({f['bytes']} bytes)" for f in result['files'])
+    return PlainTextResponse(text, headers={'Cache-Control': 'no-store'})
 
 
 @router.post("/api/admin/agents/{agent}/{feature}")
@@ -448,7 +723,8 @@ async def admin_providers():
 
 @router.post("/api/admin/providers/{cmd}")
 async def admin_provider(cmd: str, request: Request):
-    body = await request.json()
+    body = await json_body(request)
+    check_fields(body, id=str, label=str, name=str, base_url=str, model=str, key=str, api_key=str)
     try:
         if cmd == "save":
             return {"provider": providers.save(body)}
@@ -456,41 +732,22 @@ async def admin_provider(cmd: str, request: Request):
         providers.read(pid)
         if cmd == "test":
             import httpx
-            async with httpx.AsyncClient(timeout=20, follow_redirects=False) as client:
+            import httpssl
+            async with httpx.AsyncClient(verify=httpssl.SSL, timeout=20, follow_redirects=False) as client:
                 return {"text": await providers.test(pid, client)}
         if cmd == "remove":
-            if S.brain.engine == "provider:" + pid:
-                await S.ui.set_engine("gemma")
             providers.remove(pid)
+            if "provider:" + pid in S.brain.chain or S.brain.engine == "provider:" + pid:
+                S.settings["brain"]["chain"] = models.chain(S.settings["brain"])   # drops the removed one
+                S.settings["brain"]["engine"] = S.settings["brain"]["chain"][0]
+                S.save_settings(S.settings)
+                await asyncio.to_thread(S.apply_brain, True)
             return {"ok": True}
         raise ValueError("Choose Save, Test or Remove.")
     except ValueError as exc:
         return JSONResponse({"text": str(exc)}, status_code=400)
     except OSError:
         return JSONResponse({"text": "Could not save this change on the PC. Check folder permissions."}, status_code=500)
-
-
-@router.get("/api/admin/brain/tools")
-async def admin_brain_tools():
-    return _brain_tools()
-
-
-@router.get("/api/admin/brain/search")
-async def admin_brain_search(q: str = ""):
-    """What Jarvis would recall for this question (the same ranking that rides with every question): rows with
-    why (words / meaning / both) and the exact hint text."""
-    q = q.strip()[:300]
-    facts = await asyncio.to_thread(memory_mod.load)
-    if not q or not facts:
-        return {"rows": [], "hint": "", **_brain_tools()}
-    cats = {c["id"]: c for c in memory_mod.categories()}
-    vec = await brainvec.scores(q, facts, {k: c["label"] for k, c in cats.items()}, timeout=4)
-    rows = memory_mod.rank(q, facts, vec, loose=True)[:8]
-    return {"rows": [{"id": f["id"], "kind": f["kind"], "label": cats.get(f["kind"], {}).get("label", f["kind"]),
-                      "title": f["title"], "text": f["text"][:300], "score": round(s, 1), "why": why,
-                      "meaning": round(vec[f["id"]], 3) if vec and f["id"] in vec else None}
-                     for s, f, why in rows],
-            "hint": memory_mod.relevant_hint(q, vec), **_brain_tools()}
 
 
 @router.get("/api/admin/brain/journal")
@@ -507,187 +764,6 @@ async def admin_brain_journal_clear():
     return {"ok": True, "text": text, "rows": [], "total": 0, "on": journal.enabled()}
 
 
-@router.post("/api/admin/brain/backups")
-async def admin_brain_backups(request: Request):
-    """{do: "backup"} makes a copy now; {do: "restore", name} puts one back (the current Brain is copied first)."""
-    body = await request.json()
-    do = str((body or {}).get("do") or "")
-    if do == "backup":
-        name = await asyncio.to_thread(memory_mod.backup, "manual")
-        text = "Backed up the Brain." if name else "Nothing new to back up: the newest copy is the same."
-    elif do == "restore":
-        text = await asyncio.to_thread(memory_mod.restore, str(body.get("name") or ""))
-        await S.ui.event("memory", text)
-        if S.brain.engine == "claude":
-            threading.Thread(target=S.brain.warm_claude, daemon=True).start()
-    else:
-        return JSONResponse({"ok": False, "text": "do must be backup or restore"}, status_code=400)
-    return {"ok": not text.startswith(("I can't", "I have no", "That backup")), "text": text,
-            "facts": memory_mod.load(), "kinds": memory_mod.categories(), **_brain_tools()}
-
-
-@router.get("/api/admin/brain/export")
-async def admin_brain_export():
-    """The whole Brain as one file (categories + entries) to keep or move to another PC."""
-    data = {"sanad_brain": 1, "exported": time.strftime("%Y-%m-%d %H:%M"),
-            "categories": [c for c in memory_mod.categories() if not c["builtin"]], "entries": memory_mod.load()}
-    name = f"sanad-brain-{time.strftime('%Y%m%d')}.json"
-    return Response(json.dumps(data, indent=2, ensure_ascii=False), media_type="application/json",
-                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
-
-
-@router.post("/api/admin/brain/import")
-async def admin_brain_import(request: Request):
-    """Merge an exported Brain into this one: same entries are updated, nothing here is deleted. Backed up first."""
-    raw = await request.body()
-    if len(raw) > 5_000_000:
-        return JSONResponse({"ok": False, "text": "That file is too big for a Brain (5 MB at most)."}, status_code=413)
-    try:
-        data = json.loads(raw.decode("utf-8-sig"))
-    except Exception:
-        return JSONResponse({"ok": False, "text": "That isn't a Brain file (JSON)."}, status_code=400)
-    added, updated, cats = await asyncio.to_thread(memory_mod.import_brain, data)
-    if added is None:
-        return JSONResponse({"ok": False, "text": "That file has no Brain entries in it."}, status_code=400)
-    text = f"Imported: {added} new, {updated} updated" + (f", {cats} new categories" if cats else "") + "."
-    await S.ui.event("memory", "Brain " + text.lower())
-    if S.brain.engine == "claude":
-        threading.Thread(target=S.brain.warm_claude, daemon=True).start()
-    return {"ok": True, "text": text, "facts": memory_mod.load(), "kinds": memory_mod.categories(), **_brain_tools()}
-
-
-# ---------------------------------------------------------------- the Box (brainbox.py): drops Jarvis files himself
-def _box_state() -> dict:
-    return {"items": brainbox.items(), "engine": brainbox.engine(), "busy": brainbox.busy()}
-
-
-def _box_start(item_id: str) -> None:
-    task = asyncio.create_task(S.brain.organize_box(item_id))
-    _warming.add(task)
-    task.add_done_callback(_warming.discard)
-
-
-@router.get("/api/admin/brain-box")
-async def admin_box():
-    return _box_state()
-
-
-@router.get("/api/admin/brain-box/{item_id}")
-async def admin_box_item(item_id: str):
-    d = await asyncio.to_thread(brainbox.details, item_id)
-    return d if d else JSONResponse({"ok": False, "text": "Not in the Box"}, status_code=404)
-
-
-@router.post("/api/admin/brain-box")
-async def admin_box_add(request: Request):
-    """{text, name?}: paste anything; Jarvis files it right away."""
-    body = await request.json()
-    if not isinstance(body, dict) or not str(body.get("text") or "").strip():
-        return JSONResponse({"ok": False, "text": "Write or paste something first"}, status_code=400)
-    item = await asyncio.to_thread(brainbox.add_text, str(body["text"]), str(body.get("name") or ""))
-    _box_start(item["id"])
-    return {"ok": True, "item": item, **_box_state()}
-
-
-@router.post("/api/admin/brain-box/file")
-async def admin_box_file(request: Request, name: str = ""):
-    """The raw file as the body (?name=cv.pdf): PDF, Word, text … up to 15 MB."""
-    data = await request.body()
-    try:
-        item = await asyncio.to_thread(brainbox.add_file, name, data)
-    except ValueError as e:
-        return JSONResponse({"ok": False, "text": str(e)}, status_code=400)
-    except Exception as e:
-        return JSONResponse({"ok": False, "text": f"Couldn't read {name}: {e}"}, status_code=400)
-    _box_start(item["id"])
-    return {"ok": True, "item": item, **_box_state()}
-
-
-@router.post("/api/admin/brain-box/tidy")
-async def admin_box_tidy():
-    if brainbox.busy():
-        return JSONResponse({"ok": False, "text": "Jarvis is still filing something. Try again when it's done."},
-                            status_code=409)
-    task = asyncio.create_task(S.brain.tidy_box())
-    _warming.add(task)
-    task.add_done_callback(_warming.discard)
-    return {"ok": True, **_box_state()}
-
-
-@router.post("/api/admin/brain-box/{item_id}/{cmd}")
-async def admin_box_cmd(item_id: str, cmd: str):
-    item = brainbox.get(item_id)
-    if not item:
-        return JSONResponse({"ok": False, "text": "Not in the Box"}, status_code=404)
-    if cmd == "organize":
-        if item["kind"] in ("tidy", "github"):
-            return JSONResponse({"ok": False, "text": "Use Tidy up / Sync now again instead"}, status_code=400)
-        if item["status"] == "done" and (item.get("result") or {}).get("created"):
-            return JSONResponse({"ok": False, "text": "It's filed already. Undo it first to file it again."},
-                                status_code=409)
-        _box_start(item_id)
-        text = "Filing it…"
-    elif cmd == "undo":
-        if item["status"] == "working":
-            return JSONResponse({"ok": False, "text": "Wait until it's filed"}, status_code=409)
-        text = await asyncio.to_thread(brainbox.undo, item_id)
-    elif cmd == "remove":
-        if item["status"] == "working":
-            return JSONResponse({"ok": False, "text": "Wait until it's filed"}, status_code=409)
-        await asyncio.to_thread(brainbox.remove, item_id)
-        text = "Removed from the Box. What it put in the Brain stays."
-    else:
-        return JSONResponse({"ok": False, "text": "Unknown command"}, status_code=400)
-    return {"ok": True, "text": text, **_box_state(), "facts": memory_mod.load(), "kinds": memory_mod.categories()}
-
-
-# ---- Connections: GitHub + folders the Brain reads by itself (connections.py)
-def _conn_state(text: str = "", ok: bool = True) -> dict:
-    return {"ok": ok, "text": text, "connections": connections.public(), **_box_state(),
-            "facts": memory_mod.load(), "kinds": memory_mod.categories()}
-
-
-@router.get("/api/admin/brain-connections")
-async def admin_connections():
-    return connections.public()
-
-
-@router.post("/api/admin/brain-connections/github")
-async def admin_conn_github(body: dict):
-    """{action: connect | sync | disconnect, private?: bool, forget?: bool}"""
-    action = str(body.get("action") or "sync")
-    if "private" in body:
-        connections._set_github(private=bool(body["private"]))
-    if action == "disconnect":
-        text = await asyncio.to_thread(connections.disconnect_github, bool(body.get("forget")))
-        return _conn_state(text)
-    if action not in ("connect", "sync"):
-        return JSONResponse({"ok": False, "text": "Unknown action"}, status_code=400)
-    r = await connections.sync_github(connect=True)
-    return _conn_state(r["text"], r["ok"])
-
-
-@router.post("/api/admin/brain-connections/folder")
-async def admin_conn_folder(body: dict):
-    """{action: add | remove | sync, path}"""
-    action, path = str(body.get("action") or ""), str(body.get("path") or "")
-    if action == "add":
-        ok, text = await asyncio.to_thread(connections.add_folder, path)
-        if not ok:
-            return JSONResponse({"ok": False, "text": text}, status_code=400)
-        added = next((f["path"] for f in connections.state()["folders"]
-                      if f["path"].lower() == str(connections._norm_path(path).resolve()).lower()), path)
-        r = await connections.sync_folders(S.brain.organize_box, only=added)
-        return _conn_state(text + " " + r["text"])
-    if action == "remove":
-        ok = await asyncio.to_thread(connections.remove_folder, path)
-        return _conn_state("Disconnected. What Jarvis filed from it stays." if ok else "That folder wasn't connected.", ok)
-    if action == "sync":
-        r = await connections.sync_folders(S.brain.organize_box, only=path)
-        return _conn_state(r["text"], r["ok"])
-    return JSONResponse({"ok": False, "text": "Unknown action"}, status_code=400)
-
-
 @router.get("/api/admin/learned")
 async def admin_get_learned():
     """Facts Jarvis learned by himself that wait for Keep / Skip, and the learning mode (off | ask | auto)."""
@@ -702,76 +778,25 @@ async def admin_get_rules():
 @router.put("/api/admin/approval-rules")
 async def admin_save_rules(request: Request):
     """The whole list (delete = leave it out). New rules from /admin: {kind, value, project}."""
-    items = await request.json()
+    items = await json_body(request, None)
     if not isinstance(items, list):
         return JSONResponse({"ok": False, "text": "Expected a list"}, status_code=400)
     for r in items:
-        if isinstance(r, dict) and not r.get("label"):
+        if not isinstance(r, dict):
+            raise BadRequest("Each approval rule must be an object.")
+        check_fields(r, id=str, kind=str, value=str, project=str, label=str, uses=int,
+                       created=(float, int), last=(float, int))
+        if not r.get("label"):                    # (a rule without a known kind / a value is dropped by save_rules)
             v, proj = str(r.get("value") or ""), str(r.get("project") or "")
             where = f" in {proj}" if proj else " in any project"
             r["label"] = {"command": f"“{v}” commands{where}", "edit": f"Edit files in {v}", "read": f"Read files in {v}",
                           "fetch": f"Fetch pages from {v}", "tool": f"{v}{where}"}.get(r.get("kind"), v)
-    rules = await asyncio.to_thread(approvals_mod.save_rules, [r for r in items if isinstance(r, dict)])
+    try:
+        rules = await asyncio.to_thread(approvals_mod.save_rules, items)
+    except (TypeError, ValueError) as e:
+        log.info("approval rules not saved: %r", e)
+        return JSONResponse({"ok": False, "text": "A rule has a value of the wrong type."}, status_code=400)
     return {"ok": True, "rules": rules}
-
-
-@router.put("/api/admin/memory")
-async def admin_save_memory(request: Request):
-    items = await request.json()
-    if not isinstance(items, list):
-        return JSONResponse({"ok": False, "text": "Expected a list"}, status_code=400)
-    facts = await asyncio.to_thread(memory_mod.save, items)
-    if S.brain.engine == "claude":
-        threading.Thread(target=S.brain.warm_claude, daemon=True).start()
-    return {"ok": True, "facts": facts}
-
-
-@router.patch("/api/admin/memory")
-async def admin_update_memory(request: Request):
-    """Change one fact in the current list, including anything learned since it was opened."""
-    patch = await request.json()
-    if isinstance(patch, dict) and patch.keys() == {"text"} and isinstance(patch["text"], str) and patch["text"].strip():
-        facts, changed = await asyncio.to_thread(memory_mod.remember_fact, patch["text"])
-    elif isinstance(patch, dict) and patch.keys() == {"forget"} and isinstance(patch["forget"], str) and patch["forget"]:
-        facts, changed = await asyncio.to_thread(memory_mod.forget_id, patch["forget"])
-    elif isinstance(patch, dict) and patch.keys() == {"entry"} and isinstance(patch["entry"], dict):
-        e = {k: str(patch["entry"].get(k) or "") for k in ("id", "kind", "title", "text", "path")}
-        if not memory_mod.kind_of(e["kind"]) or not (e["text"].strip() or e["title"].strip()):
-            return JSONResponse({"ok": False, "text": "Pick a kind and write something"}, status_code=400)
-        if memory_mod.kind_of(e["kind"]) != "skill":          # "My sister" -> "The user's sister" (not a skill's steps)
-            e["text"] = memory_mod.third_person(e["text"])
-        facts, new = await asyncio.to_thread(memory_mod.upsert, e)
-        changed = bool(new)
-    elif isinstance(patch, dict) and patch.keys() == {"category"} and isinstance(patch["category"], dict):
-        c = patch["category"]                      # new: {label, titled?, help?}; edit: {id, label?, help?, prompt?}
-        if c.get("id"):
-            cat = await asyncio.to_thread(memory_mod.edit_category, str(c["id"]), label=c.get("label"),
-                                          help=c.get("help"), prompt=c.get("prompt"))
-            if not cat:
-                return JSONResponse({"ok": False, "text": "Only your own categories can be changed"}, status_code=400)
-        else:
-            cat, made = await asyncio.to_thread(memory_mod.add_category, str(c.get("label") or ""),
-                                                c.get("titled") is not False, str(c.get("prompt") or ""),
-                                                str(c.get("help") or ""))
-            if not cat:
-                return JSONResponse({"ok": False, "text": "Give the category a name (30 at most)"}, status_code=400)
-        return {"ok": True, "category": cat, "kinds": memory_mod.categories(), "facts": memory_mod.load()}
-    elif isinstance(patch, dict) and patch.keys() == {"remove_category"}:
-        removed, moved = await asyncio.to_thread(memory_mod.remove_category, str(patch["remove_category"]))
-        if not removed:
-            return JSONResponse({"ok": False, "text": "Only your own categories can be deleted"}, status_code=400)
-        return {"ok": True, "moved": moved, "kinds": memory_mod.categories(), "facts": memory_mod.load()}
-    elif isinstance(patch, dict) and patch.keys() == {"find_projects"}:
-        facts, added = await asyncio.to_thread(memory_mod.find_projects)
-        changed = bool(added)
-        if changed and S.brain.engine == "claude":
-            threading.Thread(target=S.brain.warm_claude, daemon=True).start()
-        return {"ok": True, "facts": facts, "changed": changed, "added": added}
-    else:
-        return JSONResponse({"ok": False, "text": "Provide a fact or a fact ID to forget"}, status_code=400)
-    if changed and S.brain.engine == "claude":
-        threading.Thread(target=S.brain.warm_claude, daemon=True).start()
-    return {"ok": True, "facts": facts, "changed": changed}
 
 
 @router.get("/api/admin/models")
@@ -805,12 +830,9 @@ async def admin_apps_rescan():
 async def admin_apps_match(q: str):
     """What saying "<q>" would do, without running anything."""
     said = fix_heard(S.apply_corrections(q))
-    hit = commands_mod.match(said)
-    if hit:
-        how = {"exact": "", "words": f" with “{hit[1]}”", "close": " (close match)"}[hit[2]]
-        return {"q": said, "kind": "button", "text": f"Runs your command “{hit[0]['name']}”{how}"}
     typing, first, lang = dictation_request_lang(said)
     if typing:
+        first = format_dictation(first)
         return {"q": said, "kind": "app", "text": "Starts typing mode" + (" in Arabic" if lang == "ar" else "")
                 + ": everything you say is typed until you say “stop”" + (f" (first types “{first}”)" if first else "")}
     if night_mod.Night.handle_phrase(said):
@@ -888,9 +910,9 @@ async def ws_admin(ws: WebSocket):
     try:
         await ws.send_json(S.ui.screen_look_msg())
         await ws.send_json({"type": "talking", "ms": max(0, int((S.ui._speech_until - time.time()) * 1000))})
-        while True:
+        while True:                                   # keepalives only (server.TextFramesOnly drops everything but "ping")
             await ws.receive_text()
-    except WebSocketDisconnect:
+    except (WebSocketDisconnect, RuntimeError, OSError):
         pass
     finally:
         S.ui.admins.discard(ws)
@@ -923,10 +945,9 @@ def other_phones() -> list[dict]:
 @router.post("/api/admin/phone/desk")
 async def admin_phone_desk(request: Request):
     """Use this phone as Sanad's desk phone (the panel, Drive storage, the webcam...). The old one is then left alone."""
-    try:
-        serial = str((await request.json()).get("serial") or "")
-    except ValueError:
-        serial = ""
+    body = await json_body(request)
+    check_fields(body, serial=str)
+    serial = body.get("serial", "")
     if not serial or serial not in adb_link.others():
         return JSONResponse({"ok": False, "text": "That phone isn't plugged in."}, status_code=409)
     await asyncio.to_thread(device.set_desk, serial)
@@ -1057,11 +1078,8 @@ async def admin_github_cmd(cmd: str, request: Request):
     """upload {save: bool, message} | update. JSON only: a plain form from another page can't send it."""
     if "application/json" not in request.headers.get("content-type", ""):
         return JSONResponse({"ok": False, "text": "Bad request."}, status_code=400)
-    try:
-        body = await request.json()
-    except ValueError:
-        body = {}
-    body = body if isinstance(body, dict) else {}
+    body = await json_body(request, empty={})
+    check_fields(body, save=bool, message=str)
     if cmd == "upload":
         r = await asyncio.to_thread(github_sync.upload, body.get("save", True) is not False, str(body.get("message") or ""))
     elif cmd == "update":
@@ -1102,12 +1120,16 @@ async def setup_facts() -> dict:
     mic = S.pc_mic.status()
     return {"adb": ADB.exists(), "devices": devs, "phone_linked": bool(S.ui.phone_linked), "panels": len(S.ui.clients),
             "custom_brain": bool(providers.listed()), "local_brain": lm or brain_mod.BIONIC_EXE.exists(), "groq_ready": groq.ready(),
+            "gemini_ready": gemini_live.ready(),
             "claude_cli": bool(shutil.which("claude")), "mic_source": S.mic_source(),
             "pc_mic_ok": bool(mic.get("on")) and not mic.get("error"),
             "missing_voices": setup_guide.missing_voices(), "ffmpeg": bool(setup_guide.ffmpeg_path()),
             "autostart": setup_guide.autostart_on(), "hooks": setup_guide.hooks_on(), "obs": setup_guide.obs_installed(),
             "pocket_seen": bool(routes_share.pocket_last_seen), "remote_password": remote_view.password_set(),
-            "tailscale": bool(ts_ip), "pocket_url": f"http://{lan}:{PORT}/pocket.apk" if lan else ""}
+            "tailscale": bool(ts_ip), "pocket_url": f"http://{lan}:{PORT}/pocket.apk" if lan else "",
+            "pocket_links": ([{"label": "At home (Wi-Fi)", "url": f"http://{lan}:{PORT}/pocket"}] if lan else [])
+            + ([{"label": "From anywhere (Tailscale)", "url": f"http://{ts_ip}:{PORT}/pocket"}] if ts_ip else []),
+            "pocket_apk": routes_share.POCKET_APK.is_file()}
 
 
 async def setup_items() -> list[dict]:
@@ -1127,14 +1149,14 @@ async def admin_setup():
 @router.post("/api/admin/setup/{do}")
 async def admin_setup_do(do: str, request: Request):
     import setup_guide
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
+    body = await json_body(request, empty={})          # most steps are posted with no data
+    check_fields(body, key=str, id=str)
+    if do in ("skip", "unskip") and not body.get("id", "").strip():
+        raise BadRequest("Choose a setup step.")
     if do == "open_panel":
         return await admin_phone_cmd("open")
     try:
-        text = await setup_guide.act(do, body if isinstance(body, dict) else {}, S.settings, S.save_settings)
+        text = await setup_guide.act(do, body, S.settings, S.save_settings)
     except ValueError as e:
         return JSONResponse({"ok": False, "text": str(e)}, status_code=400)
     if do in ("prayer_ok", "skip", "unskip", "finish"):

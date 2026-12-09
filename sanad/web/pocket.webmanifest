@@ -1,6 +1,8 @@
 {
   "name": "Sanad",
   "short_name": "Sanad",
+  "lang": "en",
+  "dir": "ltr",
   "description": "Send files and notes between your phone and the PC, and control Sanad.",
   "id": "/pocket",
   "start_url": "/pocket",

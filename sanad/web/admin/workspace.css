@@ -63,107 +63,34 @@ nav a { font-size: .95rem; }
 main > .top:has(.subnav[hidden]) { grid-template-areas: "title find clock" "status status status"; }
 @media (max-width: 860px) { main > .top:has(.subnav[hidden]) { grid-template-areas: "title find" "status status"; } }
 
-/* Brain (2026-12-04, after Mila's brain page): the galaxy, the info card on it, the editor and the list. */
-.bn-sky { position: relative; border: 1px solid var(--line); border-radius: .65rem; overflow: hidden; background: #000; }
-#bn-canvas { display: block; width: 100%; height: clamp(20rem, 58vh, 38rem); cursor: grab; touch-action: none; }
-#bn-canvas:active { cursor: grabbing; }
-.bn-info { position: absolute; left: .75rem; bottom: .75rem; width: min(22rem, calc(100% - 1.5rem)); max-height: calc(100% - 1.5rem); overflow: auto;
-  background: rgba(0, 0, 0, .82); border: 1px solid rgba(255, 255, 255, .1); border-radius: .9rem; padding: .7rem .9rem; display: flex; flex-direction: column; gap: .35rem; }
-.bn-info-k { display: flex; align-items: center; justify-content: space-between; font-size: .7rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--sanad-sky); }
-.bn-info b { font-size: .95rem; overflow-wrap: anywhere; }
-.bn-info p { margin: 0; color: var(--muted); font-size: .82rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 10rem; overflow: auto; }
-.bn-info small { color: var(--dim); font-size: .72rem; overflow-wrap: anywhere; }
-.bn-info .row { gap: .4rem; margin-top: .2rem; }
-.bn-hint { margin: .55rem 0 0; }
-.bn-edit .bn-kind, .bn-filter { display: flex; flex-wrap: wrap; margin-bottom: .55rem; }
-.bn-filter button i { font-style: normal; color: var(--dim); font-variant-numeric: tabular-nums; margin-left: .15rem; }
-.bn-fields { display: grid; gap: .5rem; }
-.bn-fields [hidden] { display: none; }
-.bn-fields textarea { min-height: 4.5rem; }
-.bn-acts { gap: .5rem; margin-top: .65rem; flex-wrap: wrap; }
-.bn-list { max-height: 28rem; overflow: auto; }
-.bn-row span:first-child { white-space: pre-line; overflow-wrap: anywhere; }
-.bn-row .bn-k { display: block; font-size: .68rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--dim); }
-.bn-btns { display: flex; gap: .3rem; }
-@media (max-width: 600px) { #bn-canvas { height: 22rem; } .bn-info { left: .5rem; right: .5rem; width: auto; bottom: .5rem; max-height: 55%; } }
+/* Brain: admin/brain.css (2026-12-08 rebuild) */
 
-/* The Box + categories (2026-12-04): drop zone, drop list with status, category tiles. */
-.bx-card.drag { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(76, 154, 255, .35); }
-.bx-lead { margin: 0 0 .65rem; }
-.bx-drop textarea { width: 100%; min-height: 5.5rem; }
-.bx-acts { gap: .5rem; flex-wrap: wrap; align-items: center; margin-top: .5rem; }
-.bx-acts .grow { flex: 1; }
-.bx-pick { cursor: pointer; }
-.bx-or { margin: 0; }
-.bx-engine { margin-top: .65rem; }
-.bx-engine .seg { flex-wrap: wrap; }
-.bx-list { display: flex; flex-direction: column; gap: .45rem; margin-top: .85rem; }
-.bx-item { background: var(--card2); border: 1px solid var(--line); border-radius: .7rem; padding: .6rem .75rem; }
-.bx-item.st-working { border-color: rgba(76, 154, 255, .55); }
-.bx-item.st-failed { border-color: rgba(242, 84, 91, .45); }
-.bx-item.st-undone { opacity: .7; }
-.bx-top { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
-.bx-top b { overflow-wrap: anywhere; }
-.bx-ic { width: 1rem; height: 1rem; color: var(--sanad-sky); flex: none; }
-.bx-st { font-size: .72rem; font-weight: 600; padding: .1rem .5rem; border-radius: 1rem; background: var(--card3); color: var(--muted); display: inline-flex; align-items: center; gap: .35rem; }
-.st-done .bx-st { color: var(--s-ok); }
-.st-working .bx-st { color: var(--sanad-sky); }
-.st-failed .bx-st { color: var(--s-bad); }
-.bx-when { font-size: .72rem; margin-left: auto; }
-.bx-item p { margin: .35rem 0 0; font-size: .82rem; color: var(--muted); overflow-wrap: anywhere; }
-.bx-counts { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .4rem; }
-.bx-chip { font-size: .72rem; padding: .12rem .5rem; border-radius: 1rem; border: 1px solid var(--line2); color: var(--muted); }
-.bx-chip i { font-style: normal; color: var(--text); font-variant-numeric: tabular-nums; }
-.bx-btns { gap: .35rem; margin-top: .45rem; flex-wrap: wrap; }
-.bx-btns:empty { display: none; }
-.bx-detail { margin-top: .55rem; border-top: 1px solid var(--line); padding-top: .5rem; }
-.bx-detail h4 { margin: .25rem 0 .3rem; font-size: .78rem; color: var(--dim); font-weight: 600; }
-.bx-rows { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: .3rem; font-size: .8rem; }
-.bx-rows li { overflow-wrap: anywhere; white-space: pre-line; }
-.bx-rows .bn-k { display: block; font-size: .68rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--dim); }
-.bx-src summary { cursor: pointer; font-size: .78rem; color: var(--dim); margin-top: .4rem; }
-.bx-src pre { white-space: pre-wrap; font: .75rem/1.45 var(--t-mono); max-height: 16rem; overflow: auto; background: var(--side); padding: .5rem; border-radius: .5rem; }
-.bx-empty { padding: .5rem 0; }
-.bx-spin { width: .7rem; height: .7rem; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: bx-spin .8s linear infinite; }
-@keyframes bx-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .bx-spin { animation: none; } }
-.bn-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); gap: .45rem; }
-.bn-cat { position: relative; border: 1px solid var(--line); border-radius: .7rem; background: var(--card2); transition: border-color var(--t-in) var(--t-ease); }
-.bn-cat:hover { border-color: var(--line2); }
-.bn-cat.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.bn-cat.bn-zero .bn-n { color: var(--dim); }
-.bn-cat-main { display: flex; flex-direction: column; gap: .2rem; width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; padding: .6rem .7rem; cursor: pointer; border-radius: .7rem; }
-.bn-cat-h { display: flex; align-items: center; gap: .45rem; }
-.bn-cat-h b { font-size: .88rem; overflow-wrap: anywhere; }
-.bn-dot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--dot); box-shadow: 0 0 8px var(--dot); flex: none; }
-.bn-n { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 600; }
-.bn-cat small { color: var(--dim); font-size: .72rem; line-height: 1.35; }
-.bn-cat-edit { position: absolute; top: .4rem; right: .4rem; }
-.bn-cat:has(.bn-cat-edit) .bn-cat-h { padding-right: 2.7rem; }
-.bn-catedit { display: grid; gap: .5rem; margin-top: .75rem; border-top: 1px solid var(--line); padding-top: .75rem; }
-.bn-cat-titled { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: var(--muted); }
-#bn-kind { max-width: 22rem; }
-@media (max-width: 600px) { .bx-when { margin-left: 0; width: 100%; } .bn-cats { grid-template-columns: 1fr 1fr; } }
-
-/* Connections (2026-12-04): GitHub + folders the Brain reads by itself */
-.cn-row { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; padding: .6rem .75rem; margin-top: .45rem; background: var(--card2); border: 1px solid var(--line); border-radius: .7rem; }
-.cn-row.on { border-color: rgba(76, 154, 255, .4); }
-.cn-ic { width: 1.25rem; height: 1.25rem; color: var(--sanad-sky); flex: none; }
-.cn-body { display: flex; flex-direction: column; gap: .15rem; flex: 1 1 14rem; min-width: 0; }
-.cn-body b { overflow-wrap: anywhere; }
-.cn-body .muted { font-size: .8rem; overflow-wrap: anywhere; }
-.cn-opt { display: inline-flex; align-items: center; gap: .4rem; font-size: .8rem; color: var(--muted); margin-top: .2rem; }
-.cn-acts { gap: .35rem; flex-wrap: wrap; }
-.cn-add { gap: .5rem; margin-top: .6rem; flex-wrap: nowrap; }
-.cn-add input { flex: 1; min-width: 0; }
-.cn-foot { margin: .6rem 0 0; }
-/* Recall & backups (2026-12-05) */
-.bk-ask { gap: .5rem; flex-wrap: nowrap; }
-.bk-ask input { flex: 1; min-width: 0; }
-.bk-rows { margin-top: .3rem; }
-.bk-said { margin: .55rem 0 0; }
-.bk-head { margin-top: 1rem; }
-.bk-head h3 { margin: 0; font-size: 1rem; }
-.bk-acts { gap: .35rem; flex-wrap: wrap; }
-.bk-pick { cursor: pointer; }
-.bk-list { display: flex; flex-direction: column; max-height: 22rem; overflow-y: auto; }
+/* PC -> System as a tool page (pctools.py, 2026-12-07): Why is it slow, app actions, Free up space, Big files, Alerts */
+.sys-why .workspace-toolbar { margin-bottom: .4rem; }
+.sys-finding { padding: .65rem .8rem; border-radius: .65rem; background: var(--side); border: 1px solid var(--line); border-inline-start: 3px solid var(--warn, #e5a50a); }
+.sys-finding.bad { border-inline-start-color: var(--bad); }
+.sys-finding + .sys-finding { margin-top: .45rem; }
+.sys-finding p { margin: 0 0 .1rem; }
+.sys-finding .row { gap: .4rem; margin-top: .45rem; flex-wrap: wrap; }
+.sys-fine { margin: 0; color: var(--ok, var(--text)); }
+.sys-acts { display: flex; gap: .35rem; justify-content: flex-end; }
+.sys-acts .b { white-space: nowrap; }
+.sys-lock { font-size: .74rem; }
+.sys-tag { font-size: .68rem; padding: 0 .35rem; border-radius: 999px; border: 1px solid var(--line2); color: var(--dim); }
+.sys-low th { color: var(--muted); }
+.sys-protected { display: flex; gap: .35rem; align-items: center; font-size: .78rem; color: var(--dim); }
+.sys-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.sys-row { display: flex; align-items: center; gap: .6rem; }
+.sys-row > div { flex: 1; min-width: 0; }
+.sys-row small { overflow-wrap: anywhere; }
+.sys-junk-all { margin-top: .65rem; }
+.sys-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--accent); cursor: pointer; text-align: start; overflow-wrap: anywhere; }
+.sys-link:hover { text-decoration: underline; }
+#sys-big h3 { font-size: .8rem; color: var(--dim); margin: .2rem 0 .45rem; font-weight: 600; }
+.sys-al-fields { gap: .6rem 1.4rem; flex-wrap: wrap; }
+.sys-al-fields label { display: flex; gap: .35rem; align-items: center; font-size: .84rem; }
+.sys-al-fields input { width: 4.2rem; }
+@media (max-width: 760px) {
+  .workspace-split { grid-template-columns: minmax(0, 1fr); }
+  .sys-acts { flex-wrap: wrap; }
+}

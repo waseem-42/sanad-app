@@ -2,8 +2,10 @@
 /* Sanad admin page, part 11 of 14 (classic scripts loaded in order by admin.html; they share one
    global scope, so later files may use what earlier ones declare). */
 /* ================================================================ Drive (redesigned 2026-11-19)
-   Status strip + settings drawer, Shared folders (upload links; their own page /u/<token> is the folder browser),
-   Files with links (each file its own /d/<token> link). Rows keep a "⋯" drawer open across polls (dvOpen).
+   Simplified 2026-12-07 (user's Files Q&A): one status line + a gear (settings drawer: sharing, connection, storage,
+   where uploads are kept), one list of files (every upload private until Get link; rows: Preview, Download, Get/Copy
+   link, Delete, ⋯ for the rest; tick boxes for select-many Delete), Shared folders (never expire) and Trash folded
+   below. Shared folders' own page /u/<token> is the folder browser. Rows keep a "⋯" drawer open across polls (dvOpen).
    Previews load from the share server on this host (http://<this host>:<drive port>/d/<token>?p=1, not counted). */
 let drv = null, drvPending = 0, drvReading = false, drvReadId = 0;
 const fsize = (b) => b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(0) + " KB" : b < 1073741824 ? (b / 1048576).toFixed(1) + " MB" : (b / 1073741824).toFixed(2) + " GB";
@@ -22,10 +24,11 @@ const DV_I = {
 let drvSig = "", drvAt = 0, drvScroll = "";
 const drvNew = {};          /* key -> time it was added here (highlight the new row) */
 const dvOpen = new Set();   /* rows whose "⋯" drawer is open: "f:<key>" / "r:<id>" */
+const dvSel = new Set();    /* ticked rows for select-many Delete: "f:<file key>" / "n:<note id>" (15-share.js) */
 let drvTo = (function () { try { return localStorage.getItem("sanad-drive-to") === "phone" ? "phone" : "pc"; } catch (e) { return "pc"; } })();
 function drvCanPoll() {
   return !drvPending && $("dvv").hidden
-    && !document.querySelector("#tab-share select:focus, #tab-share input:focus:not(#dr-filter, #sh-text), #tab-share .arm");
+    && !document.querySelector("#tab-share select:focus, #tab-share input:focus:not(#dr-filter, #sh-text, .dv-sel), #tab-share .arm");
 }
 async function loadDrive(quiet) {
   if (quiet && (drvReading || !drvCanPoll())) return;
@@ -41,16 +44,16 @@ async function loadDrive(quiet) {
       drv = d; drvSig = sig; drvAt = Date.now(); renderDrive();
     }
     if (first) ["dr-enable", "dr-gear", "rq-new", "tr-days"].forEach((key) => { $(key).disabled = false; });
-    $("dr-load").hidden = true;
+    $("dr-retry").hidden = true;
     return true;
   } catch (e) {
     if (id !== drvReadId) return;
     const msg = drv ? "Couldn't refresh Drive. Showing the last update." : "Couldn't load Drive.";
-    const label = $("dr-load-msg");
-    if (label.textContent !== msg) label.textContent = msg;
-    label.title = e.message;
+    const label = $("dr-status-t");
+    const detail = msg + " " + e.message;
+    if (label.textContent !== detail) label.textContent = detail;
+    $("dr-status").dataset.tone = "bad";
     retry.hidden = false;
-    $("dr-load").hidden = false;
     return false;
   } finally {
     if (id === drvReadId) { drvReading = false; retry.disabled = false; }
@@ -95,7 +98,7 @@ const shareBase = () => `http://${location.hostname}:${drv.port}`;
 const tokenOf = (f) => (f.local || "").split("/d/")[1] || "";
 /* links with a password: /admin's own previews and "Open" carry ?a=<auth> (the server's cookie value) */
 const authQ = (x, first) => x && x.auth ? (first ? "?" : "&") + "a=" + encodeURIComponent(x.auth) : "";
-const pinTag = (x) => x.pin ? `<span class="ntag pin" data-pin="${esc(x.pin)}" title="Needs this password. Click to copy it.">🔒 ${esc(x.pin)}</span>` : "";
+const pinTag = (x) => x.pin ? `<button type="button" class="ntag pin" data-pin="${esc(x.pin)}" title="Needs this password. Click to copy it." aria-label="Copy link password">${svg("lock")} ${esc(x.pin)}</button>` : "";
 const pinBox = (kind, i, x) => `<label class="sw" title="Empty = no password. Changing it asks everyone for the new one.">Password <input type="text" class="dv-pin" data-${kind}="pin" data-i="${i}" maxlength="32" value="${esc(x.pin || "")}" placeholder="None" spellcheck="false" autocomplete="off"></label>`;
 const withPin = (url, x) => x.pin ? `${url}\nPassword / الرقم السري: ${x.pin}` : url;
 const fkind = (n) => {
@@ -136,6 +139,13 @@ function renderDrive() {
       <div class="bar"><b style="width:${phTot ? Math.min(100, Math.round(phUsed / phTot * 100)) : 0}%"></b></div></div>`
     : '<div class="dv-st"><b>Phone</b> · not connected<div class="bar"></div></div>';
   $("dr-store").innerHTML = pcBar + phBar;
+  /* the page's one status line (the rest is behind the gear) */
+  const line = !d.enabled ? "Links off (turn sharing on in Settings)" : outside.label;
+  const room = [`${fsize(d.free)} free on this PC`, ph.ok ? `${fsize(ph.free)} on the phone` : ""].filter(Boolean).join(" · ");
+  const status = line + " · " + room;
+  if ($("dr-status-t").textContent !== status) $("dr-status-t").textContent = status;
+  $("dr-status").dataset.tone = !d.enabled ? "off" : outside.tone;
+  $("dr-status").title = outside.reason;
   /* settings drawer */
   if (document.activeElement !== $("dr-port")) $("dr-port").value = d.port;
   const ck = (cls, text, btn) => `<div class="ck"><i class="${cls}"></i><span>${text}</span><span>${btn || ""}</span></div>`;
@@ -190,11 +200,10 @@ function renderDrvDestination() {
     b.disabled = b.dataset.v === "phone" && !ph.ok;
     b.setAttribute("aria-pressed", String(b.dataset.v === drvTo));
   });
-  $("dr-pick").disabled = offline;
   const note = $("dr-to-note");
   note.hidden = drvTo !== "phone";
-  note.textContent = offline ? "Phone disconnected. Reconnect it or select This PC." : drvTo === "phone"
-    ? `${fsize(ph.free)} free on the phone. Files are sent to the PC first, then copied to the phone.` : "";
+  note.textContent = offline ? "Phone disconnected: uploads go to this PC until it's back." : drvTo === "phone"
+    ? `${fsize(ph.free)} free on the phone. Files go to the PC first, then copy to the phone (Sanad Pocket only lists files on this PC).` : "";
 }
 /* ---------- trash (2026-11-23, like Immich): deleted things wait here, Restore brings them back with their link */
 function renderTrash() {
@@ -241,11 +250,12 @@ const drvFilter = () => $("dr-filter").value.trim().toLocaleLowerCase();
 const drvFileMatches = (f, query) => f.name.toLocaleLowerCase().includes(query);
 function renderFiles() {
   const d = drv, ready = drvReady(), now = Date.now() / 1000, query = drvFilter();
+  for (const k of [...dvSel]) if (k.indexOf("f:") === 0 && !d.files.some((f) => "f:" + f.key === k)) dvSel.delete(k);
   const rows = d.files.map((f, i) => {
     if (!drvFileMatches(f, query)) return "";
-    const onPhone = f.where === "phone", k = fkind(f.name), key = "f:" + f.key, open = dvOpen.has(key);
+    const onPhone = f.where === "phone", k = fkind(f.name), key = "f:" + f.key, open = dvOpen.has(key), on = dvSel.has(key);
     const live = ready && !f.expired && !f.off, isNew = drvNew[f.key] && Date.now() - drvNew[f.key] < 20000;
-    const canSee = d.running && !f.expired && !f.dir && k;
+    const canSee = !f.dir && k;
     /* pictures (also HEIC) and videos: the share server's small thumbnail (?t=1, made once with ffmpeg, cached) */
     const tb = (k === "img" || k === "vid" || /\.(heic|heif)$/i.test(f.name)) && d.running && !f.expired
       ? `<img loading="lazy" alt="" src="${esc(shareBase() + "/d/" + tokenOf(f) + "?t=1&v=" + f.mtime + authQ(f))}" onerror="this.remove()">${k === "vid" ? `<span class="vb">${DV_I.play}</span>` : ""}` : "";
@@ -257,26 +267,30 @@ function renderFiles() {
     if (f.from === "phone") tags.push('<span class="ntag acc" title="Sent from your phone (Sanad Pocket)">From phone</span>');
     if (f.off) tags.push('<span class="ntag off" title="Only you see it (here and in Sanad Pocket). Get link makes a link for other people.">Private</span>');
     if (f.moving) tags.push('<span class="ntag part">Moving…</span>');
-    if (f.pin) tags.push(pinTag(f));
+    if (f.pin && !f.off) tags.push(pinTag(f));
     const st = f.off ? "" : linkState(d, f.expired); if (st) tags.push(st);
-    if (f.expires && !f.expired) tags.push(`<span class="ntag on" title="${esc(new Date(f.expires * 1000).toLocaleString())}">${dur(f.expires - now)} left</span>`);
-    const dl = f.downloads ? `${f.downloads} download${f.downloads === 1 ? "" : "s"}${f.last ? ", last " + ago(f.last) : ""}` : "not downloaded yet";
+    if (f.expires && !f.expired && !f.off) tags.push(`<span class="ntag on" title="${esc(new Date(f.expires * 1000).toLocaleString())}">${dur(f.expires - now)} left</span>`);
+    const dl = f.off ? "" : f.downloads ? `${f.downloads} download${f.downloads === 1 ? "" : "s"}${f.last ? ", last " + ago(f.last) : ""}` : "link not used yet";
     const sub = [f.dir ? "folder → .zip" : "", fsize(f.size), "added " + ago(f.mtime), dl].filter(Boolean).join(" · ");
     const mv = f.dir ? "" : onPhone ? `<button class="b sm" data-dr="move" data-to="pc" data-i="${i}" title="Copy it to this PC and remove it from the phone. Same link."${f.moving ? " disabled" : ""}>Move to PC</button>`
       : `<button class="b sm" data-dr="move" data-to="phone" data-i="${i}" title="Move it to the phone to free space here. Same link."${f.moving || !(d.phone || {}).ok ? " disabled" : ""}>Move to phone</button>`;
-    const more = open ? `<div class="dv-more">${expSelect("dr", i, f.expires, f.expired, ["Expires in", "Works"])}${pinBox("dr", i, f)}
-        <button class="b sm" data-dr="relink" data-i="${i}" title="Make a new link; the old one stops working">New link</button>${mv}
+    /* the "⋯" drawer: everything that isn't one of the four everyday buttons */
+    const more = open ? `<div class="dv-more">${f.off ? "" : expSelect("dr", i, f.expires, f.expired, ["Expires in", "Works"]) + pinBox("dr", i, f)}
+        ${f.off ? "" : `<button class="b sm" data-dr="relink" data-i="${i}" title="Make a new link; the old one stops working">New link</button>`}${mv}
         ${f.off ? "" : `<button class="b sm" data-dr="private" data-i="${i}" title="The link stops working; you and your phone still see the file">Make private</button>`}
         ${onPhone || f.dir || !f.sid ? "" : `<button class="b sm" data-dr="launch" data-i="${i}" title="Open it on this PC">Open on PC</button>`}
-        ${onPhone ? "" : `<button class="b sm" data-dr="show" data-i="${i}">Show in Explorer</button>`}<span class="sp"></span>
-        <button class="b sm danger" data-dr="delete" data-i="${i}"${f.moving ? " disabled" : ""}>${d.trash_days ? "Move to trash" : onPhone ? "Delete" : "Delete (Recycle Bin)"}</button>
+        ${onPhone ? "" : `<button class="b sm" data-dr="show" data-i="${i}">Show in Explorer</button>`}
         ${live ? `<code dir="ltr">${esc(f.url)}</code>` : ""}</div>` : "";
-    return `<div class="dv-row${isNew ? " new" : ""}" data-name="${esc(f.key)}"><div class="dv-main">${thumb}
+    const linkBtn = f.off ? `<button class="b sm" data-dr="getlink" data-i="${i}" title="Make a link other people can open, and copy it"${ready ? "" : " disabled"}>${DV_I.copy}Get link</button>`
+      : `<button class="b primary sm" data-dr="copy" data-i="${i}"${live ? "" : " disabled"}>${DV_I.copy}Copy link</button>`;
+    const del = d.trash_days ? "Move to trash" : onPhone ? "Delete" : "Delete (Recycle Bin)";
+    return `<div class="dv-row${isNew ? " new" : ""}${on ? " sel" : ""}" data-name="${esc(f.key)}"><div class="dv-main">
+      <input type="checkbox" class="dv-sel" data-sel="${esc(key)}"${on ? " checked" : ""} aria-label="Select ${esc(f.name)}">${thumb}
       <div class="dv-txt"><div class="dv-name">${canSee
         ? `<button class="t click dv-preview" dir="auto" data-dr="view" data-i="${i}" title="Preview ${esc(f.name)}">${esc(f.name)}</button>`
         : `<span class="t" dir="auto" title="${esc(f.name)}">${esc(f.name)}</span>`}${tags.join("")}</div><div class="dv-sub">${sub}</div></div>
-      <div class="dv-acts">${f.off ? `<button class="b sm" data-dr="getlink" data-i="${i}" title="Make a link other people can open, and copy it"${ready ? "" : " disabled"}>${DV_I.copy}Get link</button>`
-        : `<button class="b primary sm" data-dr="copy" data-i="${i}"${live ? "" : " disabled"}>${DV_I.copy}Copy link</button>`}
+      <div class="dv-acts">${canSee ? `<button class="b icon sm" data-dr="view" data-i="${i}" title="Preview" aria-label="Preview ${esc(f.name)}">${svg("eye")}</button>` : ""}${f.dir ? "" : `<a class="b icon sm" data-dl="1" href="/api/share/download?key=${encodeURIComponent(f.key)}" download="${esc(f.name)}" aria-label="Download ${esc(f.name)}" title="Download to this device">${svg("download")}</a>`}${linkBtn}
+        <button class="b icon sm danger" data-dr="delete" data-i="${i}" title="${del}" aria-label="${del}: ${esc(f.name)}"${f.moving ? " disabled" : ""}>${svg("trash")}</button>
         <button class="b icon sm${open ? " on" : ""}" data-dr="more" data-i="${i}" title="More" aria-label="More options for ${esc(f.name)}" aria-expanded="${open}">${DV_I.more}</button></div></div>${more}</div>`;
   }).filter(Boolean);
   $("dr-find").hidden = !d.files.length && !$("dr-filter").value;
@@ -285,13 +299,60 @@ function renderFiles() {
   if ($("dr-filter-count").textContent !== count) $("dr-filter-count").textContent = count;
   $("dr-list").innerHTML = rows.length ? rows.join("") : query
     ? `<div class="dv-empty">${svg("file")}<b>No matching files</b>Try a different name or clear the search.</div>`
-    : `<div class="dv-empty">${svg("file")}<b>No files yet</b>Drop a file in the box above for your phone, or choose Upload with links for a link other people can open.</div>`;
+    : `<div class="dv-empty">${svg("file")}<b>No files yet</b>Drop a file in the box above. It stays private until you pick Get link.</div>`;
   if (drvScroll) {
     const r = $$("#dr-list .dv-row").find((x) => x.dataset.name === drvScroll);
     drvScroll = "";
     if (r) r.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
+  dvSelBar();
 }
+/* ---------- select many + Delete (replaces Clear shelf, 2026-12-07): files go to the trash, notes are removed */
+function dvSelBar() {
+  const n = dvSel.size;
+  $("dr-selbar").hidden = !n;
+  if (!n) return;
+  const files = [...dvSel].filter((k) => k.indexOf("f:") === 0).length, notes = n - files;
+  $("dr-selcount").textContent = [files && `${files} file${files === 1 ? "" : "s"}`, notes && `${notes} note${notes === 1 ? "" : "s"}`].filter(Boolean).join(" and ") + " selected";
+}
+function dvAllKeys() {
+  const query = drvFilter();
+  return (drv ? drv.files.filter((f) => drvFileMatches(f, query)).map((f) => "f:" + f.key) : [])
+    .concat(shItems.filter((i) => i.kind === "text").map((i) => "n:" + i.id));
+}
+$("tab-share").addEventListener("change", (e) => {
+  const c = e.target.closest("input.dv-sel");
+  if (!c) return;
+  if (c.checked) dvSel.add(c.dataset.sel); else dvSel.delete(c.dataset.sel);
+  const row = c.closest(".dv-row, .sh-item");
+  if (row) row.classList.toggle("sel", c.checked);
+  dvSelBar();
+});
+const dvSelRender = () => { if (drv) renderFiles(); shRender(); };
+$("dr-selall").onclick = () => { dvAllKeys().forEach((k) => dvSel.add(k)); dvSelRender(); };
+$("dr-selnone").onclick = () => { dvSel.clear(); dvSelRender(); };
+$("dr-seldel").onclick = (e) => {
+  const b = e.currentTarget, n = dvSel.size;
+  armed(b, `Delete ${n}?`, async () => {
+    const keys = [...dvSel];
+    drvPending++;
+    b.disabled = true;
+    let ok = 0, bad = 0;
+    for (const k of keys) {
+      try {
+        if (k.indexOf("n:") === 0) await api("POST", "/api/share/delete", { id: k.slice(2) });
+        else await api("POST", "/api/admin/drive/delete", { name: k.slice(2) });
+        dvSel.delete(k); ok++;
+      } catch (err) { bad++; }
+    }
+    b.disabled = false;
+    drvPending--;
+    toast(bad ? `${ok} deleted, ${bad} couldn't be deleted.` : drv && drv.trash_days ? `${ok} moved to the trash.` : `${ok} deleted.`, bad ? "err" : "ok");
+    await loadDrive();
+    shRefresh();
+    dvSelBar();
+  });
+};
 $("dr-filter").oninput = renderFiles;
 $("dr-filter-clear").onclick = () => {
   const input = $("dr-filter");
@@ -302,7 +363,7 @@ $("dr-filter-clear").onclick = () => {
 /* ---------- shared folders (upload links) */
 let rqFresh = "";
 function renderReqs() {
-  const d = drv, ready = drvReady(), now = Date.now() / 1000, reqs = d.requests || [];
+  const d = drv, ready = drvReady(), reqs = d.requests || [];
   $("rq-count").textContent = reqs.length ? `${reqs.length} folder${reqs.length === 1 ? "" : "s"}` : "";
   const rows = reqs.map((r, i) => {
     const key = "r:" + r.id, open = dvOpen.has(key);
@@ -324,7 +385,6 @@ function renderReqs() {
     const lim = r.max_bytes ? `${fsize(r.received)} of ${fsize(r.max_bytes)}` : fsize(r.received);
     const sub = [["Files", `${r.count} · ${lim}`], ["Destination", r.where === "phone" ? "Phone" : "PC"],
       [r.last ? "Last upload" : "Created", r.last || r.created ? ago(r.last || r.created) : "Unknown"]];
-    if (r.expires && !r.expired) sub.push(["Link expires", "in " + dur(r.expires - now)]);
     const summary = sub.map(([label, value]) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join("");
     const GB = 1073741824, curGb = r.max_bytes / GB, full = r.max_bytes && r.received >= r.max_bytes * 0.95;
     const gbs = [1, 5, 10, 20, 50, 100, 200, 500];
@@ -333,7 +393,7 @@ function renderReqs() {
     const limSel = `<select data-rq="limit" data-i="${i}" title="The most it can hold"${full ? ' class="exp"' : ""}>`
       + gbs.map((g) => `<option value="${g}"${g === curGb ? " selected" : ""}${g * GB < r.received ? " disabled" : ""}>${g === curGb && full ? "Full · " : ""}Up to ${+g.toFixed(2)} GB</option>`).join("")
       + `<option value="0"${!r.max_bytes ? " selected" : ""}>No size limit</option></select>`;
-    const more = open ? `<div class="dv-more">${expSelect("rq", i, r.expires, r.expired, ["Open", "Open"])}${limSel}${pinBox("rq", i, r)}
+    const more = open ? `<div class="dv-more">${limSel}${pinBox("rq", i, r)}
         <label class="sw" title="Closed: no new files (with browsing on, they can still look and download)"><span class="switch"><input type="checkbox" data-rq="open" data-i="${i}"${r.open ? " checked" : ""}><span></span></span>Taking files</label>
         <label class="sw" title="On: they can browse, preview, download, make folders and delete. Off: they can only send."><span class="switch"><input type="checkbox" data-rq="manage" data-i="${i}"${r.manage ? " checked" : ""}><span></span></span>Browse &amp; organize</label>
         ${r.where === "phone" ? "" : `<button class="b sm" data-rq="show" data-i="${i}">Show in Explorer</button>`}<span class="sp"></span>
@@ -391,8 +451,6 @@ $("dr-gear").onclick = (e) => {
 };
 $("dr-open").onclick = () => run(api("POST", "/api/admin/drive/open", {}), false);
 $("dr-open-in").onclick = () => run(api("POST", "/api/admin/drive/req-show", {}), false);
-$("dr-pick").onclick = () => $("dr-file").click();
-$("dr-file").onchange = (e) => { drvUpload([...e.target.files]); e.target.value = ""; };
 $("dr-ph-gb").onchange = (e) => {
   const v = e.target.value;
   $("dr-ph-own").hidden = v !== "own";
@@ -475,7 +533,7 @@ $("dr-list").addEventListener("change", (e) => {
 $("rq-new").onclick = () => { $("rq-form").hidden = false; $("rq-new").hidden = true; if (!(drv && (drv.phone || {}).ok)) $("rq-to").value = "pc"; $("rq-to").options[1].disabled = !(drv && (drv.phone || {}).ok); $("rq-name").focus(); };
 $("rq-cancel").onclick = () => { $("rq-form").hidden = true; $("rq-new").hidden = false; };
 $("rq-make").onclick = async () => {
-  const r = await drvAction("req-new", { name: $("rq-name").value.trim(), days: +$("rq-days").value, max_gb: +$("rq-gb").value, to: $("rq-to").value, manage: $("rq-manage").checked, pin: $("rq-pin").value.trim() },
+  const r = await drvAction("req-new", { name: $("rq-name").value.trim(), max_gb: +$("rq-gb").value, to: $("rq-to").value, manage: $("rq-manage").checked, pin: $("rq-pin").value.trim() },
     $("rq-make"), "Shared folder created.");
   if (!r) return;
   $("rq-name").value = ""; $("rq-pin").value = ""; $("rq-form").hidden = true; $("rq-new").hidden = false;
@@ -531,12 +589,14 @@ function dvList() {
 }
 function dvView(i) {
   const f = drv.files[i];
-  if (!f || !drv.running) return toast(drv.running ? "No preview" : "Turn sharing on to preview files.", "err");
-  if (f.dir || f.expired || !fkind(f.name)) return;
+  if (!f) return toast("No preview", "err");
+  if (f.dir || !fkind(f.name)) return;
   dvKey = f.key;
-  const k = fkind(f.name), url = shareBase() + "/d/" + tokenOf(f) + "?p=1" + authQ(f), b = $("dvv-b");
+  /* /admin's own route: works for private files (sent from the phone, no link yet), expired links and with
+     sharing off (2026-12-05: "Preview unavailable" on a screenshot the phone sent) */
+  const k = fkind(f.name), view = "/api/admin/drive/view?key=" + encodeURIComponent(f.key), url = view + "&p=1", b = $("dvv-b");
   $("dvv-t").textContent = f.name; $("dvv-s").textContent = fsize(f.size);
-  $("dvv-dl").href = url; $("dvv-dl").setAttribute("download", f.name);
+  $("dvv-dl").href = view + "&dl=1"; $("dvv-dl").setAttribute("download", f.name);
   const none = `<div class="none">Preview unavailable. Use Download to open the file.</div>`;
   if (k === "img") b.innerHTML = `<img alt="" src="${esc(url)}">`;
   else if (k === "vid") b.innerHTML = `<video controls autoplay playsinline src="${esc(url)}"></video>`;
@@ -567,8 +627,8 @@ function dvStep(dx) {
   const v = document.createElement("div");
   v.className = "dvv"; v.id = "dvv"; v.hidden = true;
   v.innerHTML = `<div class="h"><span class="t" id="dvv-t" dir="auto"></span><span class="s" id="dvv-s"></span>
-    <a class="b icon sm" id="dvv-dl" title="Download">${svg("download")}</a><button class="b icon sm" id="dvv-x" title="Close (Esc)">${DV_I.x}</button></div>
-    <div class="bd" id="dvv-b"></div><button class="nav p" id="dvv-p" title="Previous">${DV_I.prev}</button><button class="nav n" id="dvv-n" title="Next">${DV_I.next}</button>`;
+    <a class="b icon sm" id="dvv-dl" title="Download" aria-label="Download">${svg("download")}</a><button class="b icon sm" id="dvv-x" type="button" title="Close (Esc)" aria-label="Close preview">${DV_I.x}</button></div>
+    <div class="bd" id="dvv-b"></div><button class="nav p" id="dvv-p" type="button" title="Previous" aria-label="Previous file">${DV_I.prev}</button><button class="nav n" id="dvv-n" type="button" title="Next" aria-label="Next file">${DV_I.next}</button>`;
   document.body.appendChild(v);
   $("dvv-x").onclick = dvClose;
   $("dvv-p").onclick = () => dvStep(-1);
@@ -584,11 +644,11 @@ let drvJobs = [], drvCur = null, drvRes = { ok: [], bad: 0 };
 function drvUpload(files) {
   if (!files.length) return;
   if (!drv) return toast("Wait for Drive to load before uploading.", "err");
-  const to = drvTo;
-  if (to === "phone" && !(drv.phone || {}).ok) return toast("Phone disconnected. Reconnect it or select This PC.", "err");
+  /* where they're kept: the gear's choice; the phone unplugged = this PC (the drop zone never refuses) */
+  const to = drvTo === "phone" && (drv.phone || {}).ok ? "phone" : "pc";
   files.forEach((file) => {
     const row = document.createElement("div"); row.className = "u";
-    row.innerHTML = `<span dir="auto" title="${esc(file.name)}">${esc(file.name)}<small>${fsize(file.size)} · ${to === "phone" ? "Phone" : "This PC"}</small></span><div class="bar"><b style="width:0%"></b></div><span class="muted pc">Waiting</span><button class="x" aria-label="Cancel upload of ${esc(file.name)}" title="Cancel">×</button><span class="dv-up-error" hidden></span>`;
+    row.innerHTML = `<span dir="auto" title="${esc(file.name)}">${esc(file.name)}<small>${fsize(file.size)} · ${to === "phone" ? "Phone" : "This PC"}</small></span><div class="bar"><b style="width:0%"></b></div><span class="muted pc">Waiting</span><button class="x" type="button" aria-label="Cancel upload of ${esc(file.name)}" title="Cancel">${DV_I.x}</button><span class="dv-up-error" hidden></span>`;
     $("dr-upl").appendChild(row);
     const j = { file, row, to, x: null, loaded: 0, t0: 0, done: false };
     row.querySelector(".x").onclick = () => { if (j.x) j.x.abort(); else drvFinish(j, "cancel"); };
@@ -607,7 +667,8 @@ function drvPump() {
   }
   drvCur = j; j.t0 = Date.now();
   const x = j.x = new XMLHttpRequest();
-  x.open("POST", "/api/admin/drive/upload?name=" + encodeURIComponent(j.file.name) + (j.to === "phone" ? "&to=phone" : ""));
+  /* private=1: every upload is private until Get link, and Sanad Pocket sees it (one drop zone, 2026-12-07) */
+  x.open("POST", "/api/admin/drive/upload?private=1&name=" + encodeURIComponent(j.file.name) + (j.to === "phone" ? "&to=phone" : ""));
   x.setRequestHeader("Content-Type", "application/octet-stream");
   x.upload.onprogress = (ev) => {
     if (!ev.lengthComputable || !ev.total) return;
@@ -675,7 +736,7 @@ function drvEnd() {
   const saved = r.ok.length - phone - dups;
   if (r.ok.length === 1 && !r.bad) {
     const item = r.ok[0];
-    if (phone) return toast(`“${item.name}” queued for the phone. Its link appears after copying.`, "ok");
+    if (phone) return toast(`“${item.name}” is copying to the phone. It shows here when it’s there.`, "ok");
     if (dups) return toast(`Identical file already in Drive as “${item.name}”.`, "ok");
     return toast(item.name === item.from ? `Uploaded “${item.name}”.` : `Saved as “${item.name}” (name already taken).`, "ok");
   }
@@ -690,15 +751,16 @@ function drvEnd() {
 $("dr-cancel").onclick = () => { drvJobs.filter((j) => !j.done && j !== drvCur).forEach((j) => drvFinish(j, "cancel")); if (drvCur && drvCur.x) drvCur.x.abort(); };
 window.addEventListener("beforeunload", (e) => { if (drvJobs.some((j) => !j.done)) { e.preventDefault(); e.returnValue = ""; } });
 (function () {
-  /* files dropped on the Files page outside the shelf box upload with links; the page lights up while dragging */
+  /* a file dropped anywhere on the Files page goes in (the drop zone lights up while dragging) */
   const z = $("tab-share"), hasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].indexOf("Files") >= 0;
+  const lit = (on) => { z.classList.toggle("over", on); $("sh-drop").classList.toggle("over", on); };
   let depth = 0;
-  window.addEventListener("dragenter", (e) => { if (tab === "share" && hasFiles(e)) { depth++; z.classList.add("over"); } });
-  window.addEventListener("dragleave", () => { if (tab === "share" && --depth <= 0) { depth = 0; z.classList.remove("over"); } });
+  window.addEventListener("dragenter", (e) => { if (tab === "share" && hasFiles(e)) { depth++; lit(true); } });
+  window.addEventListener("dragleave", () => { if (tab === "share" && --depth <= 0) { depth = 0; lit(false); } });
   window.addEventListener("dragover", (e) => { if (tab === "share") e.preventDefault(); });
   window.addEventListener("drop", (e) => {
-    if (tab !== "share" || e.target.closest("#sh-drop")) return;    /* the shelf box: for the phone, private */
-    e.preventDefault(); depth = 0; z.classList.remove("over");
+    if (tab !== "share") return;
+    e.preventDefault(); depth = 0; lit(false);
     if (!hasFiles(e)) return;
     const items = [...(e.dataTransfer.items || [])].map((it) => it.webkitGetAsEntry && it.webkitGetAsEntry());
     const files = [...e.dataTransfer.files].filter((f, i) => !(items[i] && items[i].isDirectory));
@@ -707,3 +769,9 @@ window.addEventListener("beforeunload", (e) => { if (drvJobs.some((j) => !j.done
     drvUpload(files);
   });
 })();
+/* Shared folders and Trash fold away under Files (2026-12-07); each remembers open/closed in this browser */
+$$("#tab-share details.fx-fold").forEach((el) => {
+  const key = "sanad-files-fold-" + el.dataset.fold;
+  try { el.open = localStorage.getItem(key) === "1"; } catch (e) { /* private window: closed */ }
+  el.addEventListener("toggle", () => { try { localStorage.setItem(key, el.open ? "1" : "0"); } catch (e) { /* not kept */ } });
+});

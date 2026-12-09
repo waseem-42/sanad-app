@@ -5,7 +5,7 @@ import pytest
 
 import approvals
 import learn
-import memory
+import me
 from conftest import ask
 from phrases import ALLOW, ALWAYS
 
@@ -87,6 +87,17 @@ def test_suggest_rule():
     assert approvals.suggest_rule("WebFetch", {"url": "https://www.github.com/a"}, CWD)["value"] == "github.com"
 
 
+def test_one_off_scripts_get_no_always_and_labels_stay_short():
+    """2026-12-07: a heredoc python script's whole text was the "Always" label: the J6's card pushed Allow off the
+    screen and the hint filled it. A script gets no Always; a long exact command a clipped label."""
+    script = "cd /d/x && python - <<'EOF'\nimport io\nprint(1)\nEOF"
+    assert approvals.suggest_rule("Bash", {"command": script}, CWD) is None
+    assert approvals.suggest_rule("PowerShell", {"command": "Get-Thing " + "-x " * 80}, CWD) is None
+    r = approvals.suggest_rule("Bash", {"command": "curl -s http://127.0.0.1:8765/api/admin/some/long/path?x=1"}, CWD)
+    assert r["value"].startswith("curl -s http") and len(r["value"]) > 50     # the rule itself is still exact
+    assert len(r["label"]) <= approvals.LABEL_CMD + len("“” in Sanad") and "…" in r["label"]
+
+
 def test_always_saves_a_rule_and_next_request_matches(tmp_path, monkeypatch):
     monkeypatch.setattr(approvals, "RULES_FILE", tmp_path / "rules.json")
 
@@ -148,7 +159,6 @@ def test_always_phrase(said, always):
 # ------------------------------------------------------------------ learning facts
 @pytest.fixture
 def learning(tmp_path, monkeypatch):
-    monkeypatch.setattr(memory, "FILE", tmp_path / "memory.json")
     monkeypatch.setattr(learn, "FILE", tmp_path / "learn.json")
     settings = {"memory": {"learn": "ask"}}
     saved = []
@@ -200,26 +210,25 @@ def test_ready_waits_for_idle(learning, monkeypatch):
 def test_offer_ask_then_keep_and_skip(learning):
     _, _, changed = learning
     new = learn.offer(["The user plays Deadlock on weekends.", "The user's brother is called Omar."])
-    assert len(new) == 2 and memory.load() == [] and len(learn.pending()) == 2 and changed
+    assert len(new) == 2 and me.load() == [] and len(learn.pending()) == 2 and changed
     assert learn.decide(new[0]["id"], True) == 1
-    assert [f["text"] for f in memory.load()] == ["The user plays Deadlock on weekends."]
-    assert memory.load()[0].get("learned") is True
+    assert [f["text"] for f in me.load()] == ["The user plays Deadlock on weekends."]
     assert learn.decide(new[1]["id"], False) == 1
     assert learn.pending() == []
     # known and skipped facts are not offered again (also near-duplicates)
     assert learn.offer(["The user plays Deadlock on the weekends.", "The user's brother is called Omar."]) == []
-    assert "Deadlock" in memory.for_prompt()
+    assert "Deadlock" in me.for_prompt()
 
 
 def test_offer_auto(learning):
     learning[0]["memory"]["learn"] = "auto"
     new = learn.offer(["The user has a cat named Luna."])
-    assert new and learn.pending() == [] and memory.load()[0]["text"] == "The user has a cat named Luna."
+    assert new and learn.pending() == [] and me.load()[0]["text"] == "The user has a cat named Luna."
 
 
 def test_decide_all(learning):
     learn.offer(["The user has a cat.", "The user likes tea.", "The user lives in Riyadh."])
-    assert learn.decide("all", True) == 3 and len(memory.load()) == 3 and learn.pending() == []
+    assert learn.decide("all", True) == 3 and len(me.load()) == 3 and learn.pending() == []
     assert learn.decide("all", True) == 0
 
 
@@ -248,6 +257,6 @@ def test_brain_quick_routes_learning_before_remember(jarvis, learning):
     """"remember things by yourself" is a setting, not a fact to save."""
     reply, tools, _ = asyncio.run(ask(jarvis, "Hey Jarvis, remember things by yourself."))
     assert reply and "without asking" in reply
-    assert memory.load() == []
+    assert me.load() == []
     reply, _, _ = asyncio.run(ask(jarvis, "Remember that my car is a Camry."))
-    assert "remember" in reply.lower() and memory.load()
+    assert "remember" in reply.lower() and me.load()

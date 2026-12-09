@@ -29,11 +29,13 @@ public final class AnswerActivity extends Activity {
         ask(0);
     }
 
+    @SuppressWarnings("deprecation")   // the dark device theme; the replacement needs a theme resource
     private AlertDialog.Builder dialog() { return new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK); }
 
     private void ask(int i) {
         if (i >= questions.length()) { send(); return; }
         JSONObject q = questions.optJSONObject(i);
+        if (q == null) { ask(i + 1); return; }              // not a question (a newer or broken hub): skip it
         String text = q.optString("question");
         JSONArray opts = q.optJSONArray("options");
         List<String> labels = new ArrayList<>();
@@ -95,13 +97,19 @@ public final class AnswerActivity extends Activity {
     }
 
     private void send() {
+        if (answers.length() == 0) { finish(); return; }    // every question was skipped: nothing to send
         String body = answers.toString();
+        android.content.Context app = getApplicationContext();
+        Toast.makeText(app, "Sending to Claude…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            boolean ok = AlertActions.send(this, aid, "answer", body);
-            AlertActions.finish(this, note, ok);
+            boolean ok;
+            try { ok = AlertActions.send(app, aid, "answer", body); }
+            catch (RuntimeException e) { ok = false; }
+            boolean sent = ok;
+            AlertActions.finish(app, note, sent);
             runOnUiThread(() -> {
-                Toast.makeText(this, ok ? "Sent to Claude" : "That answer didn't reach Claude", Toast.LENGTH_SHORT).show();
-                finish();
+                Toast.makeText(app, sent ? "Sent to Claude" : "That answer didn't reach Claude", Toast.LENGTH_SHORT).show();
+                if (!isFinishing()) finish();
             });
         }, "sanad-answer").start();
     }

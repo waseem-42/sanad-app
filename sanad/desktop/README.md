@@ -24,11 +24,19 @@ Version 1.1.0 (2026-12-04). Depth: [`../HANDOFF.md`](../HANDOFF.md) → "Desktop
 - Not connected: a branded connecting / offline screen (Try now / Start the hub / Open logs / Open in browser),
   retries 1-10 s; starts the hub once by itself (checks its own child, the `Local\Sanad.Hub` mutex and the hub exe);
   checks `/api/ping` every 5 s and shows "Lost connection" after 5 failures.
+- A page load that doesn't finish in 25 s counts as "hub not answering" (offline screen, backoff). If WebView2 is
+  missing or fails to start, the window checks again by itself (10 s / 5-60 s) and opens once it works.
 - Recovers from WebView crashes (rebuilds on browser-process exit, reloads on renderer crash/hang; "The page keeps
   stopping" after 3 crashes in 2 min); a WebView2-missing screen.
 - One window per session: a second start brings it forward and forwards `--page=`.
 - Arguments: `--page=<section>` (an /admin `#hash`), `--share`, `--dev`, `--instance=X --port=N` (an isolated test
   copy with its own mutex, profile and window file).
-- Keys: F5 / Ctrl+R reload, F11 full screen, Ctrl+0 / Ctrl+± zoom, Alt+← / → back / forward.
+- Feels like an app, not a web page (both windows): right-click shows a menu only in a text box or on selected text
+  (Cut / Copy / Paste / Select all, undo, emoji, spelling; `TrimContextMenu`), nothing on links, pictures or the page;
+  Edge's own shortcuts (Ctrl+P, Ctrl+F, Ctrl+S...) are off. Inspect only with `--dev`.
+- `AppFeelScript` (injected in both windows): labels, buttons and headings can't be highlighted, links and pictures
+  can't be dragged out; text boxes, Jarvis's chat bubbles, logs, code and `.selectable` / `user-select: all` stay
+  copyable (add `.selectable` to anything else that should be).
+- Keys (the app's own; the Drive window has F5 / Ctrl+R and Alt+arrows): F5 / Ctrl+R reload, F11 full screen, Ctrl+0 / Ctrl+± zoom, Alt+← / → back / forward.
 - State and log: `%LOCALAPPDATA%\Sanad\` (`window[-X].txt` placement per monitor layout, `desktop.log`, rotates at 512 KB).
 - Taskbar jump list: Home, Jarvis, Buttons, Phone, Share files, PC (AppId `Sanad.Desktop`).

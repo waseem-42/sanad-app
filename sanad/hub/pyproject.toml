@@ -6,6 +6,7 @@ dependencies = [
     "cryptography>=50.0.2",
     "fastapi>=0.163.2",
     "faster-whisper>=1.2.1",
+    "google-genai>=1.30,<3",
     "hijridate>=2.6.0",
     "httpx>=0.28.1",
     "kokoro-onnx>=0.6.1",
@@ -42,3 +43,7 @@ dev = [
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff.lint.per-file-ignores]
+# brain_words re-exports the modules the brain_*.py parts get with `from brain_words import *` (not unused)
+"brain_words.py" = ["F401"]

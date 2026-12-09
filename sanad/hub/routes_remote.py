@@ -15,6 +15,7 @@ import time
 
 from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
+from starlette.requests import ClientDisconnect
 
 import socket
 
@@ -28,6 +29,7 @@ from config import WEB_DIR
 log = logging.getLogger("remote")
 router = APIRouter()
 LOOPBACK = ("127.0.0.1", "::1", "localhost")
+JUNK_LIMIT = 200                       # bad messages in a row before a remote session is ended
 POINTER_EVERY = 0.033                  # s between pointer updates while the picture waits
 
 
@@ -118,9 +120,10 @@ async def remote_login(request: Request):
         return JSONResponse({"ok": False, "text": "Remote control is off on the PC."}, status_code=403)
     try:
         body = await request.json()
-    except ValueError:
+    except (ValueError, ClientDisconnect):
         body = {}
-    pw = str((body or {}).get("password") or "")[:200]
+    pw = body.get("password") if isinstance(body, dict) else None
+    pw = str(pw)[:200] if isinstance(pw, (str, int)) and not isinstance(pw, bool) else ""   # never a list's repr
     ok, text, token = await asyncio.to_thread(remote_view.login, pw, request.headers.get("user-agent", ""),
                                               _ip(request))
     resp = JSONResponse({"ok": ok, "text": text}, status_code=200 if ok else 401)
@@ -161,8 +164,6 @@ async def remote_ws(ws: WebSocket):
     sess = remote_view.open_session(dev, _ip(ws))
     if sess is None:
         return await ws.close(4009, "Too many people are connected.")
-    await S.ui.event("remote", f"Remote control started from {dev.get('name')} ({_ip(ws)})")
-    log.info("remote session %s from %s (%s)", sess.id, dev.get("name"), _ip(ws))
     inflight = 0
     acked = asyncio.Event()
 
@@ -223,56 +224,89 @@ async def remote_ws(ws: WebSocket):
             wait = (1 / remote_view.FPS if jpg else 0.08) - (time.monotonic() - t0)
             await wait_moving(max(wait, 0.005))
 
-    hello = {"t": "hello", "device": dev.get("name"), "monitors": await asyncio.to_thread(sess.monitors),
-             "mon": sess.mon, "presets": ["auto", *remote_view.PRESETS]}
-    await ws.send_text(json.dumps(hello))
-    task = asyncio.create_task(sender())
-    try:
+    task = None
+    junk_in_row = 0
+    ignored: set[str] = set()                         # what was logged already: once per kind and session
+
+    def ignore(why: str) -> None:
+        if why not in ignored:
+            ignored.add(why)
+            log.info("remote session %s: ignored %s", sess.id, why)
+
+    try:                                              # from here on the session is always closed (finally)
+        await S.ui.event("remote", f"Remote control started from {dev.get('name')} ({_ip(ws)})")
+        log.info("remote session %s from %s (%s)", sess.id, dev.get("name"), _ip(ws))
+        hello = {"t": "hello", "device": dev.get("name"), "monitors": await asyncio.to_thread(sess.monitors),
+                 "mon": sess.mon, "presets": ["auto", *remote_view.PRESETS]}
+        await ws.send_text(json.dumps(hello))
+        task = asyncio.create_task(sender())
         while not task.done():
-            recv = asyncio.create_task(ws.receive_text())
+            if junk_in_row > JUNK_LIMIT:              # a page that only sends junk: end it (never a busy loop)
+                log.info("remote session %s: ended after %d bad messages in a row", sess.id, junk_in_row)
+                break
+            recv = asyncio.create_task(ws.receive_text())   # a disconnect raises WebSocketDisconnect
             done, _ = await asyncio.wait({recv, task}, return_when=asyncio.FIRST_COMPLETED)
             if recv not in done:
                 recv.cancel()
                 break
+            junk_in_row += 1
             try:
-                msg = json.loads(recv.result()[:10000])
+                raw = recv.result()
+            except KeyError:                          # a binary frame (receive_text reads msg["text"]): never sent
+                ignore("a binary frame")
+                continue
+            try:
+                msg = json.loads(raw[:10000])
             except ValueError:
+                ignore("a message that isn't JSON")
                 continue
             if not isinstance(msg, dict):
+                ignore("a message that isn't an object")
                 continue
+            junk_in_row = 0
             t = msg.get("t")
-            if t == "ack":
-                inflight = max(0, inflight - 1)
-                acked.set()
-            elif t == "cfg":
-                sess.configure(msg)
-                await ws.send_text(json.dumps({"t": "mon", "monitors": await asyncio.to_thread(sess.monitors),
-                                               "mon": sess.mon}))
-            elif t == "sound":                        # the viewer's Sound button: PC audio to this page, or not
-                if msg.get("on"):
-                    why = await S.pc_audio.listen(sess.id, ws.send_bytes)
-                    await ws.send_text(json.dumps({"t": "sound", "on": not why, "rate": S.pc_audio.remote_rate,
-                                                   "text": why}))
-                    if not why:
-                        await S.ui.event("remote", f"PC sound on {dev.get('name')}")
+            try:
+                if t == "ack":
+                    inflight = max(0, inflight - 1)
+                    acked.set()
+                elif t == "cfg":
+                    sess.configure(msg)
+                    await ws.send_text(json.dumps({"t": "mon", "monitors": await asyncio.to_thread(sess.monitors),
+                                                   "mon": sess.mon}))
+                elif t == "sound":                    # the viewer's Sound button: PC audio to this page, or not
+                    if msg.get("on"):
+                        why = await S.pc_audio.listen(sess.id, ws.send_bytes)
+                        await ws.send_text(json.dumps({"t": "sound", "on": not why, "rate": S.pc_audio.remote_rate,
+                                                       "text": why}))
+                        if not why:
+                            await S.ui.event("remote", f"PC sound on {dev.get('name')}")
+                    else:
+                        await S.pc_audio.unlisten(sess.id)
+                        await ws.send_text(json.dumps({"t": "sound", "on": False}))
+                elif t == "bye":
+                    break
                 else:
-                    await S.pc_audio.unlisten(sess.id)
-                    await ws.send_text(json.dumps({"t": "sound", "on": False}))
-            elif t == "bye":
-                break
-            else:
-                await asyncio.to_thread(sess.handle, msg)
+                    await asyncio.to_thread(sess.handle, msg)
+            except (WebSocketDisconnect, RuntimeError):   # the page is gone (RuntimeError: sending after close)
+                raise
+            except Exception as e:                    # {"t": "cfg", "mon": "x"}, {"t": "d", "b": []}...: skip it
+                ignore(f"a bad {str(t)[:10]!r} message ({type(e).__name__})")
     except (WebSocketDisconnect, RuntimeError):
         pass
     finally:
-        task.cancel()
-        await S.pc_audio.unlisten(sess.id)            # the sound never outlives the session
-        remote_view.close_session(sess)
+        if task is not None:
+            task.cancel()
+            if task.done() and not task.cancelled() and task.exception() is not None:
+                log.info("remote session %s: sending stopped (%r)", sess.id, task.exception())
+        try:
+            await S.pc_audio.unlisten(sess.id)        # the sound never outlives the session
+        finally:
+            remote_view.close_session(sess)           # held keys / buttons let go, the viewer slot freed
         log.info("remote session %s ended", sess.id)
         await S.ui.event("remote", f"Remote control ended ({dev.get('name')})")
         try:
             await ws.close()
-        except RuntimeError:
+        except (RuntimeError, WebSocketDisconnect, OSError):     # already closed / the page vanished
             pass
 
 
@@ -290,7 +324,7 @@ async def remote_cmd(cmd: str, request: Request):
         return JSONResponse({"ok": False, "text": "Bad request."}, status_code=400)
     try:
         body = await request.json()
-    except ValueError:
+    except (ValueError, ClientDisconnect):
         body = {}
     body = body if isinstance(body, dict) else {}
     if cmd in ("on", "off"):
@@ -305,7 +339,10 @@ async def remote_cmd(cmd: str, request: Request):
         if not _trusted(request):
             return JSONResponse({"ok": False, "text": "Change the password at the PC, or from a device that's "
                                  "signed in to remote control."}, status_code=403)
-        pw = str(body.get("password") or "")
+        pw = body.get("password") or ""
+        pw = str(pw) if isinstance(pw, int) and not isinstance(pw, bool) else pw
+        if not isinstance(pw, str):
+            return JSONResponse({"ok": False, "text": "The password must be text."}, status_code=400)
         text = await asyncio.to_thread(remote_view.set_password, pw) if pw else await asyncio.to_thread(
             remote_view.new_password)
     elif cmd == "open-password":

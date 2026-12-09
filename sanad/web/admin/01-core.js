@@ -21,14 +21,14 @@ const ACTION_INFO = {
   stop_sounds: { label: "Stop sounds", icon: "mute", desc: "Stops every soundboard sound that is playing.", args: [] },
 };
 const MEDIA_KEYS = { play_pause: "Play / pause", next: "Next track", previous: "Previous track", volume_up: "Volume up", volume_down: "Volume down", mute: "Mute" };
-const SUBTITLES = { overview: "Everything at a glance", setup: "Every step to get Sanad ready, with a button for each", buttons: "The button grid on the phone", voice: "Conversation, brain and voice for “Hey Jarvis”",
-  apps: "Apps Jarvis can open, nicknames and word fixes", prayer: "Times, alerts and the adhan", saver: "What the phone shows when it's idle",
-  cam: "The phone camera as the PC's webcam", phone: "Battery, screen and what the panel shows", network: "Open ports, Wi-Fi devices and blocked websites",
+const SUBTITLES = { overview: "Everything at a glance", setup: "Every step to get Sanad ready, with a button for each", buttons: "The button grid on the phone", voice: "Your chats with him, the same on the PC and the phone",
+  jsettings: "His brain, voice, hearing and the words he mishears",
+  prayer: "Times, alerts and the adhan", saver: "What the phone shows when it's idle",
+  cam: "The phone camera as the PC's webcam", phone: "Screen, panel, battery, screensaver and prayer", network: "Open ports, Wi-Fi devices and blocked websites",
   drive: "Links for other people: send them files, or collect files from them", logs: "The hub's live log", remote: "Control this PC from your phone or a laptop, anywhere",
-  share: "Your files and notes: between this PC and your phone, and links for other people", system: "Live PC performance", skills: "Tools, project skills and connections", brain: "Everything Jarvis knows about you: drop things in the Box and he files them",
-  cmds: "Your own phrases: say one and Jarvis runs its steps at once, no AI" };
-const TITLES = { overview: "Home", setup: "Setup", buttons: "Buttons", voice: "Jarvis", apps: "Apps & words", prayer: "Prayer times", saver: "Screensaver", cam: "Webcam", phone: "Phone", network: "Network", remote: "Remote", drive: "Files", share: "Files", logs: "Logs", cmds: "My commands", system: "System", skills: "Skills", brain: "Brain" };
-const VOICE_LABEL = { loading: "Starting…", idle: "Ready", recording: "Listening", thinking: "Thinking", dictating: "Typing mode", off: "Off" };
+  share: "Your files and notes: between this PC and your phone, and links for other people", system: "Live PC performance", brain: "You, as a galaxy: what Jarvis knows, your projects and AI skills, in one folder any AI can read" };
+const TITLES = { overview: "Home", setup: "Setup", buttons: "Buttons", voice: "Jarvis", jsettings: "Jarvis", prayer: "Prayer times", saver: "Screensaver", cam: "Webcam", phone: "Phone", network: "Network", remote: "Remote", drive: "Files", share: "Files", logs: "Logs", system: "System", brain: "Brain" };
+const VOICE_LABEL = { loading: "Starting…", idle: "Ready", recording: "Listening", thinking: "Thinking", dictating: "Typing mode", call: "Live call", off: "Off" };
 const PHONE_CAP = 12;
 
 let cfg = null, status = null, phoneInfo = null, tab = "overview";
@@ -61,17 +61,55 @@ function toast(text, kind = "") {
   setTimeout(() => d.remove(), kind === "err" ? 6000 : 3000);
 }
 const HUB_DOWN = "Can't reach the Sanad hub. Is it running?";
-async function api(method, url, body) {
+const HUB_SLOW = "The hub didn't answer in time. Try again in a moment.";
+/* api(method, url, body, opts): every failure is an Error with a plain-English message that can be shown as is, plus
+   err.kind ("offline" | "timeout" | "http") and, for http, err.status. opts.timeout (ms) overrides the default: 45 s for
+   a GET, 3 min for everything else (a long job such as a GitHub upload keeps running on the hub if the page gives up). */
+function apiFail(kind, message, status) {
+  const e = new Error(message);
+  e.kind = kind;
+  if (status) e.status = status;
+  return e;
+}
+function apiHttpMessage(r, j, raw) {
+  const detail = typeof j.detail === "string" ? j.detail : Array.isArray(j.detail) ? "Some of the details were not valid." : "";
+  const text = typeof j.text === "string" ? j.text : "";
+  if (text || detail) {
+    if (r.status === 403 && !text) return "The hub refused this request (" + detail + ").";
+    return text || detail;
+  }
+  if (r.status === 401 || r.status === 403) return "The hub refused this request. Open Sanad from this PC or your home network.";
+  if (r.status === 404) return "The hub doesn't know this request yet. Restart the hub if Sanad was just updated.";
+  if (r.status === 413) return "That is too big for the hub to take.";
+  if (r.status === 429) return "Too many requests. Wait a moment and try again.";
+  if (r.status === 502 || r.status === 503 || r.status === 504) return "The hub is busy or restarting. Try again in a moment.";
+  if (r.status >= 500) return "The hub hit an error (" + r.status + "). The log page has the details.";
+  const plain = raw && raw.length < 160 && !/^\s*</.test(raw) ? raw.trim() : "";
+  return plain || r.statusText || "Request failed (" + r.status + ")";
+}
+async function api(method, url, body, opts) {
+  const limit = (opts && opts.timeout) || (method === "GET" ? 45000 : 180000);
+  const ctl = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), limit) : 0;
   let r;
   try {
-    r = await fetch(url, { method, headers: body !== undefined ? { "Content-Type": "application/json" } : {}, body: body !== undefined ? JSON.stringify(body) : undefined });
-  } catch (e) { throw new Error(HUB_DOWN); }      /* network error: the hub is down or restarting */
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    let msg = j.text || (typeof j.detail === "string" ? j.detail : "") || r.statusText || "Request failed";
-    if (r.status === 403 && !j.text) msg = "The hub refused this request (" + msg + ").";
-    throw new Error(msg);
+    r = await fetch(url, { method, headers: body !== undefined ? { "Content-Type": "application/json" } : {},
+      body: body !== undefined ? JSON.stringify(body) : undefined, signal: ctl ? ctl.signal : undefined });
+  } catch (e) {
+    clearTimeout(timer);
+    if (e && e.name === "AbortError") throw apiFail("timeout", HUB_SLOW);
+    throw apiFail("offline", navigator.onLine === false ? "This device is offline. Check its network." : HUB_DOWN);   /* the hub is down or restarting */
   }
+  let raw = "", j = {};
+  try {
+    raw = await r.text();
+    try { const parsed = JSON.parse(raw); if (parsed && typeof parsed === "object") j = parsed; } catch (e) { /* not JSON */ }
+  } catch (e) {
+    clearTimeout(timer);
+    throw apiFail(e && e.name === "AbortError" ? "timeout" : "offline", e && e.name === "AbortError" ? HUB_SLOW : HUB_DOWN);
+  }
+  clearTimeout(timer);
+  if (!r.ok) throw apiFail("http", apiHttpMessage(r, j, raw), r.status);
   return j;
 }
 
@@ -131,18 +169,28 @@ function armed(btn, label, fn) {    /* two-click confirm, no browser dialogs */
    (2026-12-03, user: "so many pages, make it short and clear") the sidebar has 7 sections (Brain: 2026-12-04); a section with more than
    one page shows them as small tabs under its title (#subnav). Every page keeps its own #hash. The per-category Chat
    tabs were removed on 2026-12-04 (user request): old #chat-<section> / #rooms-<section> links open that section. */
-const GROUP = { overview: "home", setup: "home", buttons: "buttons", voice: "jarvis", apps: "jarvis", cmds: "jarvis", skills: "jarvis", brain: "brain",
+const GROUP = { overview: "home", setup: "home", buttons: "buttons", voice: "jarvis", jsettings: "jarvis", brain: "brain",
   phone: "phone", saver: "phone", prayer: "phone", cam: "phone", share: "files", drive: "files", system: "pc", network: "pc", remote: "pc", logs: "pc" };
 const GROUP_TITLE = { home: "Home", buttons: "Buttons", jarvis: "Jarvis", brain: "Brain", phone: "Phone", files: "Files", pc: "PC" };
+const PHONE_PARTS = ["saver", "prayer"];   /* sections shown inside the Phone page (2026-12-07) */
 const groupLast = {};    /* the page last open in each section: its sidebar entry goes back to it */
 let subnavMoreOpen = false, subnavMoreGroup = "";
+/* the old Jarvis pages (2026-12-08): AI models / Apps & words open Jarvis → Settings, My commands is gone,
+   Skills' "AI agents" are in Setup */
+const JV_OLD = { models: "brain", apps: "words" };
+let jvPending = "";
 function adminRoute(target) {
+  if (Object.prototype.hasOwnProperty.call(JV_OLD, target)) { jvPending = JV_OLD[target]; target = "jsettings"; }
+  if (target === "cmds") target = "voice";
+  if (target === "skills") target = "setup";
   const old = /^(?:chat|rooms)-([a-z]+)$/.exec(target);
   const group = target === "rooms" ? "home" : (old ? old[1] : "");
   if (group && Object.prototype.hasOwnProperty.call(GROUP_TITLE, group)) {
     target = Object.keys(GROUP).find((k) => GROUP[k] === group);
   }
   const page = Object.prototype.hasOwnProperty.call(TITLES, target) ? target : "overview";
+  /* Screensaver and Prayer are parts of the Phone page (2026-12-07): #saver / #prayer open it there */
+  if (PHONE_PARTS.includes(page)) return { tab: "phone", group: "phone", hash: "phone", jump: "tab-" + page };
   return { tab: page, group: GROUP[page], hash: page };
 }
 function markTab(t, g) {
@@ -169,7 +217,8 @@ function markTab(t, g) {
   more.setAttribute("aria-expanded", subnavMoreOpen ? "true" : "false");
   $("subnav").hidden = subs < 2;
   $("subnav").setAttribute("aria-label", GROUP_TITLE[g] + " pages");
-  $$("section.tab").forEach((s) => s.classList.toggle("on", s.id === "tab-" + t));
+  $$("section.tab").forEach((s) => s.classList.toggle("on", s.id === "tab-" + t || (t === "phone" && PHONE_PARTS.includes(s.id.slice(4)))));
+  document.body.dataset.page = t;   /* Home hides the big title and the Overview | Setup tabs (home.css, 2026-12-07) */
   $("title").textContent = GROUP_TITLE[g];
   $("subtitle").textContent = SUBTITLES[t] || "";
   $("menulabel").textContent = GROUP_TITLE[g] + (subs > 1 && subName ? " · " + subName : "");
@@ -178,20 +227,23 @@ function markTab(t, g) {
 function show(target) {
   if (target === "sites") { target = "network"; netSection("sites"); }    // Blocked sites used to be its own tab
   if (target === "drive") target = "share";       // Share + Drive are one Files page (2026-12-05)
-  const { tab: t, group, hash } = adminRoute(target);
+  const { tab: t, group, hash, jump } = adminRoute(target);
   tab = t;
+  document.body.classList.toggle("jv-page", t === "voice" || t === "jsettings");   /* Jarvis = the whole window: one frame */
+  if (jvPending && typeof jvPane === "function") { const p = jvPending; jvPending = ""; jvPane(p); }
+  if (jump) { phPane(jump.slice(4)); setTimeout(() => $("ph-panelcard").scrollIntoView({ block: "start" }), 0); }
   groupLast[group] = hash;
   markTab(t, group);
   if (t === "buttons" && cfg) renderPreview();   /* tile text/icon sizes need the visible width */
   if (location.hash !== "#" + hash) history.replaceState(null, "", "#" + hash);
   if (t === "logs") openLogs();
   if (t === "phone" || t === "overview") loadPhone();
+  /* the phone's picture is the Phone page's first card (2026-12-07): take one when the page opens without one */
+  if (t === "phone" && !$("ph-shot").querySelector("img")) phoneShot();
   if (t === "cam") camPreviewLoop();
-  if (t === "voice") { vStick = true; renderVoiceTab(); }
-  if (t === "apps") { loadApps(); renderHeard(); }
-  if (t === "cmds") loadCmds();
-  if (t === "voice") { loadModels(); loadMemory(); }
-  if (t === "prayer") loadPrayer();
+  if (t === "voice") { renderVoiceTab(); amShow(); }
+  if (t === "jsettings") { renderVoiceTab(); loadModels(); amShow(); jvPane(jvPaneNow); }
+  if (t === "phone") { loadPrayer(); phonePanelPreview(); }
   if (t === "network") { loadNet(); loadPorts(); loadSites(true); }
   if (t === "share") { loadShare(); loadDrive(); }
   if (t === "remote") loadRemote();
@@ -272,6 +324,7 @@ function connectWs() {
     wsOk = true; wsEver = true; wsTries = 0; wsDownSince = 0;
     homeFetchState = "loading";
     renderPills(); renderConn(); refreshStatus();
+    if (was && cfg) resyncAfterDrop();
   };
   ws.onclose = () => {
     if (!wsDownSince) wsDownSince = Date.now();
@@ -286,16 +339,15 @@ function connectWs() {
     try { m = JSON.parse(e.data); } catch (err) { return; }
     if (["screen_look", "talking", "audio_stop"].includes(m.type)) { vLiveMessage(m); return; }
     if (!status) return;
-    if (m.type === "history") { status.history.push(m.item); if (status.history.length > 300) status.history.splice(0, 100); addFeed(m.item, true); if (tab === "voice") renderChat(); if (tab === "apps" && m.item.type === "heard") renderHeard(); if (m.item.kind === "dictation") renderDictation(); }
+    if (m.type === "history") { status.history.push(m.item); if (status.history.length > 300) status.history.splice(0, 100); addFeed(m.item, true); if (tab === "jsettings" && m.item.type === "heard") renderHeard(); if (m.item.kind === "dictation") renderDictation(); }
     else if (m.type === "night") { status.night = { ...(status.night || {}), active: !!m.on, style: m.style || (status.night || {}).style, until: m.until || null }; renderNight(); renderHealth(); }
-    else if (m.type === "reply" && m.partial) vPartial(m.text);
     else if (m.type === "voice") { status.voice.state = m.state; if (m.state === "off") status.voice.enabled = false; else status.voice.enabled = true; renderVoice(); }
     else if (m.type === "state") { status.sessions = m.sessions; status.apps = m.apps; renderSessions(); }
     else if (m.type === "webcam") { status.webcam.on = !!m.on; renderCam(); }
     else if (m.type === "settings") { cfg.gifs = m.gifs || cfg.gifs; renderMedia(); status.timers = m.timers || []; status.reminders = m.reminders || []; renderHealth(); }
     else if (m.type === "approvals") { status.approvals = m.items || []; renderSessions(); }
     else if (m.type === "approval_rules") loadRules();
-    else if (m.type === "learned") { learnedItems = m.items || []; renderLearned(); if (m.mode) $$("#v-learn button").forEach((b) => b.classList.toggle("on", b.dataset.v === m.mode)); if (tab === "voice") loadMemory(); }
+    else if (m.type === "learned") { learnedItems = m.items || []; if (m.mode) mb.learnMode = m.mode; renderLearned(); }
     else if (m.type === "pcaudio") renderPcAudio(m.on);
     else if (m.type === "quota") { status.quota = m.profiles || []; renderSessions(); }
     else if (m.type === "media") { status.media = m.media; renderSessions(); }
@@ -335,7 +387,24 @@ function renderConn() {
   const what = cfg ? "Lost connection to the Sanad hub." : "Can't reach the Sanad hub.";
   $("conn-t").textContent = `${what} ${s ? `Trying again in ${s} s.` : "Connecting…"}`;
 }
-const DETAIL_PAGES = ["voice", "apps", "cmds", "skills", "brain", "phone", "saver", "prayer", "cam",
+/* After the hub came back (restart, PC sleep, Wi-Fi), settings may have changed while we were away: fetch them again and
+   reload what the open page shows. Only read-only pages are reloaded, so nothing the user is editing is overwritten. */
+let resyncing = false;
+async function resyncAfterDrop() {
+  if (resyncing) return;
+  resyncing = true;
+  try {
+    const fresh = await api("GET", "/api/admin/config");
+    if (cfg && fresh && fresh.settings) {
+      cfg.settings = fresh.settings;
+      if (!cfg.settings.phone) cfg.settings.phone = { brightness: 40 };
+      if (fresh.gifs) cfg.gifs = fresh.gifs;
+    }
+    if (["overview", "setup", "phone", "system", "remote"].includes(tab)) show(tab);
+  } catch (e) { /* the next reconnect tries again */ }
+  resyncing = false;
+}
+const DETAIL_PAGES = ["voice", "brain", "phone", "saver", "prayer", "cam",
   "share", "system", "network", "remote", "logs"];
 function detailMessage(el, text, retry) {
   el.textContent = text;
@@ -372,16 +441,16 @@ $("conn-retry").onclick = retryNow;
 setInterval(renderConn, 1000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !wsOk && cfg) retryNow(); });
 window.addEventListener("online", () => { if (!wsOk) retryNow(); });
+/* a hidden window (the Windows app minimised, the phone's screen off) stops every animation: the sky, the clouds, the chip */
+document.addEventListener("visibilitychange", () => document.documentElement.classList.toggle("is-hidden", document.hidden));
 
 async function refreshStatus() {
   const request = ++statusRequest;
   try {
     const s = await api("GET", "/api/admin/status");
     if (request !== statusRequest) return;
-    const redraw = !status || homeFetchState !== "ready";
     status = s;
     homeFetchState = "ready";
-    if (redraw) renderFeed();
     renderPills(); renderVoice(); renderCam(); renderSessions(); renderHealth(); renderNight(); renderPcAudio((s.pcaudio || {}).on);
     $("uptime").textContent = "Hub up " + dur(s.uptime_s);
   } catch (e) {

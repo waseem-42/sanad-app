@@ -161,8 +161,10 @@ async function prUpload(e) {
   prWrite = "upload";
   prControls();
   try {
-    const r = await fetch("/api/admin/adhan?name=" + encodeURIComponent(f.name), { method: "POST", body: f });
-    const j = await r.json();
+    let r;
+    try { r = await fetch("/api/admin/adhan?name=" + encodeURIComponent(f.name), { method: "POST", body: f }); }
+    catch (e) { throw new Error(HUB_DOWN); }
+    const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.text || "Upload failed");
     prD.settings.file = j.file;
     if (cfg) cfg.settings.prayer.file = j.file;
@@ -238,11 +240,11 @@ $("pr-city").onchange = (e) => {
 $("pr-custom").onsubmit = prApplyCoords;
 [$("pr-lat"), $("pr-lon")].forEach((input) => { input.oninput = () => { prEditingCoords = true; prCoordError(""); }; });
 setInterval(() => {
-  if (tab === "prayer" && !document.hidden) prTick();
+  if (tab === "phone" && !document.hidden) prTick();
   else if (prAudio && !prAudio.paused) prAudio.pause();
 }, 1000);
-setInterval(() => { if (tab === "prayer" && !document.hidden) loadPrayer(); }, 60000);
+setInterval(() => { if (tab === "phone" && !document.hidden) loadPrayer(); }, 60000);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && prAudio && !prAudio.paused) prAudio.pause();
-  if (!document.hidden && tab === "prayer") loadPrayer();
+  if (!document.hidden && tab === "phone") loadPrayer();
 });

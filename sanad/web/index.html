@@ -11,6 +11,12 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="sky" id="sky" aria-hidden="true"><svg width="0" height="0" style="position:absolute"><defs>
+  <filter id="sky-goo" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceGraphic" stdDeviation="2.2" result="b"/><feColorMatrix in="b" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"/></filter>
+  <symbol id="sky-blob" viewBox="0 0 64 64" overflow="visible"><g filter="url(#sky-goo)"><circle cx="32" cy="35" r="15"/><circle cx="21" cy="29" r="10.5"/><circle cx="34" cy="22" r="12"/><circle cx="46" cy="32" r="10.5"/><circle cx="41" cy="45" r="10"/><circle cx="23" cy="44" r="10"/></g></symbol>
+  <symbol id="sky-eyes" viewBox="0 0 64 64" overflow="visible"><ellipse cx="27" cy="33" rx="4" ry="5"/><ellipse cx="38" cy="33" rx="4" ry="5"/></symbol>
+  <symbol id="sky-happy" viewBox="0 0 64 64" overflow="visible"><g fill="none" stroke-width="2.6" stroke-linecap="round"><path d="M23.5 34.5q3.5 -5 7 0"/><path d="M34.5 34.5q3.5 -5 7 0"/></g></symbol>
+</defs></svg><div class="sky-track" id="sky-track"></div></div>
 <div id="shift">
   <header>
     <span class="hl"><time id="clock">--:--</time><span id="event-next" class="event-next t-bidi"></span><span id="event-secondary" class="event-next secondary t-bidi"></span><span id="dmic" class="dmic"></span><span id="onair" class="onair"></span></span>
@@ -20,14 +26,17 @@
   <section id="ai">
     <div class="section-title"><span>AI sessions</span><span id="ai-sum" class="ai-sum"></span></div>
     <div id="sessions"><div class="empty">Loading AI sessions…</div></div>
-    <button id="ai-more" class="more" type="button"></button>
+    <button id="ai-more" class="more" type="button" aria-label="Show all AI sessions"></button>
     <div id="apps"></div>
     <div id="quota"></div>
   </section>
 
+  <!-- buttons off (phone_ui.buttons): app.js moves #quota and #apps here, the second column (style.css body.nobtn) -->
+  <section id="side" class="side" aria-label="Claude usage"></section>
+
   <section id="media" class="media hidden">
     <div class="md-body"><div id="md-title" class="md-title" dir="auto"></div><div id="md-sub" class="md-sub" dir="auto"></div></div>
-    <div class="md-btn" id="md-prev"></div><div class="md-btn main" id="md-play"></div><div class="md-btn" id="md-next"></div>
+    <button class="md-btn" id="md-prev" type="button" aria-label="Previous track"></button><button class="md-btn main" id="md-play" type="button" aria-label="Play or pause"></button><button class="md-btn" id="md-next" type="button" aria-label="Next track"></button>
   </section>
 
   <section id="pc" class="pc hidden">
@@ -37,7 +46,7 @@
     <div class="meter" id="m-vram"><div class="ml">VRAM</div><div class="mv">–</div><div class="mb"><b></b></div><div class="ms">&nbsp;</div></div>
   </section>
 
-  <section id="grid" aria-label="Controls"><div id="tiles"></div><nav id="dots" aria-label="Control pages"></nav></section>
+  <section id="grid" aria-label="Controls"><div id="tiles" aria-busy="true"><div class="grid-msg" role="status">Loading buttons…</div></div><nav id="dots" aria-label="Control pages"></nav></section>
 
   <section id="voice">
     <button id="mic" class="jv off" type="button" aria-label="Turn on Jarvis listening">
@@ -57,7 +66,7 @@
       </svg>
     </button>
     <div class="voice-text">
-      <div id="heard" dir="auto" class="heard">Starting voice…</div>
+      <div class="heard-row"><span id="live-tag" class="live-tag" aria-label="Live call with Gemini">LIVE</span><div id="heard" dir="auto" class="heard">Starting voice…</div></div>
       <div class="reply-row"><div id="reply" dir="auto" class="reply"></div><span id="reply-source" class="source-chip"></span></div>
       <div id="screen-look" class="screen-look" role="status"></div>
     </div>
@@ -65,9 +74,9 @@
   </section>
 </div>
 
-<div id="panel" class="panel">
+<div id="panel" class="panel" role="dialog" aria-labelledby="panel-title">
   <div class="panel-card">
-    <div class="panel-head"><span id="panel-title"></span><span id="panel-close" class="panel-close">✕</span></div>
+    <div class="panel-head"><span id="panel-title"></span><button id="panel-close" class="panel-close" type="button" aria-label="Close"></button></div>
     <div id="panel-body" class="panel-body"></div>
     <div id="panel-actions" class="panel-actions"></div>
   </div>
@@ -75,19 +84,21 @@
 
 <div id="cam" class="cam">
   <video id="cam-preview" muted playsinline></video>
-  <div class="cam-bar"><span id="cam-status">Webcam</span><span id="cam-stop" class="cam-stop">Stop</span></div>
+  <div class="cam-bar"><span id="cam-status" role="status">Webcam</span><button id="cam-stop" class="cam-stop" type="button">Stop</button></div>
 </div>
 
-<div id="saver" class="saver"><img id="saver-img" alt=""><video id="saver-vid" muted playsinline preload="auto"></video>
+<div id="saver" class="saver"><img id="saver-img" alt=""><video id="saver-vid" muted playsinline preload="none"></video>
   <span id="saver-burst" aria-hidden="true"></span>
-  <div id="sclock" class="sclock"><div id="sc-time" class="sc-time"></div><div id="sc-sub" class="sc-sub"></div><div id="sc-pr" class="sc-sub sc-pr"></div><div id="sc-ai" class="rest-ai"></div></div></div>
+  <div id="sclock" class="sclock"><div id="sc-time" class="sc-time"></div><div id="sc-sub" class="sc-sub"></div><div id="sc-pr" class="sc-sub sc-pr"></div><div id="sc-ai" class="rest-ai"></div></div>
+  <button id="saver-wake" class="wake-target" type="button" aria-label="Wake the panel"></button>
+</div>
 
-<div id="big" class="big"><div id="big-q" dir="auto" class="big-q"></div><div id="big-look" class="screen-look"></div><div id="big-a" dir="auto" class="big-a"></div><div id="big-source" class="source-chip"></div><div id="big-bar" class="big-bar"></div></div>
+<div id="big" class="big"><button id="big-close" type="button" class="panel-close" aria-label="Close Jarvis reply"></button><div id="big-q" dir="auto" class="big-q"></div><div id="big-look" class="screen-look"></div><div id="big-a" dir="auto" class="big-a"></div><div id="big-source" class="source-chip"></div><div id="big-bar" class="big-bar"></div></div>
 
 <div id="prayer" class="prayer">
   <div id="pr-ar" class="pr-ar"></div>
   <div id="pr-en" class="pr-en"></div>
-  <div class="pr-hint">Tap to close</div>
+  <button id="prayer-stop" type="button" class="pbtn pr-hint">Dismiss prayer</button>
   <div id="pr-bar" class="big-bar"></div>
   <audio id="pr-audio" preload="none"></audio>
 </div>
@@ -97,22 +108,28 @@
   <div id="ap-title" class="ap-title"></div>
   <div id="ap-desc" class="ap-desc"></div>
   <pre id="ap-detail" class="ap-detail"></pre>
-  <div class="ap-actions"><div class="ap-btn deny" id="ap-deny">Deny</div><div class="ap-btn always" id="ap-always">Always<span id="ap-always-l" class="ap-al"></span></div><div class="ap-btn allow" id="ap-allow">Allow</div></div>
+  <div class="ap-actions"><button class="ap-btn deny" id="ap-deny" type="button">Deny</button><button class="ap-btn always" id="ap-always" type="button">Always<span id="ap-always-l" class="ap-al"></span></button><button class="ap-btn allow" id="ap-allow" type="button">Allow</button></div>
   <div class="ap-hint" id="ap-hint">or say “Hey Jarvis, allow” / “deny”</div>
   <div id="ap-bar" class="ap-bar"></div>
 </div>
 
-<div id="night" class="night"><div id="nclock" class="nclock"><div id="n-time" class="n-time"></div><div id="n-sub" class="n-sub"></div><div id="n-ai" class="rest-ai"></div></div></div>
+<div id="night" class="night"><div id="nclock" class="nclock"><div id="n-time" class="n-time"></div><div id="n-sub" class="n-sub"></div><div id="n-ai" class="rest-ai"></div></div><button id="night-stop" class="wake-target" type="button" aria-label="Turn off night mode"></button></div>
 
 <div id="listen" class="listen"></div>
 
 <div id="learn" class="learn">
   <div class="ln-body"><div class="ln-k">Jarvis learned<span id="ln-more" class="ln-more"></span></div><div id="ln-text" class="ln-text" dir="auto"></div></div>
-  <div class="ln-btn skip" id="ln-skip">Skip</div><div class="ln-btn keep" id="ln-keep">Keep</div>
+  <button class="ln-btn skip" id="ln-skip" type="button">Skip</button><button class="ln-btn keep" id="ln-keep" type="button">Keep</button>
 </div>
 
-<div id="toast"></div>
-<div id="sleep"><div id="dclock" class="dclock"><time id="d-time"></time><div id="d-ai" class="rest-ai"></div></div></div>
+<div id="offline" class="offline" role="status" aria-live="polite" hidden>
+  <span id="offline-ico" class="off-ico" aria-hidden="true"></span>
+  <div class="off-body"><b>PC hub not reachable</b><span id="offline-sub" class="off-sub">Retrying…</span></div>
+  <button id="offline-retry" class="off-btn" type="button">Retry now</button>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="sleep"><div id="dclock" class="dclock"><time id="d-time"></time><div id="d-ai" class="rest-ai"></div></div><button id="dim-wake" class="wake-target" type="button" aria-label="Wake the panel"></button></div>
 
 <script src="icons.js"></script>
 <script src="app.js"></script>

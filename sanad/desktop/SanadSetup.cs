@@ -51,7 +51,9 @@ static class SanadSetup
     };
 
     static string root;          // ...\Programs\Sanad
-    static bool auto, noShortcuts, failed;
+    static bool auto, noShortcuts, failed, downloadVoices, startWithWindows = true;
+    // Four model files total 416,952,964 bytes; network transfers may vary slightly.
+    const int VoicesMB = 417;
     static string App { get { return Path.Combine(root, "sanad"); } }
     static string Hub { get { return Path.Combine(App, "hub"); } }
     static string LogFile { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sanad", "setup.log"); } }
@@ -61,6 +63,8 @@ static class SanadSetup
     static Button mainButton;
     static Label status;
     static ProgressBar bar;
+    static CheckBox voicesChoice, startupChoice;
+    static Label downloadSize;
 
     [STAThread]
     static int Main(string[] args)
@@ -90,7 +94,7 @@ static class SanadSetup
         form = new Form
         {
             Text = uninstall ? "Uninstall Sanad" : "Sanad Setup",
-            Size = new Size(640, 460),
+            Size = new Size(640, 570),
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
             StartPosition = FormStartPosition.CenterScreen,
@@ -109,19 +113,27 @@ static class SanadSetup
             Text = uninstall
                 ? "This removes the app, its shortcuts and everything in " + root + " (your settings and files there too)."
                 : "Installs into " + root + " for your Windows account (no admin needed). It downloads Python and its "
-                  + "packages (a few GB), Jarvis's voices and Android's adb, so keep the PC online.",
+                  + "packages and Android's adb. Try the phone buttons first; Jarvis is optional.",
             AutoSize = false, Location = new Point(20, 52), Size = new Size(590, 48), ForeColor = Color.FromArgb(160, 166, 176),
         };
-        bar = new ProgressBar { Location = new Point(20, 106), Size = new Size(590, 8), Style = ProgressBarStyle.Continuous };
+        voicesChoice = new CheckBox { Text = "Download Jarvis's voices (about " + VoicesMB + " MB)",
+            Checked = false, AutoSize = true, Location = new Point(20, 108), Visible = !uninstall };
+        startupChoice = new CheckBox { Text = "Start Sanad when Windows starts",
+            Checked = true, AutoSize = true, Location = new Point(20, 138), Visible = !uninstall };
+        downloadSize = new Label { AutoSize = false, Location = new Point(20, 168), Size = new Size(590, 44),
+            ForeColor = Color.FromArgb(160, 166, 176), Visible = !uninstall };
+        voicesChoice.CheckedChanged += delegate { UpdateDownloadSize(); };
+        UpdateDownloadSize();
+        bar = new ProgressBar { Location = new Point(20, 218), Size = new Size(590, 8), Style = ProgressBarStyle.Continuous };
         logBox = new TextBox
         {
-            Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Location = new Point(20, 124), Size = new Size(590, 230),
+            Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Location = new Point(20, 236), Size = new Size(590, 230),
             BackColor = Color.FromArgb(7, 8, 10), ForeColor = Color.FromArgb(170, 176, 186), BorderStyle = BorderStyle.FixedSingle,
             Font = new Font("Consolas", 9f),
         };
         mainButton = new Button
         {
-            Text = uninstall ? "Uninstall" : "Install", Location = new Point(490, 370), Size = new Size(120, 36), FlatStyle = FlatStyle.Flat,
+            Text = uninstall ? "Uninstall" : "Install", Location = new Point(490, 480), Size = new Size(120, 36), FlatStyle = FlatStyle.Flat,
             BackColor = Color.FromArgb(59, 130, 246), ForeColor = Color.White,
         };
         mainButton.FlatAppearance.BorderSize = 0;
@@ -129,11 +141,21 @@ static class SanadSetup
         {
             if (mainButton.Tag as string == "done") { form.Close(); return; }
             mainButton.Enabled = false;
+            downloadVoices = voicesChoice.Checked;
+            startWithWindows = startupChoice.Checked;
+            voicesChoice.Enabled = startupChoice.Enabled = false;
             var t = new Thread(() => Run(uninstall)) { IsBackground = true };
             t.Start();
         };
-        form.Controls.AddRange(new Control[] { title, status, bar, logBox, mainButton });
+        form.Controls.AddRange(new Control[] { title, status, voicesChoice, startupChoice, downloadSize, bar, logBox, mainButton });
         form.AcceptButton = mainButton;
+    }
+
+    static void UpdateDownloadSize()
+    {
+        // Current Windows wheels total about 1.55 GB; allow for Python, uv, adb, ffmpeg and WebView2.
+        downloadSize.Text = "Estimated total download: about " + (voicesChoice.Checked ? "2.4 GB (includes voices)." : "2 GB (without voices).")
+            + " Cached files reduce this; package and Windows component versions can change the total.";
     }
 
     // ------------------------------------------------------------------ UI from the worker thread
@@ -193,6 +215,9 @@ static class SanadSetup
         Step(6, "Unpacking Sanad");
         Directory.CreateDirectory(root);
         bool firstInstall = !File.Exists(Path.Combine(App, "settings.json")) && !File.Exists(Path.Combine(App, "VERSION"));
+        // Silent updates preserve the installed startup choice.
+        if (auto && !firstInstall)
+            startWithWindows = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Sanad.lnk"));
         Unpack();
 
         Step(14, "Getting uv (Python manager)");
@@ -202,15 +227,19 @@ static class SanadSetup
         int code = Exec(uv, "sync --frozen --no-dev", Hub);
         if (code != 0) throw new Exception("uv sync failed (exit " + code + "). Check your internet connection and run Setup again.");
 
-        Step(70, "Downloading Jarvis's voices");
-        string models = Path.Combine(App, "models");
-        Directory.CreateDirectory(models);
-        foreach (string[] v in Voices)
+        if (downloadVoices)
         {
-            string target = Path.Combine(models, v[0]);
-            if (File.Exists(target) && new FileInfo(target).Length > 0) { Log(v[0] + ": already here"); continue; }
-            Download(v[1], target);
+            Step(70, "Downloading Jarvis's voices (about " + VoicesMB + " MB)");
+            string models = Path.Combine(App, "models");
+            Directory.CreateDirectory(models);
+            foreach (string[] v in Voices)
+            {
+                string target = Path.Combine(models, v[0]);
+                if (File.Exists(target) && new FileInfo(target).Length > 0) { Log(v[0] + ": already here"); continue; }
+                Download(v[1], target);
+            }
         }
+        else Log("Jarvis's voices skipped. Download them later in Home -> Setup.");
         string python = Path.Combine(Hub, ".venv", "Scripts", "python.exe");
         Exec(python, "-c \"import openwakeword.utils as u; u.download_models(['hey_jarvis'])\"", Hub);
 
@@ -261,10 +290,17 @@ static class SanadSetup
         }
 
         if (noShortcuts) { Finish(true, "Installed (test: no shortcuts)."); return; }
-        Step(90, "Shortcuts, start at login, starting the hub");
+        Step(90, startWithWindows ? "Shortcuts, start at login, starting the hub" : "Shortcuts (start with Windows skipped)");
         string ps = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-        code = Exec(ps, "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(App, "install_autostart.ps1") + "\" -Desktop", App);
+        code = Exec(ps, "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(App, "install_autostart.ps1")
+            + "\" -Desktop" + (startWithWindows ? "" : " -AppOnly"), App);
         if (code != 0) Log("install_autostart.ps1 exit " + code + " (shortcuts may be missing)");
+        if (!startWithWindows)
+        {
+            // Start this session without creating a login shortcut.
+            Process.Start(new ProcessStartInfo(Path.Combine(Hub, ".venv", "Scripts", "pythonw.exe"), "\"" + Path.Combine(Hub, "main.py") + "\"")
+                { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Hub });
+        }
 
         Step(96, "Adding Sanad to Settings > Apps");
         string self = Path.Combine(root, "Sanad-Uninstall.exe");

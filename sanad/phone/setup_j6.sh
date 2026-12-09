@@ -39,6 +39,8 @@ echo settings-ok' </dev/null
 # Rooted only: Samsung posts "Security notice: Unauthorised actions have been detected" ~300 times a day because of
 # root (its notification switch is locked). Undo: pm enable <same components>.
 A shell "su -c 'pm disable com.samsung.android.securitylogagent/.receivers.SeDenialReceiver; pm disable com.samsung.android.securitylogagent/.receivers.TimaReceiver; am force-stop com.samsung.android.securitylogagent'" </dev/null 2>&1 | grep -q disabled && echo "security notice off" || echo "security notice: not rooted yet, re-run after root"
+# (The factorymode flip that was here, 2026-12-07, is gone: Samsung rewrites factorymode=ON at boot and store_mode=1
+# came from ACC's switch test. ACC's charging switch needs a trailing " --": docs/devices/j6.md -> Battery: ACC.)
 
 echo "== black wallpaper (home + lock): push, index, open the AOSP cropper, tap its SET WALLPAPER button (top left)"
 BLACK="$(cygpath -w "$(mktemp -d)")\\black.png"   # Windows path: ffmpeg.exe / adb.exe can't read Git Bash's /tmp

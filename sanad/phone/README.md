@@ -9,7 +9,7 @@ refer to them.
 |---|---|---|
 | `setup_j6.sh` | sets the J6 up after a wipe: debloat, settings, Chrome grants, notifications, device name | `bash sanad/phone/setup_j6.sh` (Git Bash) |
 | `j6_debloat.txt` | the packages `setup_j6.sh` removes (Samsung KG / FOTA / Knox stay on purpose) | read by `setup_j6.sh` |
-| `sanad-watch.sh` | the watchdog (Magisk boot script, root): screen off when the hub is gone, USB replug, reboot on a misread cable, adb on Wi-Fi | installed by the next line |
+| `sanad-watch.sh` | the watchdog (Magisk boot script, root): screen off when the hub is gone, USB replug (also while the panel runs over Wi-Fi), no reboot on a misread cable (2026-12-06: a real replug is needed), adb on Wi-Fi | installed by the next line |
 | `install_watchdog.py` | pushes the watchdog to `/data/adb/service.d/` and starts it (`--remove` undoes it); the hub runs it for a new rooted phone | `python sanad/phone/install_watchdog.py` |
 | `wpactl/` | `wpactl.c` (wpa_supplicant control client) + `wlpm.c` (Broadcom Wi-Fi power mode); no libc | `sh build.sh` with the PC's LLVM, push to `/data/local/tmp`, run as root |
 

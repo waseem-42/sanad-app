@@ -1,4 +1,4 @@
-"""Jarvis listens through a PC microphone instead of the phone (/admin → Jarvis → Talk & settings → Voice & typing → Microphone).
+"""Jarvis listens through a PC microphone instead of the phone (/admin → Jarvis → Settings → Hearing → Microphone).
 
 A PortAudio input stream (MME, so Windows resamples to 16 kHz mono int16 for us) is opened on the picked device
 ("" = the Windows default recording device). The audio callback hands each 80 ms block to the event loop, where

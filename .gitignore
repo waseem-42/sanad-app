@@ -1,5 +1,4 @@
 # NEVER commit: phone backup (contains EFS/IMEI) and flashing tools/binaries
-a7/backup-2026-11-17/
 backup-*/
 root-tools/
 
@@ -16,9 +15,14 @@ sanad/drive_trash.json
 sanad/inbox/
 sanad/logs/
 sanad/.jarvis/
+# the Me folder (hub/me.py): everything about the user, for Jarvis and any AI on this PC (never in git)
+sanad/me/
+sanad/me_backups/
+# the old Brain (before 2026-12-08; moved to sanad/backups/old-brain-*)
 sanad/memory.json
 sanad/memory_vectors.json
 sanad/journal.jsonl
+sanad/model_usage.json
 sanad/brain_backups/
 sanad/brain_box/
 sanad/memory_learn.json
@@ -35,6 +39,7 @@ __pycache__/
 sanad/phone_profile.json
 sanad/phone_wifi.json
 .pytest_cache/
+.pytest-*/
 sanad/drive_secret.key
 
 # built from source by sanad/phone/wpactl/build.sh
@@ -45,9 +50,12 @@ sanad/drive_card.key
 sanad/phone_reader.key
 sanad/button_states.json
 sanad/groq.key
+sanad/gemini.key
 # Share shelf (PC <-> phone): the user's files and notes
 sanad/share/
 sanad/share.json
+sanad/pocket_chat.json
+sanad/pocket_chat/
 
 # graphify knowledge graph ("the brain"): generated locally, rebuilt by `graphify update .`
 graphify-out/
@@ -57,9 +65,6 @@ sanad/android/signing/
 # Sanad Remote: the remote password and signed-in devices (token hashes)
 sanad/remote.key
 sanad/remote_devices.json
-
-# update-all/files/: full copies of files already in the repo (a review hand-off), kept on the PC only
-update-all/files/
 
 # public copy of Sanad (sanad/hub/public_repo.py): its own git checkout + the release files
 public-out/

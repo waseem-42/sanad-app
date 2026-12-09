@@ -12,7 +12,7 @@ Map of this file, top to bottom (search for the names):
   status_report...); `ui` is the one instance
 - callbacks + background loops: approvals, learn_loop, quota, media, pcaudio_watch_loop, soundboard, special_action
   (hub-only button actions), onair_loop, discord_loop, apply_brain, mic source, phone link (open_panel,
-  on_link_change), power, night_loop, mic_watch_loop, screen_keep_loop, idle_unload_loop, pc_stats_loop,
+  on_link_change), power, night_loop, mic_watch_loop, screen_keep_loop, idle_unload_loop, pc_stats_loop, pc_alert_loop,
   deck states + deck_loop, prayer_loop, reminders_loop
 - lifespan (starts every loop, tray, phone link), `app`, middleware: RevalidateUIFiles, LanOnly, SameOriginOnly
 - the two pages served here: /pocket and / (the phone panel); every other endpoint is in routes_*.py
@@ -24,6 +24,7 @@ import io
 import ipaddress
 import itertools
 import json
+import math
 import logging
 import os
 import re
@@ -40,8 +41,10 @@ from datetime import datetime
 from urllib.parse import quote, urlsplit
 from logging.handlers import RotatingFileHandler
 
-from fastapi import FastAPI, Request, Response, WebSocket
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.staticfiles import StaticFiles
 
 import actions
@@ -49,7 +52,6 @@ import adb_link
 import agent_runner
 import tailnet
 import remote_view
-import commands as commands_mod
 import deck
 import device
 import kiosk
@@ -57,12 +59,14 @@ import night as night_mod
 import onair
 import discordmute
 import router as router_mod
-import providers
 import groq
+import models
+import gemini_live
 import pcaudio
 import pcmic
 import soundboard
 import pcstats
+import pctools
 import phone
 import power
 import prayer
@@ -70,18 +74,15 @@ import reminders
 import tasklist
 import updates
 import drive as drive_mod
-import brainbox
 import aialerts
-import brainvec
 import journal
-import memory as memory_mod
-import connections
+import me
 import learn
 import tts
 import weather
 from agents import Agents
 from approvals import Approvals
-from brain import Brain, fix_heard
+from brain import NOT_UNDERSTOOD, Brain, fix_heard
 from media import NowPlaying
 from quota import Quota
 from config import (ADHAN_DIR, BUTTON_STATES_FILE, CREATE_NO_WINDOW, DEFAULT_PROFILE, HISTORY_FILE, LOG_DIR, SETTINGS_FILE,
@@ -106,7 +107,7 @@ from phrases import (  # noqa: F401  (rules moved out of the hub so tests can im
     YES, NO, ALLOW, ALWAYS, DENY, REPEAT, CANT_HEAR,
     SPEAK_PHONE, PC_AUDIO_ON, PC_AUDIO_OFF, DICTATE_ON, DICTATE_META, DICTATE_OFF, DICTATE_OFF_AR,
     DICTATE_ENTER, DICTATE_PARA, DICTATE_UNDO, DICTATE_CMD, DICTATE_AGAIN, dictation_request, dictation_request_lang, PHONE_TAIL,
-    split_phone_suffix, STOP_ADHAN, SPEAK_PC,
+    format_dictation, split_phone_suffix, STOP_ADHAN, SPEAK_PC,
 )
 
 # SETTINGS_FILE (config) = sanad/settings.json
@@ -138,7 +139,8 @@ DEFAULT_SETTINGS = {
               "engine": "gemma",            # claude (subscription CLI kept open, ~1 s) | gemma (local, Bionic) | groq (cloud, ~1 s)
               "claude_model": "sonnet",     # sonnet | haiku | opus
               "groq_model": groq.DEFAULT,   # groq.MODELS (key in sanad/groq.key, gitignored)
-              "local_model": ""},           # Bionic model key for the local brain ("" = the first LLM in Bionic)
+              "local_model": "",            # Bionic model key for the local brain ("" = the first LLM in Bionic)
+              "chain": []},                 # AI models page: brains tried in order (models.py; [] = engine, local, Claude)
     "reply_display": "big",          # big = reply fills the phone screen for a few seconds | line = small text only
     "wake_sound": True,              # soft chime when "Hey Jarvis" is heard (where Jarvis speaks)
     "talk_mode": "talk",             # talk = Jarvis listens + speaks | type = no mic, answers as text only (tray switch)
@@ -148,6 +150,7 @@ DEFAULT_SETTINGS = {
                "corrections": [],    # [{"heard": "web camp", "means": "webcam"}] fixed before Jarvis reads it
                "hidden": []},        # apps Jarvis should not know about
     "phone_ui": {"pc_stats": False,   # show CPU / GPU / RAM on the phone panel (off by default; toggle in /admin → Phone)
+                 "buttons": True,      # the button grid; off = the panel gives its space to AI sessions, usage, Jarvis
                  "now_playing": True,  # what the PC plays + prev / play / next (Windows media sessions)
                  "onair": True},       # red "On air" in the phone header while an app uses the PC mic / camera
     "onair_ignore": list(onair.DEFAULT_IGNORE),   # apps that always hold the mic (Voicemeeter…): not "on air"
@@ -158,10 +161,8 @@ DEFAULT_SETTINGS = {
                   "sound": True,        # chime where Jarvis speaks when a prompt arrives
                   "rules": True},       # "Always" rules (approval_rules.json) allow matching requests at once
     "memory": {"learn": "ask",        # facts Jarvis learns by himself (learn.py): off | ask (Keep/Skip) | auto
-               "organizer": "auto",   # who files the Box into the Brain (brainbox.py): auto (Claude Sonnet, else
-                                      # the local model) | claude | local (nothing leaves the PC)
-               "semantic": True,      # meaning search in the Brain (brainvec.py)
-               "journal": True},      # keep a diary of conversations (journal.py, 60 days, this PC only)     # meaning search in the Brain (brainvec.py, Bionic's embedding model)
+               "journal": True},      # keep a diary of conversations (journal.py, 60 days, this PC only)
+    "chats": {"delete_after_days": 0},  # Jarvis's chats (pocket_chat): delete those not used for N days; 0 = keep all
     "quota": {"enabled": False},      # Claude 5-hour / weekly usage per profile (reads the OAuth token; off by default)
     "prayer": {"enabled": True,       # full-screen alert on the phone at each prayer time (Umm al-Qura)
                "adhan": "off",        # where the adhan plays: pc | phone | off (user wants a silent alert)
@@ -171,6 +172,7 @@ DEFAULT_SETTINGS = {
                "city": "Riyadh", "lat": 24.7136, "lon": 46.6753},
     "soundboard": {"krisp": False},   # True = turn Discord's noise suppression off while a sound plays (opens Discord; off by user request 2026-11-23)
     "remote": {"enabled": True},      # Sanad Remote (remote_view.py, /remote: Pocket -> Remote, a laptop's browser)
+    "gemini": dict(gemini_live.DEFAULTS),  # Gemini Live (gemini_live.py): talk = Jarvis talks through it; model; voice
     "vision": {"engine": "claude"},   # who reads a screenshot when you ask about the screen: local (free) | claude | codex
     "drive": {"enabled": True,        # Sanad Drive: files in sanad/drive/ get a public download link
               "port": 8770,           # public port (opened on the router with UPnP + Windows Firewall)
@@ -182,6 +184,8 @@ DEFAULT_SETTINGS = {
               "skipped": [],          # optional steps the user skipped
               "confirmed": []},       # steps the user confirmed by hand ("prayer": the city is right)
     "updates": {"check": True},       # installed copies: ask GitHub Releases daily for a newer Sanad (updates.py)
+    "pc_alerts": dict(pctools.ALERT_DEFAULTS),   # warnings on the phone panel (pctools.Alerts): enabled; CPU/GPU temp
+                                      # >= temp_c; RAM >= ram_percent for ram_minutes; a drive under disk_free_gb free
 }
 
 
@@ -206,11 +210,8 @@ def save_settings(s: dict) -> None:
 settings = load_settings()
 router_mod.router.configure(settings["router"]["address"])
 learn.configure(lambda: settings, save_settings, lambda: _learn_changed())
-brainbox.configure(lambda: settings)
-brainvec.configure(lambda: settings)
 aialerts.configure(lambda: settings)
 journal.configure(lambda: settings)
-brainbox.recover()                   # a drop the hub stopped in the middle of is marked "Stopped"
 tts.config = settings["tts"]        # same dict: /admin changes reach the next sentence
 kiosk.BRIGHTNESS = int(settings["phone"].get("brightness", 40))
 
@@ -486,8 +487,50 @@ def apply_vocab() -> dict:
     return {"apps": len(names), "words": len(vocab)}
 
 
+_closing: set = set()       # close tasks of dropped pages (a reference so they aren't garbage-collected)
+SEND_TIMEOUT = 8.0           # s a page may take to accept one broadcast (a big TTS clip over the J6's slow Wi-Fi)
+
+
+async def _close_quietly(ws) -> None:
+    try:
+        await asyncio.wait_for(ws.close(1011), 5)
+    except (TimeoutError, RuntimeError, OSError, WebSocketDisconnect):
+        pass
+
+
+async def broadcast(sockets: set, data: str) -> None:
+    """Send one text message to every page in `sockets` at the same time. A dead page (closed, unplugged, a phone
+    asleep on Wi-Fi) is dropped and closed (it reconnects by itself) and never raises or holds up the others; one
+    stuck page used to block every broadcast until its TCP gave up (2026-12-06)."""
+    targets = list(sockets)
+    if not targets:
+        return
+
+    async def one(ws) -> None:
+        try:
+            await asyncio.wait_for(ws.send_text(data), SEND_TIMEOUT)
+            return
+        except asyncio.TimeoutError:
+            why = f"no answer in {SEND_TIMEOUT:.0f} s"
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:                     # WebSocketDisconnect, RuntimeError after close, OSError...
+            why = type(e).__name__
+        if ws in sockets:
+            sockets.discard(ws)
+            client = getattr(ws, "client", None)
+            log.info("ws: dropped a page that can't take messages (%s, %s)", client[0] if client else "?", why)
+            task = asyncio.create_task(_close_quietly(ws))
+            _closing.add(task)
+            task.add_done_callback(_closing.discard)
+
+    await asyncio.gather(*(one(ws) for ws in targets))
+
+
 class UIHub:
     """All connected phone screens + the glue between voice, brain and agents."""
+    _live_pcm: bytes | None = None   # this voice turn's recording, for Talks with: Gemini Live (heard -> _heard)
+    _voice_turn = False              # heard -> _heard: this turn was spoken (brain.voice_turn)
 
     def __init__(self):
         self.clients: set[WebSocket] = set()
@@ -548,10 +591,17 @@ class UIHub:
         await self.push_settings()
         return "The screensaver now uses " + motion + "."
 
+    async def panel_buttons(self, on) -> str:
+        """Voice / admin → Phone: show or hide the button grid on the phone panel (off = more room for the rest)."""
+        settings["phone_ui"]["buttons"] = bool(on)
+        save_settings(settings)
+        await self.push_settings()
+        return "The phone shows its buttons again." if on else "Buttons hidden: the phone panel uses the space for the rest."
+
     async def set_engine(self, engine: str, model: str | None = None) -> str:
-        """Voice: "change the model to Gemma" / "switch to Claude" (same as admin → Jarvis → Thinks with)."""
+        """Voice: "change the model to Gemma" / "switch to Claude" (same as admin → Jarvis → Settings → Brain → Use)."""
         b = settings["brain"]
-        b["engine"] = engine
+        models.put_first(b, engine)                 # #1 of the AI models chain, the rest keep their order
         if model:
             b["claude_model"] = model
         save_settings(settings)
@@ -571,15 +621,25 @@ class UIHub:
             return f"Okay, {brain.local_name()} is starting. It answers in a few seconds."
         return f"Okay, {brain.local_name()} is selected. Bionic didn't start, so Claude answers until you open it."
 
-    async def run_command_named(self, name: str, words: str = "") -> str:
-        """Brain tool run_command: the LLM matched what was said to one of the user's commands."""
-        cmds = [c for c in commands_mod.load() if c.get("enabled", True)]
-        q = commands_mod.norm(name)
-        c = (next((c for c in cmds if commands_mod.norm(c["name"]) == q or c["id"] == name), None)
-             or next((c for c in cmds if q and (q in commands_mod.norm(c["name"]) or commands_mod.norm(c["name"]) in q)), None))
-        if not c:
-            return f"I couldn't find a command called {name}."
-        return await routes_phone.run_command(c, words, "voice (AI)") or "Done."
+    async def ai_models(self, do: str = "list", eid: str = "") -> str:
+        """Voice: "what are your backup models" / "remove Claude from your backups" (= Jarvis → Settings → Brain)."""
+        import routes_models
+        if do in ("add", "remove"):
+            b = settings["brain"]
+            try:
+                (models.add if do == "add" else models.drop)(b, eid)
+            except ValueError as e:
+                return str(e)
+            save_settings(settings)
+            await asyncio.to_thread(apply_brain, True)
+            await self.push_settings()
+        rows = routes_models.state()["chain"]
+        names = [r["name"] + ("" if r["status"] == "Ready" else f" ({r['status'].lower()})") for r in rows]
+        used = sum(r["today"]["requests"] for r in rows)
+        order = names[0] + (", then " + ", then ".join(names[1:]) if names[1:] else "")
+        lead = {"add": "Added. ", "remove": "Removed. "}.get(do, "")
+        return (f"{lead}I think with {order}; Claude Haiku is the last resort. "
+                f"{used} question{'s' if used != 1 else ''} today.")
 
     def watch_ai(self) -> str:
         working = [s for s in self.agents.snapshot()["sessions"] if s["state"] == "working"] if self.agents else []
@@ -717,8 +777,17 @@ class UIHub:
         return ("Okay, your phone gets a notification when Claude Code or Codex asks you something." if on
                 else "Okay, no more phone notifications when an AI asks something.")
 
+    async def set_pc_alerts(self, on: bool) -> str:
+        """pc_health alerts_on / alerts_off: the phone panel's hot / RAM / disk warnings (pctools.Alerts)."""
+        settings.setdefault("pc_alerts", dict(pctools.ALERT_DEFAULTS))["enabled"] = bool(on)
+        save_settings(settings)
+        await self.push_settings()
+        await self.event("pc", "PC alerts " + ("on" if on else "off") + " (voice)")
+        return ("Okay, the phone panel warns you when the PC runs hot, RAM stays full or a drive is almost full."
+                if on else "Okay, no more PC warnings on the phone panel.")
+
     async def set_vision(self, engine: str) -> str:
-        """set_vision tool / "use Codex for the screen": who reads a screenshot (/admin → Jarvis → Brain too)."""
+        """set_vision tool / "use Codex for the screen": who reads a screenshot (/admin → Jarvis → Settings → Brain → Model settings too)."""
         settings.setdefault("vision", {})["engine"] = engine
         save_settings(settings)
         brain.set_vision(engine)
@@ -838,13 +907,7 @@ class UIHub:
         return " ".join(out) or "I have nothing to report on that."
 
     async def send_all(self, msg: dict) -> None:
-        data = json.dumps(msg)
-        for ws in list(self.clients):
-            try:
-                await ws.send_text(data)
-            except Exception:
-                self.clients.discard(ws)
-        await self.send_admins(msg)
+        await asyncio.gather(broadcast(self.clients, json.dumps(msg, default=str)), self.send_admins(msg))
 
     def _save_history_soon(self) -> None:
         """Write history.json a few seconds after the last change (hook events can come in bursts)."""
@@ -868,7 +931,13 @@ class UIHub:
             if msg.get("img"):
                 item["img"] = msg["img"]
             if item["type"] in ("reply", "toast") and msg.get("route"):
-                item["route"], item["secs"] = msg["route"], round(msg["secs"], 1)
+                try:
+                    secs = round(float(msg.get("secs") or 0), 1)
+                except (TypeError, ValueError, OverflowError):
+                    secs = 0.0
+                if not math.isfinite(secs):
+                    secs = 0.0
+                item["route"], item["secs"] = msg["route"], secs
                 if msg.get("source"):
                     item["source"] = msg["source"]
                 if msg.get("looked_at_screen"):
@@ -878,12 +947,7 @@ class UIHub:
             msg = {"type": "history", "item": item}
         elif msg.get("type") == "audio":
             return                                     # big, useless on the PC page
-        data = json.dumps(msg)
-        for ws in list(self.admins):
-            try:
-                await ws.send_text(data)
-            except Exception:
-                self.admins.discard(ws)
+        await broadcast(self.admins, json.dumps(msg, default=str))
 
     async def event(self, kind: str, text: str) -> None:
         """Something worth showing in the admin activity feed (not sent to the phone)."""
@@ -1026,6 +1090,30 @@ class UIHub:
         except ValueError as e:
             return str(e)
 
+    async def old_chats(self, days) -> str:
+        """Jarvis's old_chats: how long his chats are kept when nobody uses them (settings chats.delete_after_days,
+        0 = forever; /admin → Jarvis → Settings → Brain → Chats). No days = say the current setting."""
+        import routes_chat
+        cur = int((settings.get("chats") or {}).get("delete_after_days") or 0)
+        if days in (None, ""):
+            return ("Chats are kept forever." if not cur else
+                    f"Chats not used for {cur} day{'s' * (cur != 1)} are deleted.")
+        try:
+            want = float(days)
+        except (TypeError, ValueError):
+            return "Say a number of days, or never."
+        if not 0 <= want <= 3650:
+            return "Pick 0 (keep them forever) to 3650 days."
+        settings["chats"]["delete_after_days"] = int(round(want))
+        save_settings(settings)
+        await self.push_settings()
+        gone = await asyncio.to_thread(routes_chat.prune)
+        n = settings["chats"]["delete_after_days"]
+        if not n:
+            return "Chats are kept forever now."
+        return (f"Chats not used for {n} day{'s' * (n != 1)} will be deleted."
+                + (f" {gone} old chat{'s' * (gone != 1)} deleted now." if gone else ""))
+
     async def set_talk_mode(self, mode: str) -> str:
         """Talk / Type (2026-12-05, user: "change if I talk or type, because sometimes I don't put my headphones on").
         Type = the mic stops listening for "Hey Jarvis" and Jarvis answers in text only (no sound); chimes for timers
@@ -1078,21 +1166,33 @@ class UIHub:
         asyncio.create_task(self._expire_confirm(cid, 30))
         return f"{label} the PC? Say yes to confirm."
 
+    # ------------------------------------------------------------ Jarvis: "end Chrome", "clean up my PC" (confirm first)
+    async def request_pc_fix(self, do: str, target: str, title: str, text: str) -> str:
+        """End task / clean asked by voice: a Yes on the phone (or "yes") first, like power (2026-12-07)."""
+        cid = str(next(self._ids))
+        self.pending = {cid: {"kind": "pcfix", "do": do, "target": target, "expires": time.time() + 30}}
+        ok = "End" if do == "end_app" else "Clean"
+        await self.send_all({"type": "confirm", "id": cid, "ok": ok, "title": title,
+                             "text": text + "\nSay “yes” or tap the button (30 s)."})
+        asyncio.create_task(self._expire_confirm(cid, 30))
+        return title + " Say yes to confirm."
+
     async def _expire_confirm(self, cid: str, seconds: float) -> None:
         await asyncio.sleep(seconds)
         if cid in self.pending:                       # nobody answered: never shut down later by surprise
             self.pending.pop(cid, None)
             await self.send_all({"type": "confirm_done", "id": cid})
 
-    async def _power(self, kind: str) -> None:
+    async def _power(self, kind: str) -> str:
         if not await asyncio.to_thread(actions.pc_power, kind):
             await self.say("Windows refused the request.")
-            return
+            return "Windows refused the request."
         self.power_until = time.time() + actions.POWER_DELAY + 1
         verb = "Restarting" if kind == "restart" else "Shutting down"
         await self.event("power", f"PC {kind} in {actions.POWER_DELAY} s (voice)")
         await self.send_all({"type": "power", "kind": kind, "seconds": actions.POWER_DELAY})
         await self.say(f"{verb} in {actions.POWER_DELAY} seconds. Say cancel to stop.")
+        return f"{verb} the PC in {actions.POWER_DELAY} seconds. Say cancel to stop it."
 
     async def abort_power(self) -> str:
         self.power_until = 0.0
@@ -1102,25 +1202,39 @@ class UIHub:
         return "Cancelled. The PC stays on." if ok else "Nothing to cancel."
 
     # ------------------------------------------------------------ confirm + run agent
-    async def resolve_confirm(self, cid: str, ok: bool) -> None:
+    async def resolve_confirm(self, cid: str, ok: bool) -> str:
+        """A Yes / No on a pending confirm (voice, the phone's button, a typed yes in Pocket chat) -> what was said."""
         req = self.pending.pop(cid, None)
         await self.send_all({"type": "confirm_done", "id": cid})
         if req is None:
-            return
+            return ""
         if req.get("kind") == "power":
             if not ok:
                 await self.say("Okay, the PC stays on.")
             elif time.time() > req["expires"]:
                 await self.say("That request expired. Say it again if you still want it.")
             else:
-                await self._power(req["power"])
-            return
+                return await self._power(req["power"])
+            return "Okay, the PC stays on." if not ok else "That request expired. Ask again if you still want it."
+        if req.get("kind") == "pcfix":
+            if not ok:
+                await self.say("Okay, I left it.")
+            elif time.time() > req["expires"]:
+                await self.say("That request expired. Say it again if you still want it.")
+            else:
+                fn = pctools.end_app if req["do"] == "end_app" else pctools.clean
+                out = await asyncio.to_thread(fn, req["target"])
+                await self.event("pc", out)
+                await self.say(out)
+                return out
+            return "Okay, I left it." if not ok else "That request expired. Ask again if you still want it."
         if not ok:
             await self.say("Cancelled.")
-            return
+            return "Cancelled."
         who = "Codex" if req.get("agent") == "codex" else "Claude"
         await self.say(f"Sent to {who}. I'll tell you when it's done.")
         asyncio.create_task(self._run_agent(req, who))
+        return f"Sent to {who}. The answer will show on the phone."
 
     async def _run_agent(self, req: dict, who: str) -> None:
         out = await asyncio.to_thread(agent_runner.run, req.get("agent", "claude"), req["prompt"],
@@ -1148,6 +1262,12 @@ class UIHub:
                 return await self.heard(text)
             finally:
                 self._quiet -= 1
+        # the recording these words came from (voice.py): Gemini Live hears it itself, never a typed request
+        rec = voice.last_pcm
+        self._live_pcm = rec[1] if (rec and rec[0] == text and not self._quiet
+                                    and settings.get("talk_mode") != "type") else None
+        # a SPOKEN turn (voice.py; "" = it heard only noise): nonsense is dropped silently (brain._drop_noise)
+        self._voice_turn = not self._quiet and (text == "" or bool(rec and rec[0] == text))
         fixed = fix_heard(apply_corrections(text))          # the user's corrections, then the built-in ones
         if fixed != text:
             log.info("corrected %r -> %r", text, fixed)
@@ -1166,11 +1286,6 @@ class UIHub:
         if adhan_until > time.time() and STOP_ADHAN.search(text):
             await self.stop_adhan()
             await self._answer("adhan", "Stopped the adhan.", say=False)
-            return
-        hit = commands_mod.match(text)              # the user's own commands win: they run at once, no AI
-        if hit:
-            reply = await routes_phone.run_command(hit[0], hit[1], "voice")
-            await self._answer("command", reply or "(no answer)", say=bool(reply))
             return
         wants_typing, first, lang = dictation_request_lang(text)
         if wants_typing:
@@ -1246,9 +1361,18 @@ class UIHub:
         brain.unsure = voice.unsure                    # Whisper guessed these words: the LLM may say "didn't catch that"
         if brain.unsure:
             log.info("unsure transcript (Whisper fell back to sampling)")
+        brain.live_audio, self._live_pcm = self._live_pcm, None   # Talks with Gemini Live: it hears this
+        by_voice = brain.voice_turn = self._voice_turn
+        self._voice_turn = False
         reply = await brain.handle(text, on_sentence)
         # heard -> answer pairs in hub.log (before 2026-11-18 only the admin page's memory had the answers)
         log.info("reply [%s %.1fs] %r", brain.route, time.time() - t0, reply[:200])
+        if by_voice and text and brain.route not in ("", "ignored") and reply != NOT_UNDERSTOOD:
+            try:                       # the chat list on the PC and the phone shows it (pocket_chat "Hey Jarvis" chats)
+                import routes_chat
+                routes_chat.chat().voice_turn(text, reply, brain.route, time.time() - t0)
+            except Exception:
+                log.exception("could not keep the voice turn in the chats")
         details = {"route": brain.route or "?", "secs": time.time() - t0}
         if brain.screen_reader:
             details["looked_at_screen"] = True
@@ -1299,7 +1423,7 @@ class UIHub:
         await self.event("voice", text)
 
     async def type_phrase(self, text: str) -> None:
-        text = text.strip()
+        text = format_dictation(text)
         if not text:
             return
         out = text + " "
@@ -1514,7 +1638,7 @@ class UIHub:
             return "That's already my loudest." if new >= 400 else "That's already my quietest." if new <= 25 else "Okay."
         return f"Okay, I'm {'louder' if new > cur else 'quieter'} now."
 
-    async def stop_speaking(self) -> None:
+    async def stop_speaking(self, why: str = "you said Jarvis") -> None:
         """Barge-in: "(Hey) Jarvis" while he talks. Silence at once on the PC and the phone; the rest of the
         answer being written is dropped too (speak/say compare the generation)."""
         self._speech_gen += 1
@@ -1529,10 +1653,12 @@ class UIHub:
             pc_stop("speech", "chime")
         except Exception:
             log.exception("stopping PC speech failed")
-        await self.event("voice", "Stopped talking (you said Jarvis)")
+        await self.event("voice", f"Stopped talking ({why})")
 
     async def wake_cue(self) -> None:
         """Short soft chime the moment "Hey Jarvis" is heard, so the user knows we're listening."""
+        if live.on() and not call.active:          # his reply may be a quick line in the Gemini voice: open it now
+            asyncio.create_task(reader.warm())
         if not settings.get("wake_sound", True):
             return
         await self.cue(CHIME_WAV)
@@ -1542,37 +1668,156 @@ class UIHub:
         await self.send_all({"type": "reply", "text": "Yes?"})
         return await self.speak("Yes?")
 
-    async def speak(self, text: str, gen: int | None = None) -> float:
+    async def speak(self, text: str, gen: int | None = None, kokoro: str | None = None) -> float:
         """Synthesize now, play after whatever is already queued (sentences stay in order).
         Returns seconds until this clip has finished playing (0 if nothing is played).
-        gen: the speech generation the answer started in; "Jarvis" since then (stop_speaking) = don't say it."""
+        gen: the speech generation the answer started in; "Jarvis" since then (stop_speaking) = don't say it.
+        kokoro: a Kokoro voice just this once (AI models → Voice → Hear him). Not `voice`: that's the listener."""
         if voice.state == "dictating" or self._quiet or settings.get("talk_mode") == "type":
             return 0.0                              # typing what the mic hears / a quiet typed request / Type mode
         gen = self._speech_gen if gen is None else gen
         if gen != self._speech_gen:
             return 0.0
         where = self._reply_where or settings.get("speaker", "pc")
+        if kokoro is None and (live.on() or call.active):  # Talks with Gemini: ONE voice, his too (gemini_live.Reader)
+            try:
+                pcm = await reader.read(text)
+                if gen != self._speech_gen:
+                    return 0.0
+                loud = await asyncio.to_thread(gemini_live.louder, pcm, voice_volume(where) / 100)
+                return await self._queue_wav(gemini_live.wav(loud), where, gen, barge="jarvis" not in text.lower())
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                log.info("Gemini voice couldn't say %r (%s): Kokoro says it", text[:60], str(e)[:120])
         try:
-            wav = await asyncio.to_thread(tts.speak, text, voice_volume(where) / 100)
+            wav = await asyncio.to_thread(tts.speak, text, voice_volume(where) / 100, kokoro)
             if gen != self._speech_gen:            # interrupted while Piper was synthesizing
                 return 0.0
-            with wave.open(io.BytesIO(wav)) as w:
-                seconds = w.getnframes() / w.getframerate()
-            now = time.time()
-            self._speech_until = max(now, self._speech_until) + seconds
-            voice.hold(self._speech_until - now + 1.0)       # don't wake on our own voice
-            if "jarvis" not in text.lower():                 # ...but "Jarvis" now stops it (barge-in), unless
-                voice.talking_until = self._speech_until     # he says his own name (the phone mic hears him)
-            if self._speech is None:
-                self._speech = asyncio.Queue()
-                asyncio.create_task(self._speech_worker())
-            await self._speech.put((wav, where, gen))
-            # The panel animates for queued speech on either output. audio_stop clears it on interruption.
-            await self.send_all({"type": "talking", "ms": int((self._speech_until - now) * 1000)})
-            return max(0.0, self._speech_until - time.time())
+            return await self._queue_wav(wav, where, gen, barge="jarvis" not in text.lower())
         except Exception:
             log.exception("tts failed")
             return 0.0
+
+    async def _queue_wav(self, wav: bytes, where: str, gen: int, barge: bool = True) -> float:
+        """Play after whatever is already queued (Kokoro sentences and Gemini Live pieces share this queue)."""
+        with wave.open(io.BytesIO(wav)) as w:
+            seconds = w.getnframes() / w.getframerate()
+        now = time.time()
+        self._speech_until = max(now, self._speech_until) + seconds
+        voice.hold(self._speech_until - now + 1.0)       # don't wake on our own voice
+        if barge:                                        # ..but "Jarvis" now stops it (barge-in), unless
+            voice.talking_until = self._speech_until     # he says his own name (the phone mic hears him)
+        if self._speech is None:
+            self._speech = asyncio.Queue()
+            asyncio.create_task(self._speech_worker())
+        await self._speech.put((wav, where, gen))
+        # The panel animates for queued speech on either output. audio_stop clears it on interruption.
+        await self.send_all({"type": "talking", "ms": int((self._speech_until - now) * 1000)})
+        return max(0.0, self._speech_until - time.time())
+
+    async def play_pcm(self, pcm: bytes, rate: int, gen: int | None = None) -> float:
+        """A piece of Gemini Live's voice (16-bit mono PCM), at Jarvis's loudness, where he speaks."""
+        if voice.state == "dictating" or self._quiet or settings.get("talk_mode") == "type":
+            return 0.0
+        gen = self._speech_gen if gen is None else gen
+        if gen != self._speech_gen:                  # "Jarvis" was said over it
+            return 0.0
+        where = self._reply_where or settings.get("speaker", "pc")
+        loud = await asyncio.to_thread(gemini_live.louder, pcm, voice_volume(where) / 100)
+        return await self._queue_wav(gemini_live.wav(loud, rate), where, gen)
+
+    async def set_talk_with(self, engine: str, gvoice: str = "", model: str = "") -> str:
+        """Voice / AI models page: Jarvis talks through Gemini Live, or with Sanad's own brains + Kokoro."""
+        g = settings.setdefault("gemini", dict(gemini_live.DEFAULTS))
+        if gvoice:
+            match = next((v for v in gemini_live.VOICE_NAMES if v.lower() == gvoice.strip().lower()), "")
+            if not match:
+                return "I don't know a Gemini voice called " + gvoice + ". Pick one in Jarvis → Settings → Voice."
+            g["voice"] = match
+        if model in gemini_live.MODEL_IDS:
+            g["model"] = model
+        if engine == "gemini":
+            if not gemini_live.ready():
+                save_settings(settings)
+                return "Gemini Live needs its key first: Home → Setup → Gemini key, or put it in sanad/gemini.key."
+            g["talk"] = True
+        elif engine == "sanad":
+            g["talk"] = False
+        save_settings(settings)
+        await live.close()                              # the next turn opens a session with the new choice
+        await reader.close()
+        await self.push_settings()
+        await self.event("brain", "Talks with: " + ("Gemini Live (" + g["voice"] + ")" if g.get("talk") else "Sanad voice"))
+        if engine == "gemini":
+            return f"Okay, I'm talking through Gemini Live now, with the {g['voice']} voice."
+        if engine == "sanad":
+            return "Okay, back to my own voice and brains."
+        return "Okay, Gemini's voice is " + g["voice"] + " now." if gvoice else "Okay."
+
+    # ------------------------------------------------------------ live call with Gemini (gemini_live.LiveCall)
+    async def start_call(self) -> str:
+        """"Hey Jarvis, live": from now on everything said goes to Gemini Live, no wake word, until bye."""
+        if call.active:
+            return "We're already on a live call. Just talk."
+        if not voice.enabled or voice.state in ("off", "loading") or settings.get("talk_mode") == "type":
+            return "Turn on Jarvis listening first, then say: Hey Jarvis, live."
+        if not gemini_live.ready():
+            return "A live call needs a Gemini key first: Home → Setup → Gemini Live voice."
+        if voice.state == "dictating":
+            await self.dictation(False, quiet=True)
+        try:
+            await call.start()
+        except gemini_live.Failed as e:
+            log.warning("live call: %s", e)
+            await self.event("voice", "Live call failed: " + str(e)[:160])
+            return "I couldn't start the live call: " + str(e)[:160]
+        voice.talking_until = max(voice.talking_until, time.time() + 0.6)   # the chime (+ his voice) isn't sent
+        await voice.start_call()
+        asyncio.create_task(self.cue(CHIME_WAV))
+        text = f"Live call with Gemini ({live.voice()} voice). Just talk; say bye to hang up."
+        await self.send_all({"type": "toast", "text": text})
+        await self.event("voice", "Live call with Gemini started")
+        return text
+
+    async def end_call(self) -> str:
+        if not call.active:
+            return "There's no live call right now."
+        await call.stop("hung up")
+        return "Call ended."
+
+    async def call_ended(self, why: str = "") -> None:
+        """LiveCall stopped (bye, hang up, quiet, Gemini dropped it): the mic goes back to "Hey Jarvis"."""
+        await voice.stop_call()
+        text = "Live call ended" + (f" ({why})" if why and why != "hung up" else "") + "."
+        await self.send_all({"type": "toast", "text": text})
+        await self.event("voice", text)
+        if why.startswith("Gemini dropped"):
+            await self.say("Sorry, Gemini dropped the call.")
+        elif why != "you said bye":            # bye: his goodbye is still playing; else a chime says it's over
+            asyncio.create_task(self.cue(CHIME_WAV))
+
+    async def call_interrupted(self) -> None:
+        await self.stop_speaking("you talked over Gemini")
+
+    async def call_turn(self, user: str, reply: str, secs: float) -> None:
+        """One exchange of a live call: shown on the phone and /admin, kept in the chats, memory and diary like a
+        spoken turn (Gemini already said it out loud)."""
+        if user:
+            await self.send_all({"type": "heard", "text": user})
+        log.info("reply [gemini call %.1fs] %r -> %r", secs, user[:120], reply[:200])
+        if reply:
+            self.last_reply = reply
+            await self.send_all({"type": "reply", "text": reply, "route": "gemini", "secs": secs})
+        if not (user and reply):
+            return
+        try:
+            brain.remember(user[:1000], reply[:1500])
+            journal.add(user, reply, "gemini")
+            import routes_chat
+            routes_chat.chat().voice_turn(user, reply, "gemini", secs)
+        except Exception:
+            log.exception("could not keep the call turn")
 
     async def _speech_worker(self) -> None:
         while True:
@@ -1594,6 +1839,10 @@ night = night_mod.Night(lambda: settings["night"], ui.night_enter, ui.night_leav
 agents = Agents(notify=ui.push_state)
 ui.agents = agents
 brain = Brain(ui)
+live = gemini_live.LiveTalk(ui, brain, lambda: settings.get("gemini") or {})   # Talks with: Gemini Live
+brain.live = live
+call = gemini_live.LiveCall(live, ui)              # "Hey Jarvis, live": a live call, no wake word until bye
+reader = gemini_live.Reader(live)                  # his other lines in the same Gemini voice (speak)
 
 
 # ---------------------------------------------------------------- ideas taken from PhoneBox
@@ -1616,20 +1865,28 @@ def _learn_changed() -> None:                    # any thread
         MAIN_LOOP.call_soon_threadsafe(lambda: asyncio.create_task(on_learned()))
 
 
-async def brain_index_loop() -> None:
-    """Keeps the Brain's meaning index (brainvec) up to date while Bionic's embedding model is loaded, so the first
-    question after an edit already has it. Never loads a model or starts Bionic itself."""
-    await asyncio.sleep(8)                     # soon after start: the first question already has meaning
+async def me_scan_loop() -> None:
+    """The Me folder (me.py): rescan projects + AI skills at start and every me.SCAN_EVERY (files only, free)."""
+    await asyncio.sleep(5)
     while True:
         try:
-            if brainvec.enabled():
-                mid, loaded = await brainvec.model()
-                if mid and loaded:
-                    facts = await asyncio.to_thread(memory_mod.load)
-                    await brainvec.sync(facts, {c["id"]: c["label"] for c in memory_mod.categories()})
+            await asyncio.to_thread(me.ensure)
+            await asyncio.to_thread(me.scan, True)
         except Exception:
-            log.debug("brain index loop", exc_info=True)
-        await asyncio.sleep(300)
+            log.exception("me scan")
+        await asyncio.sleep(me.SCAN_EVERY)
+
+
+async def chats_prune_loop() -> None:
+    """Jarvis's chats not used for settings chats.delete_after_days go (routes_chat.prune; 0 = keep them all)."""
+    await asyncio.sleep(60)
+    while True:
+        try:
+            import routes_chat
+            await asyncio.to_thread(routes_chat.prune)
+        except Exception:
+            log.exception("chats prune")
+        await asyncio.sleep(3600)
 
 
 async def learn_loop() -> None:
@@ -1799,7 +2056,8 @@ async def discord_loop() -> None:
 def apply_brain(restart: bool = False) -> None:
     """Blocking (may start the Claude process): engine + model from settings."""
     b = settings["brain"]
-    brain.engine = b.get("engine", "gemma")
+    brain.chain = models.chain(b)                  # the AI models page's order; engine = #1
+    brain.engine = b["engine"] = brain.chain[0]
     brain.set_vision((settings.get("vision") or {}).get("engine") or "claude")   # warms the eyes
     brain.local_model = b.get("local_model") or ""
     brain.groq_model = b.get("groq_model") if b.get("groq_model") in groq.MODELS else groq.DEFAULT
@@ -1826,7 +2084,9 @@ async def on_wake() -> None:
 voice = Voice(on_state=ui.voice_state, on_text=ui.heard, on_wake=on_wake, on_dictation=ui.dictated,
               on_nothing=ui.answer_nothing)
 voice.on_dict_timeout = ui.dictation_timed_out
+voice.arabic_ok = live.on                          # Gemini Live on: Arabic is heard as Arabic and goes to Gemini
 voice.on_barge = ui.stop_speaking
+voice.on_call_audio = call.send
 pc_mic = pcmic.PCMic(_sd_lock)
 voice.enabled = settings.get("talk_mode", "talk") != "type"   # Type mode: no listening
 
@@ -1975,6 +2235,31 @@ async def pc_stats_loop() -> None:
             log.exception("pc stats failed")
 
 
+async def pc_alert_loop() -> None:
+    """Warnings on the phone panel when the PC runs hot, RAM stays full or a drive is almost full (pctools.Alerts,
+    settings.pc_alerts; 2026-12-07). Every 20 s; drives every 5 min. Only the panel gets them (+ /admin's feed)."""
+    n = 0
+    while True:
+        await asyncio.sleep(20)
+        cfg = settings.get("pc_alerts") or {}
+        if not cfg.get("enabled", True):
+            pctools.alerts.check({}, [], cfg)
+            continue
+        try:
+            s = await asyncio.to_thread(pcstats.sample)
+            s["cpu_temp"] = (pcstats._dashboard or {}).get("cpu_temp")
+            disks = None
+            if n % 15 == 0:
+                disks = (await asyncio.to_thread(pcstats.dashboard))["disks"]
+            n += 1
+            for a in pctools.alerts.check(s, disks, cfg):
+                log.info("pc alert: %s: %s", a["title"], a["text"])
+                await ui.send_all({"type": "pc_alert", **a})
+                await ui.event("pc", f"{a['title']}: {a['text']}")
+        except Exception:
+            log.exception("pc alert check failed")
+
+
 # ---------------------------------------------------------------- buttons: two states + live values (deck.py)
 toggles = deck.Toggles(BUTTON_STATES_FILE)
 _deck_sent: dict = {"states": None, "vars": None}
@@ -2086,6 +2371,8 @@ async def lifespan(app: FastAPI):
     global MAIN_LOOP
     MAIN_LOOP = asyncio.get_running_loop()
     MAIN_LOOP.set_exception_handler(quiet_resets)
+    import loopwatch
+    loopwatch.start(MAIN_LOOP)              # logs what blocks the loop (it made the phone's PC sound stutter)
     await asyncio.to_thread(pcaudio.restore_after_crash)
     try:                                    # Share's old folder -> Drive's (one place, 2026-12-05)
         import share as share_mod
@@ -2094,6 +2381,13 @@ async def lifespan(app: FastAPI):
             log.info("share: moved %d shelf file(s) into the Drive folder (private links)", moved)
     except Exception as e:
         log.warning("share migrate: %r", e)
+    try:                                    # shared folders never expire (Files Q&A, 2026-12-07)
+        import drive as drive_once
+        cleared = await asyncio.to_thread(drive_once.req_never_expire)
+        if cleared:
+            log.info("drive: %d shared folder(s) never expire now", cleared)
+    except Exception as e:
+        log.warning("drive never-expire: %r", e)
     power.start(on_power)
     apply_mic()
     tasks = [
@@ -2102,12 +2396,13 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(agents.poll_loop()),
         asyncio.create_task(asyncio.to_thread(lambda: (apply_vocab(), apply_brain()))),  # apps -> vocabulary, then brain
         asyncio.create_task(pc_stats_loop()),
+        asyncio.create_task(pc_alert_loop()),
         asyncio.create_task(deck_loop()),
         asyncio.create_task(prayer_loop()),
         asyncio.create_task(reminders_loop()),
         asyncio.create_task(learn_loop()),
-        asyncio.create_task(brain_index_loop()),
-        asyncio.create_task(connections.loop(brain.organize_box, brain._tell)),   # GitHub + folders, once a day
+        asyncio.create_task(chats_prune_loop()),
+        asyncio.create_task(me_scan_loop()),
         asyncio.create_task(night_loop()),
         asyncio.create_task(mic_watch_loop()),
         asyncio.create_task(screen_keep_loop()),
@@ -2126,8 +2421,11 @@ async def lifespan(app: FastAPI):
     board.start()                               # Krisp restore left over from a crash
     try:
         import tray                             # the cloud in the Windows tray (mood, menu, phone notifications)
-        tray.start(lambda: voice.state, lambda: bool(night.active), lambda: settings.get("talk_mode", "talk"),
-                   lambda mode: asyncio.run_coroutine_threadsafe(ui.set_talk_mode(mode), MAIN_LOOP))
+        tray.start(lambda: voice.state if voice.enabled else "off", lambda: bool(night.active),
+                   lambda: settings.get("talk_mode", "talk"),
+                   lambda mode: asyncio.run_coroutine_threadsafe(ui.set_talk_mode(mode), MAIN_LOOP),
+                   lambda: {"phone": bool(ui.phone_linked), "wifi": ":" in os.environ.get("ANDROID_SERIAL", ""),
+                            "waiting": len(approvals.waiting())})
     except Exception as e:
         log.warning("tray: %r", e)
     yield
@@ -2144,6 +2442,70 @@ import mimetypes  # noqa: E402
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")   # the PC app's and Pocket's manifests (StaticFiles)
 app = FastAPI(lifespan=lifespan)
+
+
+async def _http_error(request: Request, exc: StarletteHTTPException):
+    """A 4xx with a text reason (routes_share.BadRequest: bad or missing data from a page / phone / script): the
+    {"ok": false, "text": ...} every Sanad page shows, plus FastAPI's usual "detail". Anything else as FastAPI does."""
+    if isinstance(exc.detail, str) and 400 <= exc.status_code < 500:
+        return JSONResponse({"ok": False, "text": exc.detail, "detail": exc.detail}, status_code=exc.status_code,
+                            headers=getattr(exc, "headers", None))
+    return await http_exception_handler(request, exc)
+
+
+async def _bad_json(request: Request, exc: ValueError):
+    """An endpoint that reads request.json() itself got junk (/api/ask with a cut-off body...): the sender's mistake,
+    a 400, not a crash. On a GET it can only be the hub's own file: a real error."""
+    if request.method in ("GET", "HEAD"):
+        return await _crash(request, exc)
+    log.info("bad JSON body for %s %s: %s", request.method, request.url.path, str(exc)[:120])
+    return JSONResponse({"ok": False, "text": "The request isn't valid JSON."}, status_code=400)
+
+
+async def _crash(request: Request, exc: Exception):
+    """Anything else an endpoint didn't expect: the page gets a clear JSON answer it can show (Starlette still logs
+    the traceback once in hub.log), never a bare "Internal Server Error"."""
+    return JSONResponse({"ok": False, "text": "Something went wrong on the PC. The details are in the hub log."},
+                        status_code=500)
+
+
+ERROR_HANDLERS = {StarletteHTTPException: _http_error, json.JSONDecodeError: _bad_json,
+                  UnicodeDecodeError: _bad_json, Exception: _crash}   # tests/test_bad_input.py: same on its app
+for _exc, _handler in ERROR_HANDLERS.items():
+    app.add_exception_handler(_exc, _handler)
+
+
+class TextFramesOnly:
+    """/ws/ui and /ws/admin take only the pages' text keepalive, "ping". Anything else (a binary frame made Starlette's
+    receive_text() raise KeyError and killed the page's socket) is dropped here, logged once per socket; a socket that
+    sends nothing but junk is ended (it can never spin the loop)."""
+    PATHS = frozenset(("/ws/ui", "/ws/admin"))
+    JUNK_LIMIT = 500
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "websocket" or scope.get("path", "").rstrip("/") not in self.PATHS:
+            return await self.app(scope, receive, send)
+        warned = False
+
+        async def receive_text_only():
+            nonlocal warned
+            for _ in range(self.JUNK_LIMIT):
+                msg = await receive()
+                if msg["type"] != "websocket.receive" or msg.get("text") == "ping":
+                    return msg
+                if not warned:
+                    warned = True
+                    log.info("ws %s: ignored an invalid keepalive from %s", scope["path"], scope.get("client"))
+            log.info("ws %s: ended a page that sent only junk (%s)", scope["path"], scope.get("client"))
+            return {"type": "websocket.disconnect", "code": 1008}
+
+        await self.app(scope, receive_text_only, send)
+
+
+app.add_middleware(TextFramesOnly)
 
 
 class RevalidateUIFiles:
@@ -2221,6 +2583,38 @@ class LanOnly:
 app.add_middleware(LanOnly)
 
 
+class LoopbackOnly:
+    """The AI profile is local to this PC; forwarded headers never grant access."""
+    PATHS = frozenset(('/api/brain/profile', '/api/brain/search', '/api/brain/skills', '/api/brain/skill'))
+
+    def __init__(self, app):
+        self.app = app
+
+    @staticmethod
+    def allowed(scope) -> bool:
+        client = scope.get('client')
+        try:
+            ip = ipaddress.ip_address(client[0] if client else '')
+        except ValueError:
+            return False
+        if ip.version == 6 and ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        return str(ip) in ('127.0.0.1', '::1')
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] in ('http', 'websocket') and scope.get('path', '').rstrip('/') in self.PATHS:
+            if not self.allowed(scope):
+                if scope['type'] == 'websocket':
+                    return await send({'type': 'websocket.close', 'code': 1008})
+                await send({'type': 'http.response.start', 'status': 403,
+                            'headers': [(b'content-type', b'text/plain'), (b'cache-control', b'no-store')]})
+                return await send({'type': 'http.response.body', 'body': b'Local PC only'})
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(LoopbackOnly)
+
+
 class SameOriginOnly:
     """LanOnly checks WHO connects, not which web page sent the request. Any website open in a browser on
     this PC (or on the S22) is a LAN client too, so without this it could:
@@ -2289,12 +2683,16 @@ import routes_admin  # noqa: E402
 import routes_net  # noqa: E402
 import routes_share  # noqa: E402
 import routes_remote  # noqa: E402
+import routes_chat  # noqa: E402
+import routes_models  # noqa: E402
 
 app.include_router(routes_phone.router)
 app.include_router(routes_admin.router)
 app.include_router(routes_net.router)
 app.include_router(routes_share.router)
 app.include_router(routes_remote.router)
+app.include_router(routes_chat.router)
+app.include_router(routes_models.router)
 
 
 @app.get("/pocket")
@@ -2303,7 +2701,7 @@ async def pocket(request: Request):
     routes_share.note_pocket(request)
     # ?v=<file time> like the J6 panel: the S22's WebView kept showing an old pocket.css after a fix (2026-12-05)
     html = (WEB_DIR / "pocket.html").read_text(encoding="utf-8")
-    html = re.sub(r'(src|href)="/(pocket\.js|pocket\.css|theme\.css|icons\.js)"',
+    html = re.sub(r'(src|href)="/(pocket\.js|pocket-net\.js|pocket-chat\.js|pocket\.css|theme\.css|icons\.js)"',
                   lambda m: f'{m[1]}="/{m[2]}?v={int((WEB_DIR / m[2]).stat().st_mtime)}"', html)
     return Response(html, media_type="text/html", headers={"Cache-Control": "no-store"})
 

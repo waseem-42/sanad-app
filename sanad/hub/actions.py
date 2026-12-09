@@ -355,6 +355,20 @@ def open_path(path: str) -> str:
     return f"Opened {os.path.basename(p.rstrip('\\/')) or p}."
 
 
+def open_in_code(path: str) -> str:
+    """A folder or file in VS Code (the Brain page's "Open in VS Code"). Code.exe directly, never through a shell."""
+    p = os.path.abspath(os.path.expandvars(os.path.expanduser(path)))
+    if not os.path.exists(p):
+        return f"{path} doesn't exist."
+    local = os.environ.get("LOCALAPPDATA", "")
+    for exe in (os.path.join(local, "Programs", "Microsoft VS Code", "Code.exe"),
+                os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "Microsoft VS Code", "Code.exe")):
+        if os.path.isfile(exe):
+            subprocess.Popen([exe, p], creationflags=0x08000000)
+            return f"Opened {os.path.basename(p.rstrip(chr(92) + '/')) or p} in VS Code."
+    return "VS Code isn't installed on this PC."
+
+
 def reveal_path(path: str) -> str:
     """Explorer with the file selected (Share: "Show in folder"; also for files that are never opened by a tap)."""
     p = os.path.abspath(os.path.expandvars(os.path.expanduser(path)))
@@ -362,6 +376,82 @@ def reveal_path(path: str) -> str:
         return f"{path} doesn't exist."
     subprocess.Popen(["explorer.exe", "/select,", p])
     return f"Showing {os.path.basename(p)} in its folder."
+
+
+# ---------------------------------------------------------------- /admin → PC → System tools (pctools.py, 2026-12-07)
+# The real side effects of "end task", "lower priority" and "free up space" live here so tests/conftest.py and
+# eval_jarvis.sandbox() fake them all (never a real kill or delete in a test). pctools.py decides WHAT; these do it.
+def end_processes(pids: list[int]) -> tuple[int, int]:
+    """End these processes (terminate, then kill after 3 s). Returns (ended, failed)."""
+    import psutil
+    procs = []
+    for pid in pids:
+        try:
+            p = psutil.Process(pid)
+            p.terminate()
+            procs.append(p)
+        except psutil.NoSuchProcess:
+            continue
+        except psutil.AccessDenied:
+            pass
+    gone, alive = psutil.wait_procs(procs, timeout=3)
+    for p in alive:
+        try:
+            p.kill()
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            pass
+    gone2, alive2 = psutil.wait_procs(alive, timeout=2)
+    return len(gone) + len(gone2), len(pids) - len(gone) - len(gone2)
+
+
+def set_priority(pids: list[int], low: bool) -> int:
+    """Below normal (low=True) or normal priority. Returns how many processes changed."""
+    import psutil
+    cls = psutil.BELOW_NORMAL_PRIORITY_CLASS if low else psutil.NORMAL_PRIORITY_CLASS
+    done = 0
+    for pid in pids:
+        try:
+            psutil.Process(pid).nice(cls)
+            done += 1
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            pass
+    return done
+
+
+def delete_paths(paths: list[str]) -> tuple[int, int]:
+    """Delete these files / folders for good (cleanup). Locked or in-use ones are skipped.
+    Returns (bytes freed, items skipped)."""
+    freed = skipped = 0
+    for p in paths:
+        try:
+            if os.path.isdir(p) and not os.path.islink(p):
+                def size_of(d):
+                    total = 0
+                    for root, _dirs, files in os.walk(d):
+                        for f in files:
+                            try:
+                                total += os.path.getsize(os.path.join(root, f))
+                            except OSError:
+                                pass
+                    return total
+                before = size_of(p)
+                shutil.rmtree(p, ignore_errors=True)     # files in use stay; the rest goes
+                left = size_of(p) if os.path.exists(p) else 0
+                freed += before - left
+                skipped += 1 if left else 0
+            else:
+                size = os.path.getsize(p)
+                os.remove(p)
+                freed += size
+        except OSError:
+            skipped += 1
+    return freed, skipped
+
+
+def empty_recycle_bin() -> bool:
+    """Empty every drive's Recycle Bin without Windows' own confirm box / sound."""
+    # SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND
+    return ctypes.windll.shell32.SHEmptyRecycleBinW(None, None, 0x7) in (0, -2147418113)   # S_OK, E_UNEXPECTED (=empty)
 
 
 def open_url(url: str) -> str:

@@ -11,7 +11,7 @@ and builds from them: the tool schemas (`tools()`), "what can you do" (`help_tex
 
 ADDING A FEATURE? Add (or extend) a Skill here so Jarvis can use it, and a KNOWLEDGE entry so he can explain it.
 tests/test_skills.py fails when a button action, an /admin page or a settings section is missing from here, or a
-tool has no handler in brain.Brain.call_tool. Things the user adds in the UI (buttons, My commands, soundboard
+tool has no handler in brain.Brain.call_tool. Things the user adds in the UI (buttons, soundboard
 sounds) need nothing: their current names go into the prompt (brain.Brain.system) and the tools take any name.
 """
 import re
@@ -82,7 +82,8 @@ SKILLS: list[Skill] = [
     Skill("web_search", "Apps and the PC", "Open a web search in the browser (only when the user wants to SEE "
           "results: 'search for', 'google'). To answer a question yourself use web_lookup.",
           {"query": S("string")}, ["query"], covers=("web_search",), help="search the web in Chrome",
-          examples=("search for the best pizza", "google Deadlock patch notes")),
+          examples=("search for the best pizza", "google Deadlock patch notes",
+                    "open it in the web (right after a web_lookup: opens that search)")),
     Skill("search_files", "Apps and the PC", "Find files on the PC by (part of) their name; shown on the phone.",
           {"query": S("string")}, ["query"], info=True, help="find files on the PC",
           examples=("find files named invoice",)),
@@ -207,6 +208,12 @@ SKILLS: list[Skill] = [
           help="set how much of the phone's storage Drive may use",
           examples=("let drive use all of the phone's storage", "give drive 10 GB of the phone",
                     "drive can use half the phone storage", "don't keep drive files on the phone itself")),
+    Skill("old_chats", "Me", "Delete our chats (the Jarvis chat list on the PC and phone) that nobody used for some "
+          "days: days = a number (1 = a day, 7 = a week, 30 = a month, 365 = a year), 0 = keep them forever. No "
+          "days = say the current setting.", {"days": S("integer")},
+          help="delete old chats after some days",
+          examples=("delete chats older than a week", "delete old chats after 30 days", "keep my chats forever",
+                    "how long do you keep our chats", "auto delete chats after a day")),
     Skill("phone_alerts", "AI agents", "Notifications on the user's own phone (Sanad Pocket) when Claude Code or "
           "Codex needs an answer (a permission or a question): on = true / false to turn them on or off, nothing = are "
           "they on.", {"on": S("boolean")}, [], info=True,
@@ -236,6 +243,18 @@ SKILLS: list[Skill] = [
           ["do"], info_do=("status",), help="let you control this PC from your phone or laptop",
           examples=("is remote desktop on", "who is connected to my PC", "kick everyone off remote control",
                     "turn on remote desktop", "turn off remote control")),
+    Skill("pc_health", "Apps and the PC", "Fix a slow PC / free disk space. why_slow: what slows it now; busy: "
+          "top apps; end: End task (force-quit app `name`; asks first); lower / normal: app `name`'s CPU priority; "
+          "junk: how much can be cleaned; clean: delete `what` (temp, recycle, sanad, all; asks first); big_files: "
+          "biggest files under `path` (C:\\, ~/Downloads); alerts_on / alerts_off: warn on the phone when the PC is hot, RAM or a disk full.",
+          {"do": S("string", enum=["why_slow", "busy", "end", "lower", "normal", "junk", "clean", "big_files",
+                                   "alerts_on", "alerts_off"]),
+           "name": S("string"), "what": S("string", enum=["all", "temp", "recycle", "sanad"]), "path": S("string")},
+          ["do"], info_do=("why_slow", "busy", "junk", "big_files"),
+          help="find what slows your PC, end or slow down an app, and free up disk space",
+          examples=("why is my PC slow", "end task Chrome", "kill Discord", "lower the priority of OBS",
+                    "clean up my PC", "empty the recycle bin", "how much junk can I delete",
+                    "what are the biggest files on C", "turn off PC alerts")),
     # ---------------------------------------------------------------- me (Jarvis himself)
     Skill("jarvis_status", "Me", "Your own live state and settings: which microphone you listen with, where your "
           "voice plays, your voice, your brain/model, the phone (battery, link), the PC (CPU, GPU, temps, RAM, "
@@ -293,54 +312,82 @@ SKILLS: list[Skill] = [
           help="see which AI coding agents are installed and connect them to Sanad",
           examples=("which coding agents are installed", "connect Antigravity to Sanad",
                     "add the Sanad MCP to VS Code Copilot")),
-    Skill("set_brain", "Me", "Switch what you think with: the local model (in Bionic), Groq (fast, in the cloud) "
-          "or Claude or a saved custom provider by name.", {"provider": S("string", "custom provider name"), "engine": S("string", enum=["local", "groq", "claude", "custom"]),
+    Skill("set_brain", "Me", "Switch what you think with (it becomes #1 of your AI models list): the local model "
+          "(in Bionic), Groq (fast, in the cloud) or Claude or a saved custom provider by name.", {"provider": S("string", "custom provider name"), "engine": S("string", enum=["local", "groq", "claude", "custom"]),
                                                  "model": S("string", enum=["sonnet", "haiku", "opus"])}, ["engine"],
           help="switch my brain between the local model, Groq and Claude",
           examples=("switch to Claude", "use Qwen", "switch to Groq")),
-    Skill("memory", "Me", "Your Brain: what you know about the user, in categories. remember = save one fact "
-          "(third person: 'The user's car is a Camry.') in a category (kind); titled ones (project, ability, work, "
-          "skill = steps the user teaches you, person) also get a title; saving a skill only saves it, it doesn't "
-          "run the steps. organize = the user gives you something "
-          "long or mixed to keep (a CV, notes, a list): you file it into categories yourself. recall = look up a "
-          "keyword or a category before saying you don't know. tidy = reorganize the Brain. categories = what's in "
-          "it. add_category, find_projects (their project folders), connect = read their GitHub (fact 'github') or a "
-          "folder (fact = its path) into the Brain, or sync what's connected (no fact), forget, list. restore = put "
-          "back an earlier copy of the Brain (after forgetting by mistake); backups = list the copies. history = what "
-          "you and the user said in past conversations (fact = a topic, title = when: today, yesterday, this "
-          "morning, 2026-12-01, 7 days).",
-          {"do": S("string", enum=["remember", "organize", "recall", "forget", "list", "categories", "tidy",
-                                   "add_category", "find_projects", "connect", "restore", "backups", "history"]),
-           "fact": S("string", "the fact, the steps, the text to organize, or the keyword"),
-           "kind": S("string", "category: me, rule, project, ability (their own skills), work (jobs, studies), "
-                               "skill (steps for you), person, preference, note, or one the user made"),
-           "title": S("string", "name of the project / skill / job / person, or the new category")}, ["do"],
-          info_do=("list", "recall", "categories", "backups", "history"),
-          help="remember things about you in categories, file what you give me (a CV, notes), learn your projects",
+    Skill("talk_with", "Me", "How you TALK: gemini = through Google's Gemini Live (speech to speech, its own voice, "
+          "needs the Gemini key) | sanad = your own brains and Kokoro voice. voice = a Gemini voice name (Charon, Puck, "
+          "Kore, Aoede...). Not for what you think with (set_brain).",
+          {"engine": S("string", enum=["gemini", "sanad"]), "voice": S("string", "Gemini voice name")}, ["engine"],
+          help="talk through Gemini Live or my own voice",
+          examples=("talk with Gemini Live", "use your normal voice again", "use the Puck voice on Gemini")),
+    Skill("live_call", "Me", "A live voice call with Google's Gemini Live: on = from now on the user just talks, no "
+          "wake word, Gemini answers in its voice (needs the Gemini key); off = hang up. Not talk_with (that's a setting).",
+          ON, ["on"], help="start a live call with Gemini (no Hey Jarvis needed) or hang up",
+          examples=("live", "start a live call", "go live with Gemini", "hang up the call")),
+    Skill("ai_models", "Me", "Your AI models list, tried in order when one is down or out of its limit: list = the "
+          "order and today's use; add / remove a backup (model = local, groq, claude or a saved provider's name). "
+          "To make one answer first: set_brain.",
+          {"do": S("string", enum=["list", "add", "remove"]), "model": S("string", "local, groq, claude or a name")},
+          ["do"], info_do=("list",), help="tell or change my backup AI models",
+          examples=("what are your backup models", "remove Claude from your backups", "add Groq as a backup")),
+    Skill("local_model", "Me", "Load a local AI model into the PC's GPU, or unload it to free the GPU / VRAM (\"free "
+          "the GPU\" = unload, no model). Call load/unload directly, no list first. model = its name (\"Qwen\"; load "
+          "with none = your own, unload with none = all). list = which are loaded. Not for switching what you think with (set_brain).",
+          {"do": S("string", enum=["load", "unload", "list"]), "model": S("string", "model name")}, ["do"],
+          info_do=("list",), help="load or unload a local AI model on the PC (frees the GPU)",
+          examples=("unload the local model", "load Qwen on the PC", "free the GPU memory",
+                    "which local models are loaded")),
+    Skill('ai_skills', 'AI agents', "The user's AI skill folders (SKILL.md), distinct from personal abilities and "
+          "Jarvis tools: list the library, show a skill, or install a copy into an AI profile. "
+          "target: Codex, Agents, Antigravity, or Claude (profile name). Existing copies are kept.",
+          {'do': S('string', enum=['list', 'show', 'install']), 'name': S('string', 'skill name'),
+           'target': S('string', 'AI or Claude profile label')}, ['do'], info_do=('list', 'show'),
+          help='list, read and copy your AI skills between coding agents',
+          examples=('what AI skills do I have', 'show my hyperframes skill', 'give my design skill to Codex',
+                    'copy graphify to my Claude profile')),
+    Skill("memory", "Me", "Your memory of the user (their Me folder): remember = save one fact (third person: "
+          "'The user's car is a Camry.') in a category (kind); a person or a skill (steps the user teaches you) "
+          "also gets a title; saving a skill only saves it, it doesn't run the steps. recall = look up a keyword "
+          "(a fact, a project, an AI skill) before saying you don't know. projects = their project folders (title = "
+          "one project's name for its details). scan = re-read their projects and AI skills. forget, list, "
+          "categories = what you know, in short. restore = put back the copy from before the last change; backups = "
+          "list the copies. history = what you and the user said in past conversations (fact = a topic, title = "
+          "when: today, yesterday, this morning, 2026-12-01, 7 days).",
+          {"do": S("string", enum=["remember", "recall", "projects", "scan", "forget", "list", "categories",
+                                   "restore", "backups", "history"]),
+           "fact": S("string", "the fact, the steps, or the keyword"),
+           "kind": S("string", "category: me, rule, work (jobs, studies, abilities), preference, person, "
+                               "skill (steps for you), note"),
+           "title": S("string", "a person's / skill's name, a project's name, or when (history)")}, ["do"],
+          info_do=("list", "recall", "projects", "categories", "backups", "history"),
+          help="remember things about you, and know your projects and AI skills",
           top=True, examples=("remember that my favorite game is Deadlock", "what do you remember", "forget my car",
                               "save a skill called morning setup: open Discord, then Spotify",
-                              "what do you know about my project Safi", "learn my projects",
+                              "what do you know about my project Safi", "what projects do I have",
+                              "scan my projects again",
                               "put this in your brain: I worked at STC as a network engineer from 2019 to 2022",
-                              "tidy up your brain", "what categories are in your brain",
-                              "make a category called Health", "connect my GitHub to your brain",
                               "restore your brain", "undo forgetting everything",
                               "what did we talk about yesterday", "when did I ask you about the router")),
     Skill("dictation", "Me", "Typing mode: everything the user says next is typed at the cursor until they say "
-          "stop (when they want to type their OWN words by voice).", ON, ["on"], covers=("dictation",),
-          help="typing mode: type what you say", examples=("type", "type in Arabic", "stop typing")),
+          "stop. Types lowercase text without periods.", ON, ["on"], covers=("dictation",),
+          help="voice typing: type what you say while the Windows tray shows a green keyboard",
+          examples=("type", "type in Arabic", "stop typing")),
     # ---------------------------------------------------------------- phone panel
     Skill("webcam_mode", "Phone panel", "The phone's camera as the PC's webcam (on) or back to the panel (off). "
           "Never for videos or music.", ON, ["on"], covers=("webcam_mode",), help="use the phone as a webcam",
           examples=("webcam on", "close the webcam")),
+    Skill("panel_buttons", "Phone panel", "Show (on) or hide (off) the button grid on the phone panel; hidden = AI "
+          "sessions, Claude usage, now playing and Jarvis get the whole screen.", ON, ["on"],
+          help="show or hide the buttons on the phone panel",
+          examples=("hide the buttons on the phone", "show the phone buttons again", "turn off the panel buttons")),
     Skill("night_mode", "Phone panel", "Night mode for the phone panel (user going to sleep / waking up).", ON,
           ["on"], help="switch night mode", examples=("good night", "good morning")),
     Skill("press_button", "Your own", "Press one of the user's phone panel buttons by its label (listed in the "
           "instructions).", {"label": S("string")}, ["label"], help="press your phone buttons by name",
           examples=("press the movie time button",)),
-    Skill("run_command", "Your own", "Run one of the user's own commands (listed in the instructions) by name, "
-          "when what they said means one of them but not word for word.",
-          {"name": S("string"), "words": S("string", "words for its * part")}, ["name"],
-          help="run your own commands from My commands", examples=("(whatever you set up in My commands)",)),
     # ---------------------------------------------------------------- AI agents
     Skill("ai_status", "AI agents", "What each AI agent (Claude Code sessions, Codex) is doing right now.",
           info=True, help="say what Claude Code and Codex are doing", examples=("Claude status",)),
@@ -381,15 +428,24 @@ def is_info(name: str, args: dict | None = None) -> bool:
 # wants every page and every settings section here.
 ADMIN = "the admin page (localhost:8765/admin on the PC, or the PC's address with :8765 from a phone at home)"
 KNOWLEDGE: list[dict] = [
+    {'topic': 'AI skills library', 'tab': 'brain',
+     'words': 'ai skills library skill.md codex claude profiles agents antigravity copy install share hyperframes graphify',
+     'text': 'Admin > Brain > AI skills lists your SKILL.md folders from coding agents and projects, groups '
+             'copies and shows where they live. Open a skill to read its instructions and file list, or copy '
+             'it to another installed AI profile. Replacing an existing copy requires overwrite and backs it '
+             'up first. Local MCP clients can list and read the skills through sanad_skills and '
+             'sanad_skill. Say: what AI skills '
+             'do I have, show my hyperframes skill, or give my design skill to Codex.'},
     {"topic": "setup", "tab": "setup", "settings": ["setup", "updates"],
      "words": "setup set up install first start begin checklist steps get started onboarding new phone brain key "
               "groq voices ffmpeg autostart update updates version new release",
-     "text": "Home → Setup is the checklist for a new Sanad: plug in the desk phone with USB debugging on, open the "
-             "panel on it, give Jarvis a brain (paste a free Groq key, a local model in LM Studio, or Claude Code), "
-             "pick the microphone, Jarvis's voice files, ffmpeg, and start with Windows; then optional extras (prayer "
-             "city, Sanad Pocket on your main phone, remote password, Tailscale, Claude Code on the panel, webcam). "
-             "Each step has a button that does it or opens the right page. It opens by itself until the required "
-             "steps are done. Updates: the installed app checks GitHub once a day and shows 'Sanad X is out · Update "
+     "text": "Home → Setup starts with three steps: Connect (plug in the desk phone with USB debugging on; if it waits, "
+             "unlock the phone and tap Allow), Open (the panel on the phone) and Try (press any button on the panel). "
+             "Everything else is optional: the Voice assistant group (Jarvis's brain: a local model, a free Groq key, "
+             "Claude Code or a custom provider; the microphone; his voice files; ffmpeg) and Extras (start with "
+             "Windows, Sanad Pocket on your main phone, prayer city, remote password, Tailscale, AI agents, router, "
+             "webcam). The big Next button always shows the one thing to do now. "
+             "Updates: the installed app checks GitHub once a day and shows 'Sanad X is out · Update "
              "now'. Say: 'what's left to set up', 'check for updates', 'update Sanad'."},
     {"topic": "github", "tab": "system", "words": "github git upload push backup back up update updates pull sync "
              "repo repository code version", "text": "Sanad's code lives in your private GitHub repo "
@@ -418,31 +474,42 @@ KNOWLEDGE: list[dict] = [
              "admin prompts. It doesn't open on the PC itself (its screen would show inside itself, again and "
              "again): use it from the phone or another computer. No other app is needed (RustDesk was removed). Say 'is remote desktop on', 'who is connected to my PC', 'kick everyone off remote control', "
              "'turn remote desktop off'. I never say the password out loud."},
-    {"topic": "system monitor", "tab": "system", "words": "system pc cpu gpu ram temperature processes disks usage free space storage",
-     "text": "Admin → PC → System shows live PC load, temperatures where available, free space on every drive (and on the phone's own storage and SD card, read over USB) and busy processes. "
-             "Ask 'how hot is the GPU' or 'what processes are using the PC'."},
-    {"topic": "skills and MCP", "tab": "skills", "words": "skills mcp servers tools claude code project examples",
-     "text": "Admin → Jarvis → More → Skills lists Jarvis tools and example phrases, project Claude Code skills and configured MCP servers. "
-             "Ask 'what MCP servers are configured'."},
-    {"topic": "brain", "tab": "brain", "words": "brain galaxy memory box categories cv "
-             "skills projects rules people know about me",
-     "text": "Admin → Brain (its own section in the menu) shows everything I know about you as a galaxy: About me, Rules, Projects, Skills you "
-             "taught me, People, Likes and Notes, plus my tools. Click a star to read, edit or forget it; Add saves a "
-             "new one; Find my projects adds your project folders with their README. "
-             "The Box on that page: drop files (PDF, Word, text) or paste anything (your CV, notes) and "
-             "I file every piece into the right category myself, making new categories when nothing fits; each drop "
-             "shows what I did, with Undo. Tidy up reorganizes the whole Brain (also undoable). You can make, "
-             "rename and delete your own categories. Who sorts the Box: Claude Sonnet, or the local model so "
-             "nothing leaves the PC (the Box card's setting). Ask 'what do you know about me' or "
-             "'what categories are in your brain'. Connections (the card under the Box): GitHub (I read your profile, "
-             "every repo you own (description, README, languages) into Projects and the languages into My skills, "
-             "through the gh login already on this PC, no AI, again once a day; each sync is a Box item with Undo) "
-             "and folders on this PC (new or changed files go into the Box and I file them, 12 a sync, once a "
-             "day). Say 'connect my GitHub', 'add the folder D:\\Docs\\CV to your brain' or 'sync your brain'."},
-    {"topic": "admin page", "tab": "overview", "words": "admin page settings website overview dashboard where",
-     "text": f"Everything is set up in {ADMIN}. It has seven sections: Home (activity, AI "
-             "sessions, health, upcoming prayer and reminders, quick actions), Buttons (the phone's button grid), Jarvis (Talk & settings, Apps & words, "
-             "My commands; More: Skills), Brain (everything I know about you, the Box), Phone (Phone, Screensaver, Prayer, Webcam), Files (one page: the shelf with your phone, links, shared folders) and PC "
+    {"topic": "system monitor", "tab": "system", "settings": ["pc_alerts"],
+     "words": "system pc cpu gpu ram temperature processes apps disks usage free space storage slow lag end task kill "
+              "priority clean cleanup junk temp recycle bin big files alerts warning hot full",
+     "text": "Admin → PC → System is the PC's tool page: live load, temperatures, free space on every drive (and the "
+             "phone's storage and SD card over USB). 'Why is it slow?' names what's slowing the PC from the live numbers. "
+             "Apps (grouped: one row per app) can be ended (End task) or set to low priority so a game gets the CPU first; "
+             "Windows and Sanad's own processes are protected. Free up space shows sizes first, then cleans Windows temp "
+             "files older than a day, the Recycle Bin and Sanad's own junk (old logs, dumps, caches). Big files lists "
+             "the biggest folders and files in a folder or drive (it never deletes; Show opens it in Explorer). "
+             "Alerts: the phone panel warns when the CPU/GPU is hot (85°C), RAM is 90% full for 2 min, or a drive has "
+             "under 10 GB free; the limits are on the same page (settings pc_alerts). Say 'why is my PC slow', "
+             "'end task Chrome', 'lower OBS's priority', 'clean up my PC', 'biggest files on C', 'turn off PC alerts'. "
+             "When I end an app or clean, you confirm on the phone or say yes."},
+    {"topic": "skills and MCP", "tab": "brain", "words": "skills mcp servers tools claude code project examples",
+     "text": "Admin → Brain → AI skills shows every AI skill in your Claude, Codex and Agents profiles and projects. "
+             "Ask 'what MCP servers are configured' or 'what can you do'."},
+    {"topic": "brain", "tab": "brain", "words": "brain galaxy me folder structure memory projects skills ai "
+             "agents know about me profile mcp scan constellations stars conversations reminders tasks",
+     "text": "Admin → Brain (its own section in the menu) is you, drawn as a galaxy: Me (About me, Rules for AIs, "
+             "Work and abilities, Likes, People, Steps you taught me, Notes), Projects (every folder in your projects "
+             "folder), AI skills (every SKILL.md in your Claude, Codex and Agents profiles and in your projects), our "
+             "Conversations, and Plans (reminders, tasks). Lines join related stars (a project and its "
+             "skills, a talk that names a project). Search, then Enter jumps from match to match. Click a star: Read "
+             "its file (a project's Folder structure.md or README, a skill's SKILL.md), Copy for an agent, Open the "
+             "folder or open it in VS Code; a Me star can be edited or forgotten there, and Add saves a new one. "
+             "All of it is also plain files in sanad/me, in your Folder structure format, so any AI can read you "
+             "for free: Folder structure.md (who you are, your rules, where everything is), projects.md and "
+             "skills.md. A project with its own Folder structure.md shows its idea, stage and next step; one "
+             "without shows its README line and languages (no map yet). The scan reads files only (no AI, free) "
+             "at start, every 6 hours, on Scan again, or when you say 'scan my projects again'. Other AIs on this "
+             "PC can also ask through Sanad's MCP tools sanad_profile and sanad_brain_search."},
+    {"topic": "admin page", "tab": "overview", "words": "admin page settings website overview dashboard where home gadgets widgets",
+     "text": f"Everything is set up in {ADMIN}. It has seven sections: Home (gadgets: an Ask bar "
+             "with Ask, Say and Show-on-the-phone and my last answer under it, a clock with the next prayer, Phone "
+             "battery, Upcoming reminders and timers, AI sessions, Quick actions and Health), Buttons (the phone's button grid), Jarvis (Chat: our "
+             "chats; Settings: my brain, voice, hearing, word fixes and chat history), Brain (you as a galaxy: facts, projects, AI skills), Phone (one page: phone screen, screen and night mode, battery, and an On the phone panel card with tabs Panel (a clickable preview to show or hide its extras), Screensaver and Prayer; plus Webcam), Files (one page: the shelf with your phone, links, shared folders) and PC "
              "(System, Network, Remote; More: Logs). The top bar shows one connection summary ('All connected' or what needs a "
              "look); clicking it shows hub, phone, panel, Pocket, Tailscale and brain status."},
     {"topic": "outside the home", "tab": "overview", "words": "outside away remote abroad tailscale vpn mobile data "
@@ -455,25 +522,58 @@ KNOWLEDGE: list[dict] = [
              "an action (open an app, website, keys, type text, media, volume, webcam, soundboard, several steps), "
              "a colour, a voice phrase, folders, long press and on/off buttons. Say the button's label: 'press the "
              "X button'."},
-    {"topic": "Jarvis settings", "tab": "voice", "settings": ["brain", "tts", "reply_display", "wake_sound"],
-     "words": "jarvis settings brain model voice qwen claude local bionic chat conversation", "text": "Admin → "
-             "Jarvis: the conversation, what I think with (the local model in Bionic, Groq in the cloud, or Claude), "
-             "my voice (Kokoro voices) and loudness, the microphone, memory and typing settings. Say 'switch to "
-             "Claude', 'switch to Groq' or 'use the local model'."},
-    {"topic": "custom AI providers", "tab": "voice", "settings": ["brain"], "words": "custom endpoint openrouter ollama together gemini api url provider",
-     "text": "In Jarvis → Brain, add a custom provider by name, API base URL, model ID and optional key. Save, test, then pick its name under Thinks with. Say switch to my custom provider followed by its name. Local and Claude are backups."},
-    {"topic": "AI agent connections", "tab": "skills", "words": "installed coding agents antigravity copilot hooks integration",
-     "text": "Skills & MCP → AI agents detects Claude Code, Codex, Antigravity and VS Code Copilot. Connect activity or add Sanad MCP. Permissions can be answered on the phone for Claude Code."},
+    {"topic": "Gemini Live", "tab": "jsettings", "settings": ["gemini"],
+     "words": "gemini live google charon puck kore aoede natural conversation speech-to-speech talks with key arabic",
+     "text": "Jarvis → Settings → Brain → Talks with: Gemini Live makes me talk through Google's Gemini Live: it hears "
+             "you itself and answers in its own voice (30 voices under Jarvis → Settings → Voice, ▶ to hear one), in English or "
+             "Arabic, and it can still use all my tools. Hey Jarvis and quick commands stay instant and local, and "
+             "everything else I say (quick answers, 'Yes?', reminders) is in that same Gemini voice too. "
+             "What you say goes to Google. It needs a Gemini key (free at aistudio.google.com): Home → Setup → "
+             "Gemini Live voice. If Gemini fails, my normal brains and voice answer. Say 'talk with Gemini Live', "
+             "'use your normal voice again' or 'use the Puck voice'."},
+    {"topic": "live call", "tab": "jsettings", "settings": [],
+     "words": "live call gemini live conversation chat freely no wake word without hey jarvis hang up bye go live",
+     "text": "Say 'Hey Jarvis, live' (or 'start a live call') and we're on a live call through Gemini Live: you just "
+             "talk, no 'Hey Jarvis' before each sentence, and I answer in Gemini's voice (English or Arabic) with all "
+             "my tools. Say 'bye' or 'hang up' to end it; a minute of quiet ends it too, and so does the mic button on "
+             "the phone or Hang up in Jarvis → Settings → Brain → Talks with. While I talk the mic is paused; say "
+             "'Jarvis' to cut me off. It needs the Gemini key (Home → Setup → Gemini Live voice) and listening on. "
+             "What you say in the call goes to Google."},
+    {"topic": "AI models", "tab": "jsettings", "settings": ["brain", "tts", "vision"],
+     "words": "ai models model list order chain backup backups helpers fallback rate limit limited api add an api key "
+              "service openrouter gemini openai deepseek mistral ollama lm studio jan vllm local scan voice voices hear",
+     "text": "Admin → Jarvis → Chat: the top shows what I think with now (Switch picks another, Hear him plays "
+             "my voice). Jarvis → Settings → Brain shows the simple choices on top: Thinks with (Switch), Talks with "
+             "(Sanad voice or Gemini Live) and Sees the screen with. Everything else is under Advanced: my list of models "
+             "tried in order (#1 answers; when it's down or out of its limit the next one does; Claude Haiku is the last "
+             "resort) with today's use and Ready or Rate limited, All models, Add an API (pick a service, paste the key, "
+             "Load models, Test, Add), Local model (the Bionic model, load/unload, and other apps found: Ollama, LM Studio, "
+             "llama.cpp, vLLM, Jan; Use = it answers first) and Cloud models (the Groq and Claude model). Settings → Voice → "
+             "His voice: my Kokoro voices, or Gemini's voices while I talk with Gemini Live. Say 'switch to Groq', 'what are your backup models' or 'remove Claude from your "
+             "backups'."},
+    {"topic": "Jarvis settings", "tab": "jsettings", "settings": ["reply_display", "wake_sound"],
+     "words": "jarvis settings talk chat conversation listening chime microphone voice output loudness typing "
+              "load unload gpu memory gear drawer", "text": "Admin → Jarvis has two pages (pills at the top): Chat (our chats, the same "
+             "as on the phone) and Settings: Brain (what I think and talk with), Voice (my voice, where and how loud I "
+             "speak, answers on the phone), Hearing (listening for Hey Jarvis, the chime, the microphone, typing mode) "
+             "and Words (fixes for words I mishear). The ⚙ on the Chat page opens Settings too. Loading and unloading "
+             "a local model (its GPU memory): say 'load Qwen', 'unload the local model' or 'free the GPU', or use the "
+             "switch next to each local model in the chat's model picker. A loaded model unloads by itself after the "
+             "idle minutes in Jarvis → Settings → Brain → Advanced → Local model."},
+    {"topic": "custom AI providers", "tab": "jsettings", "settings": ["brain"], "words": "custom endpoint openrouter ollama together gemini api url provider",
+     "text": "In Jarvis → Settings → Brain press Add an API: pick the service, paste the key, Load models, pick one, Test, Add. It joins the end of my list as a backup; press Use on it under Advanced → All models to make it answer first, or say switch to my custom provider followed by its name."},
+    {"topic": "AI agent connections", "tab": "setup", "words": "installed coding agents antigravity copilot hooks integration",
+     "text": "Home → Setup → AI agents detects Claude Code, Codex, Antigravity and VS Code Copilot. Connect activity or add Sanad MCP. Permissions can be answered on the phone for Claude Code."},
     {"topic": "Groq", "tab": "voice", "settings": ["brain"], "words": "groq grok cloud fast brain gpt oss qwen "
              "limit rate free api key model",
-     "text": "Groq is a fast cloud brain (about 1 second per answer, no GPU use on the PC): admin → Jarvis → Talk & settings → Brain → "
-             "Thinks with → Groq, then pick GPT-OSS 120B, Qwen 3.8 27B or GPT-OSS 20B. Or say 'switch to Groq'. "
+     "text": "Groq is a fast cloud brain (about 1 second per answer, no GPU use on the PC): admin → Jarvis → Settings → Brain → "
+             "Use on Groq (or Switch), and its model (GPT-OSS 120B, Qwen 3.8 27B or GPT-OSS 20B) under Advanced → Cloud models. Or say 'switch to Groq'. "
              "What you say goes to Groq's servers. The free plan allows about one question per minute per model: "
-             "when the picked model is out, the other Groq models answer, then the local model if Bionic is open, "
-             "else Claude. Ask 'what model are you using' or 'how's your brain' to check. The key is in "
+             "when the picked model is out, the other Groq models answer, then the next model in my AI models "
+             "list. Ask 'what model are you using' or 'how's your brain' to check. The key is in "
              "sanad/groq.key on the PC."},
     {"topic": "microphone", "settings": ["mic", "pc_mic_device"], "words": "mic microphone listen hear fifine "
-             "record input", "text": "I listen through the phone's mic or a PC microphone: admin → Jarvis → Talk & settings → Voice & typing → "
+             "record input", "text": "I listen through the phone's mic or a PC microphone: admin → Jarvis → Settings → Hearing → "
              "Microphone, or say 'listen with the PC mic' / 'use the phone mic'. Ask 'which mic are you using' to "
              "check. A mic plugged in later needs a hub restart."},
     {"topic": "speaker and voice", "settings": ["speaker", "audio_device", "voice_volume", "voice_volume_phone",
@@ -492,15 +592,10 @@ KNOWLEDGE: list[dict] = [
      "text": "Tap the Cloud on the desk panel to toggle listening or stop dictation. The Cloud reacts to listening, "
              "thinking or speaking. The reply shows which brain answered. When you ask me to look at the PC screen, "
              "the panel says 'Looking at the screen' until the look finishes."},
-    {"topic": "apps and words", "tab": "apps", "settings": ["jarvis"], "words": "apps nickname nicknames words "
-             "correction corrections misheard hide app spelling", "text": "Admin → Jarvis → Apps & words: every app I can "
-             "open, hide apps, nicknames ('the editor' = DaVinci Resolve), extra words for speech recognition, and "
-             "corrections for words I keep mishearing. In the Jarvis chat, the Fix button on a misheard sentence "
-             "starts a correction."},
-    {"topic": "my commands", "tab": "cmds", "words": "my commands command own custom phrase steps routine macro "
-             "shortcut automation", "text": "Admin → Jarvis → My commands: your own phrases that run steps (open apps, "
-             "keys, websites, say something, wait, press a button, another command). A * catches words: 'play * "
-             "on youtube'. They run instantly, before the AI."},
+    {"topic": "word fixes", "tab": "jsettings", "settings": ["jarvis"], "words": "apps nickname nicknames words "
+             "correction corrections misheard hide app spelling fix", "text": "I find the apps on this PC by myself "
+             "(from the Start menu). For a word I keep mishearing: Jarvis → Settings → Words (what I heard → what you "
+             "meant), or press Fix on that line in the Jarvis chat."},
     {"topic": "screensaver", "tab": "saver", "settings": ["screensaver"], "words": "screensaver saver gif "
              "picture video clock idle burn dvd bounce drift", "text": "Admin → Phone → Screensaver: GIFs, pictures or videos on the "
              "phone when it's idle. Say make the phone screensaver bounce like a DVD or set it to drift. It has an optional clock, date and next prayer. It stays away while an AI is "
@@ -509,9 +604,11 @@ KNOWLEDGE: list[dict] = [
      "text": "The phone's camera can be the PC's webcam through OBS Virtual Camera: say 'webcam on' / 'webcam "
              "off', or use admin → Phone → Webcam (preview, resolution)."},
     {"topic": "phone", "tab": "phone", "settings": ["phone", "phone_ui", "power", "onair_ignore"],
-     "words": "phone battery charging brightness screen storage acc stats panel header now playing on air",
+     "words": "phone battery charging brightness screen storage acc stats panel header now playing on air buttons grid layout",
      "text": "Admin → Phone: the phone's battery (charging stays between 60 and 80 percent), storage, brightness, "
-             "screen on/off, night mode schedule, what the panel shows (PC stats, now playing, on air). The phone "
+             "screen on/off, night mode schedule, what the panel shows (buttons, PC stats, now playing, on air). With the "
+             "buttons off the panel reorganizes: AI sessions on one side, Claude usage, now playing, PC stats and "
+             "Jarvis on the other. The phone "
              "screen turns off when the PC sleeps or shuts down."},
     {"topic": "night mode", "settings": ["night"], "words": "night sleep good night morning dim schedule bed",
      "text": "Say 'good night' (panel off or dimmed) and 'good morning' (weather and next prayer). A schedule is "
@@ -523,35 +620,68 @@ KNOWLEDGE: list[dict] = [
     {"topic": "network", "tab": "network", "settings": ["router"], "words": "network wifi router block device internet blocked "
              "websites sites parental ports port forward game server minecraft", "text": "Admin → PC → Network: block "
              "Wi-Fi devices (router login), blocked websites, and open ports for game servers (Minecraft and others) "
-             "through UPnP without a password. Say set my router address to its IP. Device and site controls need compatible Huawei HG8145 firmware."},
+             "through UPnP without a password. Say set my router address to its IP. Device and site controls need compatible Huawei HG8145 firmware. "
+             "The same page is on the phone: Sanad Pocket → Network tab (Devices, Websites, Ports), using the PC's router login."},
     {"topic": "sanad pocket", "tab": "share", "words": "shelf my phone pocket s22 note notes clipboard transfer "
              "between mobile tray send pc photo photos picture pictures", "text": "Admin → Files (and the tray cloud → "
              "Share shelf): Share and Drive are one place. Files and notes between this PC and your phone, and every file can "
-             "also get a link for other people: a file sent to your phone is private (only you see it) until you pick Get link. "
-             "On the PC drop files in the box at the top of the Files page or paste a file or copied image there. Failed uploads have a Retry button. To send text, "
-             "type a note or link, or press Send clipboard. On the phone, the Sanad Pocket app (its name on the phone is just "
+             "also get a link for other people. On the PC: one box at the top of the Files page: drop, click to choose or "
+             "paste files there (or drop them anywhere on the page). Every file is private (only you and Sanad Pocket see it) "
+             "until you pick Get link. Failed uploads have a Retry button. To send text, press Note: type a note or link, or "
+             "press Send clipboard. On the phone, the Sanad Pocket app (its name on the phone is just "
              "Sanad; install it once from http://<this PC>:8765/pocket.apk, after that it updates itself: when the PC has "
              "a newer build it asks Update now, or ⋮ → Check for update; it finds the PC on the Wi-Fi by itself, remembers the home and "
              "the Tailscale address and switches between them, and shows up in Android's Share menu) or the page "
-             "http://<this PC>:8765/pocket sends photos, files and notes the other way. Use Send files, then Open on PC "
-             "after the upload or Retry if it fails. The top status shows LAN or Tailscale. The loaded page can show "
-             "its last shelf listing offline; files and notes need a connection. Pocket has a Control tab: Ask Jarvis, media "
-             "keys and your buttons; its Files tab is the shelf and Drive together (see drive). Files land in sanad/drive. 'Clear the shelf' removes the notes and the files sent through the shelf (to the trash), never the files uploaded with links. Say: 'did my phone send anything', 'open the file "
+             "http://<this PC>:8765/pocket sends photos, files and notes the other way (Send files to your PC, Note). "
+             "The links to open Pocket and the APK download are in Admin → Home → Setup → Sanad Pocket. The top status shows "
+             "LAN or Tailscale. The loaded page can show its last listing offline; files and notes need a connection. Pocket "
+             "has a Jarvis tab (a typed chat with me, see 'pocket chat'); the ✦ button at the top opens Claude & Codex (their requests and sessions; a banner shows when one waits for you); a Network tab (the same as Admin → PC → Network: Wi-Fi devices, blocked websites, open ports); its Files tab looks like Admin's Files page (see "
+             "drive). Files land in sanad/drive. To delete several at once, tick their boxes and press Delete (files go to "
+             "the trash). 'Clear the shelf' (by voice) removes the notes and the files sent through the shelf (to the trash), "
+             "never the other Drive files. Say: 'did my phone send anything', 'open the file "
              "my phone sent', 'send my clipboard to my phone'. Programs and scripts are only shown in their folder, "
              "never run by a tap. The Sanad cloud in the Windows tray shows Jarvis's mood and pops a notification "
              "when the phone sends something; Start menu → Sanad opens this page as an app."},
+    {"topic": "pocket chat", "settings": ["chats"], "words": "type typing chat text message write talk jarvis phone s22 pocket model models "
+             "claude opus sonnet haiku groq local qwen bionic provider pick choose switch photo picture image attach file "
+             "mic microphone new conversation conversations history old chats rename delete search retry actions load unload "
+             "switch gpu pc same both hey jarvis chats auto delete old chats after days week month forever keep clean up rooms",
+     "text": "Our chats are the same on the PC (Admin → Jarvis, the list on the left) and on the phone (Sanad "
+             "Pocket's Jarvis tab, ☰), laid out like the Claude app: old chats, search, rename, delete. What you say "
+             "with Hey Jarvis is kept there too, one 'Hey Jarvis' chat per day. Type to me instead of talking. Pick any model the PC can use with the model button next to send (each "
+             "has a line about it): every local model in Bionic (one that isn't loaded "
+             "loads on the PC first), Claude Haiku, Sonnet or Opus (your subscription), Groq, or your own providers "
+             "(Admin → Jarvis → Settings → Brain → Add an API); each local model there has a switch that loads it on the PC "
+             "or unloads it (frees the GPU). That pick is for the phone chat only: by voice I keep "
+             "using Admin → Jarvis → Settings → Brain. My answers appear as text on the phone, written in as they come (Stop "
+             "ends one), never spoken, with Copy, Retry (writes the last answer again) and the model and how long it "
+             "took under each. PC actions (the + button under the message box) is off at first: then I only look things up (weather, the web, maths, this manual); turn it on and I can open apps, "
+             "change the volume and everything else I do by voice. You can attach a photo (for Claude or a local model "
+             "with vision) or a text file, and the mic button (Pocket 1.9 or newer) records you and the PC's Whisper "
+             "writes it down. Every chat is kept on the PC: ☰ at the top left lists your old chats by day, with search; "
+             "⋯ or the chat's title renames or deletes one; the pen button starts a new chat. Old chats can delete "
+             "themselves: Admin → Jarvis → Settings → Chats → Delete chats not used for (Never, a day, a week, "
+             "30 days, 90 days, a year), or tell me 'delete chats older than a week'. An answer keeps going when "
+             "the phone sleeps. Claude & Codex (the old Control tab) is the ✦ button at the top of Pocket (not in "
+             "the chat list any more); media keys and buttons are on the desk phone and in Admin."},
     {"topic": "drive", "tab": "share", "settings": ["drive"], "words": "drive share file files link upload "
              "download send receive folder card storage friend someone pocket phone", "text": "To give a file to a friend or anyone "
-             "else, give it a link: Admin → Files (Share and Drive are one page): Get link on any file, Upload with links, share "
-             "files with download links that work outside the house, make shared folders people can upload to, and keep files on the phone "
-             "or its memory card. How much of the phone's own storage Drive may use: Files → Settings → Phone storage "
-             "(setting drive.phone_gb: \"auto\" = half of the phone, \"all\" = all of it, keeping 1 GB free for the phone, "
-             "or any number of GB up to the phone's size; the memory card is always used in full). On the phone, Sanad Pocket's Files tab: every file with Get link / Copy link, your shared folders, Open "
+             "else, give it a link: Admin → Files (one simple page since 2026-12-07): one drop box at the top, then the Files "
+             "list; every new file is private until Get link. Each file row has Preview (eye), Download, Get link / Copy link "
+             "and Delete; ⋯ has the rest (how long the link works, its password, New link, Make private, Move to phone / PC, "
+             "Open on PC, Show in Explorer). Tick boxes + Delete remove several at once. Below the list, Shared folders and "
+             "Trash are folded (click to open). Shared folders are links people can upload to (and browse if you allow "
+             "it); they never expire: delete the folder to stop one. New shared folder asks a name, where it's kept (PC or "
+             "phone), how much it can hold, a password (optional) and whether they can browse & delete. Links work outside "
+             "the house. The gear (top right, next to the status line) has Drive's settings: links on/off, connection, "
+             "port and test, where new uploads are kept (This PC / Phone), and how much of the phone's own storage Drive "
+             "may use (setting drive.phone_gb: \"auto\" = half of the phone, \"all\" = all of it, keeping 1 GB free for the phone, "
+             "or any number of GB up to the phone's size; the memory card is always used in full). On the phone, Sanad "
+             "Pocket's Files tab is the same: Send files to your PC, Note, one list (also the files kept on the desk phone) "
+             "with Preview / Save / Get link or Copy link / Delete and ⋯ (Open on the PC), tick boxes + Delete, and "
+             "Shared folders folded below with New shared folder (makes the link and copies it) and Open "
              "(opens it inside the Sanad app with Close and Browser at the top, no password asked; downloads go to the "
-             "phone's Downloads), Copy link (with its password), Upload and get links, "
-             "and New shared folder (makes the link and copies it); its Keep on switch (This PC / Phone) picks where new "
-             "uploads and shared folders keep their files, like Admin's 'Kept on this PC / Kept on the phone' (Phone is "
-             "greyed out while the desk phone isn't connected). On a shared folder's page, whoever has the link can browse, make folders, preview, "
+             "phone's Downloads). On a shared folder's page, whoever has the link can browse, make folders, preview, "
              "download, delete (with undo) and give folders a color (⋮ or the palette button → Folder color). "
              "Download all (next to search) or a folder's download button / ⋮ → Download folder gets the whole "
              "folder as one .zip that starts at once. Videos and music play in the page's player: it carries on "
@@ -569,25 +699,26 @@ KNOWLEDGE: list[dict] = [
     {"topic": "tasks", "words": "task tasks todo to-do list done complete", "text": "Say 'add a task ...', "
              "'list my tasks', 'complete task 2'. Tasks are kept on the PC and numbered."},
     {"topic": "memory", "settings": ["memory"], "words": "memory remember forget learn learned facts know about "
-             "me skill skills teach project projects rule rules", "text": "Say 'remember that ...', 'what do you "
-             "remember', 'forget ...'. Teach me a skill: 'save a skill called movie night: dim the lights, open "
-             "Netflix', then 'do movie night'. 'Learn my projects' adds your project folders. Rules ('always answer "
-             "short') are kept in every answer. 'Put this in your brain: …' files long things (a CV, notes) into "
-             "categories; 'tidy up your brain'; 'what categories are in your brain'; 'make a category called "
-             "Health'. I can also learn facts from our talks: 'learn on your own', 'ask me "
-             "first' or 'stop learning'. Admin → Brain shows and edits all of it. With every question I look in my "
-             "Brain for what matches it by words and by meaning (Bionic's embedding model; words only when it's "
-             "closed), so I know your projects, people and jobs without you asking me to look. A new fact like "
-             "'I live in Jeddah' replaces the old city instead of keeping both. I back the Brain up every day and "
-             "before big changes: 'restore your brain' or 'undo forgetting everything' puts the last copy back; "
-             "Admin → Brain → Backups lists them, and Export / Import moves the whole Brain as a file. I also keep a "
-             "diary of our conversations for 60 days, only on this PC: 'what did we talk about yesterday', 'what "
-             "did I ask you this morning', 'when did I ask you about the router'; 'clear our conversation "
-             "history' empties it (also Admin → Brain → Recall & backups → Conversations: search, turn off, clear)."},
+             "me skill skills teach project projects rule rules restore backup diary history",
+     "text": "Say 'remember that ...', 'what do you remember', 'forget ...'. Teach me a skill: 'save a skill "
+             "called movie night: dim the lights, open Netflix', then 'do movie night'. Rules ('always answer "
+             "short') are kept in every answer. 'What projects do I have', 'tell me about my project Safi' and "
+             "'scan my projects again' use the scan of your projects folder. 'Put this in your brain: …' saves "
+             "each sentence as its own fact. Everything I know about you is the file sanad/me/Folder structure.md "
+             "(you can edit it by hand; a heading you add becomes a category). I can also learn facts from our "
+             "talks: 'learn on your own', 'ask me first' or 'stop learning' (Keep / Skip on the Brain page). With "
+             "every question I look for matching facts, projects and AI skills by their words. A new fact like "
+             "'I live in Jeddah' replaces the old city. I keep a copy before every change: 'restore your brain' or "
+             "'undo forgetting everything' puts the last one back. I also keep a diary of our conversations for "
+             "60 days, only on this PC: 'what did we talk about yesterday', 'when did I ask you about the router', "
+             "'clear our conversation history'."},
     {"topic": "typing mode", "settings": ["dictation_timeout_minutes", "dictation_language"], "words": "type "
-             "typing dictation dictate write keyboard arabic", "text": "Say 'type' (or 'type in Arabic'): "
-             "everything you say is typed at the cursor until you say 'stop'. 'New line', 'scratch that' work while "
-             "typing. To have ME write something, say 'write a message saying ...'."},
+             "typing dictation dictate write keyboard arabic windows tray taskbar icon", "text": "Say 'type' "
+             "(or 'type in Arabic'). Everything you say is typed at the cursor until you say 'stop'. The Windows "
+             "tray shows a green keyboard with a 'Voice typing' tooltip while dictation is active. Dictated text "
+             "is lowercase with periods and ellipses removed. Saying 'typing' on its own during dictation types "
+             "the word. 'New line' and 'scratch that' work while typing. "
+             "To have ME write something, say 'write a message saying ...'."},
     {"topic": "soundboard", "settings": ["soundboard"], "words": "soundboard sound sounds discord safi play "
              "number clip effect", "text": "The soundboard plays Safi's sounds into your Discord mic and your "
              "headphones: 'play number 2', 'play has has', 'stop'. The phone's Soundboard button shows them all."},
@@ -600,7 +731,9 @@ KNOWLEDGE: list[dict] = [
              "admin → Phone). Your own phone (Sanad Pocket on the S22) gets a notification when Claude Code or Codex "
              "needs an answer from you (a permission, or a question with choices), even with the app closed; it "
              "goes away when you answer on the PC. Say 'stop the AI notifications on my phone' / 'turn them back on' "
-             "(settings approvals.phone_alerts). In the app, ⋮ → AI notifications turns them off on the phone only."},
+             "(settings approvals.phone_alerts). In the app, ⋮ → AI notifications turns them off on the phone only. The "
+             "silent 'Sanad is connected' note: Android needs it while the app listens, only you can hide it: tap the note "
+             "(or ⋮ → Hide the \"Connected\" note) and switch off Background connection; the alerts keep working."},
     {"topic": "shut down", "words": "shut down turn off restart reboot power pc computer", "text": "Say 'turn off "
              "the PC' or 'restart the PC'; I ask first, and 'cancel' stops it within 10 seconds."},
     {"topic": "media", "words": "media music video play pause next song playing spotify youtube", "text": "Say "
@@ -611,7 +744,7 @@ KNOWLEDGE: list[dict] = [
      "text": "I look at your screen only when you ask: 'explain the thing at the top right of my screen', 'what's "
              "under my mouse', 'what does this error mean', 'what am I looking at'. I take one screenshot of that "
              "part, the local model (free, nothing leaves the PC), Claude or Codex reads it, and it's deleted right "
-             "after. Admin → Jarvis shows 'Looking at the screen' during the look and keeps a small copy (the last 30, for a week). Pick which one in admin → Jarvis → Talk & settings → Brain, or say 'use the local model for the screen' / 'use "
+             "after. Admin → Jarvis shows 'Looking at the screen' during the look and keeps a small copy (the last 30, for a week). Pick which one in admin → Jarvis → Settings → Brain → Sees the screen with, or say 'use the local model for the screen' / 'use "
              "Codex for the screen'; if it fails or is out of limit, the next one answers (local, then Claude, then "
              "Codex). Local and Claude take 1 to 3 seconds, Codex about 8; Claude gives the most detail."},
     {"topic": "clicking and the mouse", "words": "click press tap double right mouse pointer cursor move hover "

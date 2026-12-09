@@ -169,7 +169,7 @@ main > .top .hub-status #saved.show { display: inline; }
   .mright .section-find .finder { width: min(19rem, calc(100vw - 2rem)); }
   #tab-overview { min-width: 0; overflow-wrap: anywhere; }
   #tab-overview .g4 { grid-template-columns: minmax(0, 1fr); }
-  #tab-overview :is(.card, .o-split > div, .o-agenda-row > *, .o-health-row > *, .sess > *) { min-width: 0; }
+  #tab-overview :is(.card, .o-agenda-row > *, .o-health-row > *, .sess > *) { min-width: 0; }
   #tab-overview :is(.pill, .b, .sess .st) { max-width: 100%; white-space: normal; }
   #tab-overview .feed .it { grid-template-columns: auto minmax(0, 1fr); }
   #tab-overview .feed .x { grid-column: 1 / -1; min-width: 0; }
@@ -256,9 +256,9 @@ dialog.dlg p { margin: 0 0 0.25rem; color: var(--muted); line-height: 1.5; }
 #overlay .ov-box .spin { margin: 0; }
 
 /* the Jarvis settings switch (Brain · Voice & typing · Memory) stays on one line */
-#tab-voice .v-sec { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-#tab-voice .v-sec::-webkit-scrollbar { display: none; }
-#tab-voice .v-sec button { flex: 1 0 auto; white-space: nowrap; padding-inline: 0.75rem; }
+:is(#tab-voice, #tab-jsettings) .v-sec { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+:is(#tab-voice, #tab-jsettings) .v-sec::-webkit-scrollbar { display: none; }
+:is(#tab-voice, #tab-jsettings) .v-sec button { flex: 1 0 auto; white-space: nowrap; padding-inline: 0.75rem; }
 
 /* Jarvis and Phone keep their place and drafts while data is unavailable. */
 .tab[data-detail-state]:not([data-detail-state="ready"]) > :not(.detail-state) { display: none; }
@@ -272,16 +272,16 @@ dialog.dlg p { margin: 0 0 0.25rem; color: var(--muted); line-height: 1.5; }
 .detail-kv > div { min-width: 0; padding: 0.625rem; border-radius: var(--t-r-sm); background: var(--card2); }
 .detail-kv dt { color: var(--muted); font-size: 0.75rem; }
 .detail-kv dd { margin: 0.125rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
-#tab-voice .bubble { max-width: 70%; overflow-wrap: anywhere; }
-#tab-voice .bubble.me { align-self: flex-end; border: 1px solid var(--accent-line); background: var(--accent-bg);
+:is(#tab-voice, #tab-jsettings) .bubble { max-width: 70%; overflow-wrap: anywhere; }
+:is(#tab-voice, #tab-jsettings) .bubble.me { align-self: flex-end; border: 1px solid var(--accent-line); background: var(--accent-bg);
   border-radius: var(--t-r-md); }
-#tab-voice .bubble.bot { border-radius: var(--t-r-md); }
-#tab-voice .bubble.shot { max-width: min(26rem, 70%); }
-#tab-voice .bubble small { margin-top: 0.375rem; color: var(--muted); }
-#tab-voice .bubble small > * { white-space: nowrap; }
-#tab-voice .bubble small .vr { color: var(--accent); border-color: var(--accent-line); }
-#tab-voice .bubble small .vr.slow { color: var(--warn); border-color: var(--warn); }
-#tab-voice .v-live-head { display: inline-flex; gap: 0.375rem; align-items: center; min-width: 0; overflow: visible; }
+:is(#tab-voice, #tab-jsettings) .bubble.bot { border-radius: var(--t-r-md); }
+:is(#tab-voice, #tab-jsettings) .bubble.shot { max-width: min(26rem, 70%); }
+:is(#tab-voice, #tab-jsettings) .bubble small { margin-top: 0.375rem; color: var(--muted); }
+:is(#tab-voice, #tab-jsettings) .bubble small > * { white-space: nowrap; }
+:is(#tab-voice, #tab-jsettings) .bubble small .vr { color: var(--accent); border-color: var(--accent-line); }
+:is(#tab-voice, #tab-jsettings) .bubble small .vr.slow { color: var(--warn); border-color: var(--warn); }
+:is(#tab-voice, #tab-jsettings) .v-live-head { display: inline-flex; gap: 0.375rem; align-items: center; min-width: 0; overflow: visible; }
 #v-cloud-slot { display: inline-flex; flex: none; }
 #v-live-cloud { width: 2rem; height: 2rem; overflow: visible; }
 #v-look-live { color: var(--accent); border-color: var(--accent-line); white-space: normal; }
@@ -299,9 +299,9 @@ dialog.dlg p { margin: 0 0 0.25rem; color: var(--muted); line-height: 1.5; }
   .cloud:is(.m-alert, .m-talk) :is(.body, .eyes, .mouth) { animation: none !important; }
 }
 @media (max-width: 600px) {
-  #tab-voice .bubble { max-width: 72%; }
-  #tab-voice .v-convo.tabbed:has(#v-look-live:not([hidden])) { padding-top: calc(var(--tab-h) + 2rem) !important; }
-  #tab-voice .v-live-head { flex-wrap: wrap; }
+  :is(#tab-voice, #tab-jsettings) .bubble { max-width: 72%; }
+  :is(#tab-voice, #tab-jsettings) .v-convo.tabbed:has(#v-look-live:not([hidden])) { padding-top: calc(var(--tab-h) + 2rem) !important; }
+  :is(#tab-voice, #tab-jsettings) .v-live-head { flex-wrap: wrap; }
 }
 #tab-prayer .pr-panel-preview { display: flex; align-items: center; flex-wrap: wrap; gap: 0.375rem 0.75rem;
   margin-block: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--line);
@@ -365,10 +365,6 @@ dialog.dlg p { margin: 0 0 0.25rem; color: var(--muted); line-height: 1.5; }
 #tab-saver .sv-idle-time { display: flex; align-items: center; gap: .3rem; white-space: nowrap; margin-top: .5rem; font-size: .8125rem; color: var(--muted); }
 #tab-saver .sv-idle-time #s-idle { flex: none; width: 3.8rem; min-width: 0; }
 #tab-share .sh-drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-#tab-share .sh-up { grid-template-columns: minmax(0, 1fr) minmax(3rem, .65fr) minmax(0, 1fr) auto auto; }
-#tab-share .sh-up > span { min-width: 0; overflow-wrap: anywhere; }
-#tab-share .sh-up progress { width: 100%; accent-color: var(--accent); }
-#tab-share .sh-up.done progress { accent-color: var(--ok); }
 #tab-share #dr-outside { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; width: 100%; margin: 0; }
 #tab-share #dr-outside dt, #tab-share .rq-summary dt { color: var(--muted); font-size: .75rem; }
 #tab-share #dr-outside dd, #tab-share .rq-summary dd { margin: 0; overflow-wrap: anywhere; }
@@ -392,12 +388,8 @@ dialog.dlg p { margin: 0 0 0.25rem; color: var(--muted); line-height: 1.5; }
 @media (max-width: 860px) {
   #tab-logs .ll { grid-template-columns: 4.25rem minmax(0, 1fr) 4.75rem; }
 }
-@media (max-width: 760px) {
-  #tab-share .sh-up { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .5rem; }
-  #tab-share .sh-up progress { grid-row: 2; grid-column: 1 / -1; }
-}
 
-/* ================================================================ simpler (2026-12-04, update-all/PLAN.md)
+/* ================================================================ simpler (2026-12-04, docs/reports/update-all/PLAN.md)
    Fewer things competing for attention; no colour changes (Sanad Blue on Mila black stays). */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -434,15 +426,15 @@ details.vmore .vchips { margin-top: 0.5rem; }
 #restart { color: var(--muted); }
 #restart:hover { color: var(--text); }
 #dr-settings > #dr-outside { margin: 0 0 1rem; }
-#tab-voice .v-say-fold .says { margin-top: 0.5rem; }
-#tab-voice .v-say-fold .hint { margin-top: 0.5rem; }
+:is(#tab-voice, #tab-jsettings) .v-say-fold .says { margin-top: 0.5rem; }
+:is(#tab-voice, #tab-jsettings) .v-say-fold .hint { margin-top: 0.5rem; }
 /* the fold sits in the fixed-height conversation card: it scrolls inside a capped box so the chat keeps its room */
-#tab-voice .v-say-fold { flex: none; }
-#tab-voice .v-say-fold[open] > .says { max-height: 8.5rem; overflow-y: auto; }
-#tab-voice .v-chat-wrap { min-height: 10rem; }
+:is(#tab-voice, #tab-jsettings) .v-say-fold { flex: none; }
+:is(#tab-voice, #tab-jsettings) .v-say-fold[open] > .says { max-height: 8.5rem; overflow-y: auto; }
+:is(#tab-voice, #tab-jsettings) .v-chat-wrap { min-height: 10rem; }
 /* fold open: the card grows with it (the page scrolls) instead of squeezing the chat or spilling out of the card */
-#tab-voice .v-convo:has(.v-say-fold[open]) { height: auto; position: static; }
-#tab-voice .v-convo:has(.v-say-fold[open]) .chat { max-height: 50vh; min-height: 12rem; }
+:is(#tab-voice, #tab-jsettings) .v-convo:has(.v-say-fold[open]) { height: auto; position: static; }
+:is(#tab-voice, #tab-jsettings) .v-convo:has(.v-say-fold[open]) .chat { max-height: 50vh; min-height: 12rem; }
 
 /* Sky (2026-12-05, user: "in the pc app put in the background the cloud moving like the one in the Identity"):
    the identity cloud (cloud-body.png, same as the sidebar) drifts slowly across the back of the page, bobbing like
@@ -462,3 +454,15 @@ body { isolation: isolate; }
 @keyframes sky-slide { from { transform: translateX(0); } to { transform: translateX(-100vw); } }
 @keyframes sky-float { 0%,100% { transform: translateY(0) scale(1,1); } 50% { transform: translateY(-8px) scale(1.03,.97); } }
 @media (prefers-reduced-motion: reduce) { .sky-track, .sky-c { animation: none; } }
+/* Setup: a first button, then optional additions. */
+.setup-path { display:flex; gap:1rem; list-style:none; padding:0; margin:1.25rem 0; flex-wrap:wrap; }
+.setup-path li a { display:flex; align-items:center; gap:.5rem; color:var(--muted); text-decoration:none; }
+.setup-path li span { display:grid; place-items:center; width:2rem; height:2rem; border:1px solid var(--line); border-radius:50%; }
+.setup-path li[aria-current] a,.setup-path li.done a { color:var(--accent); }
+.setup-path li[aria-current] span { border-color:var(--accent); }
+.setup-next { min-height:48px; min-width:160px; font-size:1rem; }
+.setup-next-label { font-weight:600; }
+.setup-group { margin:1rem 0; border-top:1px solid var(--line); padding-top:1rem; }
+.setup-group > summary { cursor:pointer; padding:.75rem 0; font-size:1.1rem; font-weight:600; }
+.setup-group > summary span { margin-left:.5rem; font-size:.85rem; font-weight:400; }
+.setup-step { scroll-margin-top:6rem; }

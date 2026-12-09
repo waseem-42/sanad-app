@@ -10,7 +10,6 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.database.Cursor;
 import android.net.Uri;
-import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -28,9 +27,14 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 
 /** Sends what came in through Android's Share sheet to the PC (2026-12-04), in a foreground service so it keeps
@@ -41,15 +45,20 @@ public final class UploadService extends Service {
     static final String EXTRA_TARGETS = "targets", EXTRA_TEXT = "text", EXTRA_PC = "pc";
     private static final String CHANNEL_PROGRESS = "sending", CHANNEL_RESULT = "sent";
     private static final int NOTE_PROGRESS = 1;
+    private static final long IDLE_TIMEOUT_MS = 60000;
     private static final long[] BACKOFF_MS = {0, 2000, 6000};
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ScheduledExecutorService watchdog = Executors.newSingleThreadScheduledExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private NotificationManager notes;
     private int jobs;
+    private volatile boolean stopped;                       // Android stopped the service: the job ends quietly
+    private volatile HttpURLConnection activeUpload;
+    private volatile long lastTransfer;
     // one result notification per share; seeded by the clock so a new process doesn't replace the last results
     private static int resultId = 100 + (int)(System.currentTimeMillis() / 1000 % 100000);
 
-    /** Start sending (from the activity, which is in the foreground). */
+    /** Start from the foreground activity, with a read grant for each shared file. */
     static void send(android.content.Context c, List<String> targets, String pc, List<Uri> files, String text) {
         Intent i = new Intent(c, UploadService.class);
         i.putExtra(EXTRA_TARGETS, targets.toArray(new String[0]));
@@ -69,55 +78,92 @@ public final class UploadService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         notes = getSystemService(NotificationManager.class);
+        if (notes == null) return;
         NotificationChannel progress = new NotificationChannel(CHANNEL_PROGRESS, "Sending to the PC", NotificationManager.IMPORTANCE_LOW);
         progress.setDescription("Progress while files go to your PC");
         progress.setShowBadge(false);
         NotificationChannel result = new NotificationChannel(CHANNEL_RESULT, "Sent to the PC", NotificationManager.IMPORTANCE_DEFAULT);
         result.setDescription("Whether what you shared reached your PC");
         result.setSound(null, null);
+        result.enableVibration(false);                      // no vibration (the user's preference)
         notes.createNotificationChannel(progress);
         notes.createNotificationChannel(result);
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        boolean interrupted = intent == null || (flags & (START_FLAG_REDELIVERY | START_FLAG_RETRY)) != 0;
         Notification first = progress("Getting ready…", "", 0, 0).build();
-        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTE_PROGRESS, first, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
-        else startForeground(NOTE_PROGRESS, first);
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(NOTE_PROGRESS, first, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            else startForeground(NOTE_PROGRESS, first);
+        } catch (RuntimeException e) {
+            // Android 12+ may refuse a foreground start from the background (a restart after the app was killed)
+            android.util.Log.w("SanadPocket", "Sending couldn't go to the foreground", e);
+            showStopped();
+            finishAfterQueuedWork(startId);
+            return START_NOT_STICKY;
+        }
         jobs++;
-        if (intent == null) { finishJob(); return START_NOT_STICKY; }
-        Job job = new Job(intent);
+        // The Share API has no receipt lookup. The PC may already have saved a file when the process was killed.
+        // Report the interrupted share on restart so the user can verify the shelf before sending it again.
         worker.execute(() -> {
+            if (interrupted) {
+                main.post(() -> { if (!stopped) { showStopped(); finishJob(startId); } });
+                return;
+            }
             String[] result;
             PowerManager.WakeLock cpu = null;
-            WifiManager.WifiLock wifi = null;
             try {
                 PowerManager pm = getSystemService(PowerManager.class);
                 if (pm != null) { cpu = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Sanad:send"); cpu.acquire(60 * 60 * 1000L); }
-                WifiManager wm = getApplicationContext().getSystemService(WifiManager.class);
-                if (wm != null) { wifi = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Sanad:send"); wifi.acquire(); }
-                result = job.run();
+                result = new Job(intent).run();
             } catch (RuntimeException e) {
                 android.util.Log.w("SanadPocket", "Share job failed", e);
                 result = new String[] {"Couldn't send to the PC", "Something went wrong. Try sharing again."};
             } finally {
                 if (cpu != null && cpu.isHeld()) cpu.release();
-                if (wifi != null && wifi.isHeld()) wifi.release();
             }
             String[] done = result;
-            main.post(() -> { showResult(done[0], done[1]); finishJob(); });
+            main.post(() -> { if (!stopped) { showResult(done[0], done[1]); finishJob(startId); } });
         });
-        return START_NOT_STICKY;
+        return START_REDELIVER_INTENT;
     }
 
-    private void finishJob() {
-        if (--jobs > 0) return;
+    private void finishAfterQueuedWork(int startId) {
+        if (jobs == 0) stopSelf(startId);
+        else {
+            jobs++;
+            worker.execute(() -> main.post(() -> { if (!stopped) finishJob(startId); }));
+        }
+    }
+
+    /** One job is over. Jobs run in order, so stopSelfResult(startId) also lets Android drop the earlier (finished)
+     *  intents; the service only stops when no newer share came in meanwhile. */
+    private void finishJob(int startId) {
+        if (--jobs <= 0) { jobs = 0; stopForeground(STOP_FOREGROUND_REMOVE); }
+        stopSelfResult(startId);
+    }
+
+    /** Android 15+: a dataSync service has a daily time limit. Stop cleanly with a clear note instead of being killed. */
+    @Override public void onTimeout(int startId, int fgsType) {
+        stopped = true;
+        showStopped();
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }
 
     @Override public void onDestroy() {
+        stopped = true;
+        HttpURLConnection open = activeUpload;
+        if (open != null) watchdog.execute(open::disconnect);
+        watchdog.shutdown();
         worker.shutdownNow();
+        main.removeCallbacksAndMessages(null);
         super.onDestroy();
+    }
+
+    private void showStopped() {
+        showResult("Sending stopped", "Check the PC's Share shelf, then share any missing files or notes again.");
     }
 
     // ------------------------------------------------------------------ notifications
@@ -140,7 +186,8 @@ public final class UploadService extends Service {
     }
 
     private void showResult(String title, String text) {
-        if (notes.areNotificationsEnabled()) {
+        NotificationChannel channel = notes == null ? null : notes.getNotificationChannel(CHANNEL_RESULT);
+        if (channel != null && channel.getImportance() != NotificationManager.IMPORTANCE_NONE && notes.areNotificationsEnabled()) {
             Notification n = new Notification.Builder(this, CHANNEL_RESULT).setSmallIcon(R.drawable.ic_stat_cloud)
                 .setColor(0xff4c9aff).setContentTitle(title).setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true)
@@ -156,12 +203,15 @@ public final class UploadService extends Service {
     private final class Job {
         final List<String> targets = new ArrayList<>();
         final List<Uri> files = new ArrayList<>();
-        final String text, pc;
+        final Set<String> verified = new HashSet<>();
+        final String text, pc, expected;
         long totalBytes, sentBytes, lastNote;
         int index, count;
         String current = "";
 
         Job(Intent intent) {
+            String name = intent.getStringExtra(EXTRA_PC);
+            expected = name == null ? "" : name;
             String[] given = intent.getStringArrayExtra(EXTRA_TARGETS);
             if (given != null) for (String t : given) { String ok = Hub.validOrNull(t); if (ok != null && !targets.contains(ok)) targets.add(ok); }
             ClipData clip = intent.getClipData();
@@ -171,14 +221,14 @@ public final class UploadService extends Service {
             }
             String note = intent.getStringExtra(EXTRA_TEXT);
             text = note == null ? "" : note.trim();
-            String name = intent.getStringExtra(EXTRA_PC);
-            pc = name == null || name.isEmpty() ? "the PC" : name;
+            pc = expected.isEmpty() ? "the PC" : expected;
         }
 
         /** {title, text} of the result notification. */
         String[] run() {
             count = files.size() + (text.isEmpty() ? 0 : 1);
-            if (count == 0 || targets.isEmpty()) return new String[] {"Nothing was sent", "There was nothing to send."};
+            if (count == 0) return new String[] {"Nothing was sent", "There was nothing to send."};
+            if (targets.isEmpty()) return new String[] {"Nothing was sent", "Connect to the PC in Sanad, then share again."};
             List<long[]> sizes = new ArrayList<>();
             List<String> names = new ArrayList<>();
             for (Uri uri : files) {
@@ -198,6 +248,7 @@ public final class UploadService extends Service {
                 if (why == null) sent++;
                 else { failed.add(current); reason = reason == null ? why : reason; }
                 if (sizes.get(index)[0] > 0) sentBytes = before + sizes.get(index)[0];
+                if (stopped) return new String[] {"", ""};
             }
             if (!text.isEmpty()) {
                 current = "A note";
@@ -217,11 +268,21 @@ public final class UploadService extends Service {
             String why = "Couldn't reach " + pc + ". Check that it's on and Sanad is running.";
             boolean chunked = false;
             for (long pause : BACKOFF_MS) {
-                if (pause > 0) SystemClock.sleep(pause);
+                if (stopped) return "Sending was stopped.";
+                try { if (pause > 0) Thread.sleep(pause); }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); return "Sending was stopped."; }
+                if (!expected.isEmpty() && expected.equalsIgnoreCase(Hub.pcName(UploadService.this))) {
+                    for (String t : Hub.candidates(UploadService.this)) if (!targets.contains(t)) targets.add(t);
+                }
                 for (int t = 0; t < targets.size(); t++) {
+                    if (stopped) return "Sending was stopped.";
                     String target = targets.get(t);
                     update();
                     try {
+                        if (!verified.contains(target)) {
+                            if (!Hub.matches(expected, Hub.hello(target, 3000, 4500))) continue;
+                            verified.add(target);
+                        }
                         if (note) postNote(target);
                         else postFile(target, uri, name, chunked ? -1 : size);
                         if (t > 0) { targets.remove(t); targets.add(0, target); }   // keep using the one that works
@@ -233,7 +294,7 @@ public final class UploadService extends Service {
                     } catch (SizeMismatch e) {
                         chunked = true;                             // the app reported a wrong size: send without one
                     } catch (IOException e) {
-                        android.util.Log.w("SanadPocket", "Send to " + target + " failed", e);
+                        verified.remove(target);
                     }
                 }
             }
@@ -241,6 +302,7 @@ public final class UploadService extends Service {
         }
 
         private void update() {
+            if (stopped || notes == null) return;
             long now = SystemClock.elapsedRealtime();
             if (now - lastNote < 500) return;
             lastNote = now;
@@ -261,22 +323,34 @@ public final class UploadService extends Service {
             try (InputStream file = getContentResolver().openInputStream(uri)) {
                 if (file == null) throw new FileNotFoundException();
                 post(target + "/api/share/upload?side=phone&name=" + Uri.encode(name), "application/octet-stream", file, size,
-                    n -> { sentBytes = start + n; update(); });
+                    n -> {
+                        if (stopped) throw new IOException("stopped");
+                        sentBytes = start + n;
+                        update();
+                    });
             } finally { sentBytes = start; }
         }
     }
 
     // ------------------------------------------------------------------ http
 
-    private interface Sent { void bytes(long n); }
+    private interface Sent { void bytes(long n) throws IOException; }
 
     /** The PC refused the item for a reason retrying won't fix (HTTP 4xx / 507). */
     private static final class Refused extends IOException { Refused(String why) { super(why); } }
     private static final class SizeMismatch extends IOException { SizeMismatch() { super("size"); } }
 
-    private static void post(String url, String mime, InputStream source, long size, Sent sent) throws IOException {
+    private void post(String url, String mime, InputStream source, long size, Sent sent) throws IOException {
         HttpURLConnection http = (HttpURLConnection)new URL(url).openConnection();
+        ScheduledFuture<?> stalled = null;
+        boolean mayHaveArrived = false;
         try {
+            lastTransfer = SystemClock.elapsedRealtime();
+            activeUpload = http;
+            if (stopped) throw new IOException("stopped");
+            stalled = watchdog.scheduleWithFixedDelay(() -> {
+                if (activeUpload == http && SystemClock.elapsedRealtime() - lastTransfer >= IDLE_TIMEOUT_MS) http.disconnect();
+            }, IDLE_TIMEOUT_MS, IDLE_TIMEOUT_MS, TimeUnit.MILLISECONDS);
             http.setInstanceFollowRedirects(false);
             http.setConnectTimeout(6000);
             http.setReadTimeout(60000);
@@ -289,12 +363,16 @@ public final class UploadService extends Service {
             try (OutputStream out = http.getOutputStream()) {
                 byte[] buffer = new byte[64 * 1024];
                 for (int read; (read = source.read(buffer)) != -1;) {
+                    if (stopped) throw new IOException("stopped");
                     if (size >= 0 && total + read > size) throw new SizeMismatch();
+                    mayHaveArrived = size >= 0 && total + read == size;
                     out.write(buffer, 0, read);
+                    lastTransfer = SystemClock.elapsedRealtime();
                     total += read;
                     if (sent != null) sent.bytes(total);
                 }
                 if (size >= 0 && total != size) throw new SizeMismatch();
+                mayHaveArrived = true;
             }
             int code = http.getResponseCode();
             if (code >= 200 && code < 300) return;
@@ -303,9 +381,22 @@ public final class UploadService extends Service {
                 String text = new JSONObject(Hub.read(http.getErrorStream())).optString("text", "");
                 if (!text.isEmpty()) why = text;
             } catch (Exception ignored) { /* keep the generic text */ }
-            if (code == 507 || code == 400 || code == 413) throw new Refused(why);
+            if (code >= 400 && code < 500 && code != 403 || code == 507) throw new Refused(why);
+            if (code == 403) mayHaveArrived = false;        // LanOnly can refuse one address while the other works
             throw new IOException(why);
-        } finally { http.disconnect(); }
+        } catch (SizeMismatch e) {
+            if (mayHaveArrived) throw new Refused("The file size changed. Check the Share shelf before sending it again.");
+            throw e;
+        } catch (Refused e) {
+            throw e;
+        } catch (IOException e) {
+            if (mayHaveArrived) throw new Refused("Sanad didn't get a receipt. Check the Share shelf before sharing this item again.");
+            throw e;
+        } finally {
+            activeUpload = null;
+            if (stalled != null) stalled.cancel(false);
+            http.disconnect();
+        }
     }
 
     private String[] describe(Uri uri) {

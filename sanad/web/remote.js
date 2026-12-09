@@ -12,9 +12,9 @@
   var $ = function (id) { return document.getElementById(id); };
   var view = $("view"), stage = $("stage"), cv = $("screen"), ctx = cv.getContext("2d"), ptrEl = $("ptr"), kb = $("kb");
   var ws = null, retry = 0, retryTimer = 0, handshakeTimer = 0, wantOpen = false, byeText = "";
-  var checking = false, gateNeedsCheck = true;
+  var probe = null, signingIn = false, gateNeedsCheck = true, fpsTimer = 0;
   var offText = "Remote control is off on the PC. Turn it on in Admin → PC → Remote, or ask Jarvis.";
-  var frameW = 0, frameH = 0, frames = 0, lastFrames = 0, lastMsg = "";
+  var frameW = 0, frameH = 0, frames = 0, lastFrames = 0, lastPacket = 0, probeSent = 0;
   var D = { x: 0, y: 0, w: 0, h: 0 };              // where the picture sits in the stage, CSS px
   var serverPtr = null, padPtr = null;              // the PC's pointer, as fractions of the picture
   var monitors = [], mon = 0;
@@ -47,19 +47,25 @@
       signal: signal,
       headers: body ? { "Content-Type": "application/json" } : {},
       body: body ? JSON.stringify(body) : undefined
-    }).then(function (r) { return r.json().catch(function () { return { ok: false, text: "The PC answered " + r.status + "." }; }); });
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        return r.ok ? j : { ok: false, status: r.status, text: j.text || "The PC answered " + r.status + "." };
+      });
+    });
   }
 
   // ---------------------------------------------------------------- sign in
+  var signedOutText = "Your sign-in was refused or has expired. Sign in again with the remote password.";
   function showGate(text, signedOut) {
     stop();
+    gateNeedsCheck = false;
     view.hidden = true;
     $("gate").hidden = false;
-    $("gate-text").textContent = text || "Signed out. Type the remote password once to sign in on this device.";
+    $("gate-text").textContent = text || signedOutText;
     $("login").hidden = $("gate-help").hidden = !signedOut;
     $("gate-retry").hidden = signedOut;
     $("gate-err").textContent = "";
-    if (signedOut) setTimeout(function () { $("pw").focus(); }, 50);
+    if (signedOut && !document.hidden) $("pw").focus();
   }
   /* opened on the PC itself (user, 2026-12-04: "I can open remote in the same PC and get a loop"): the hub won't
      stream a PC's screen into itself; say why and where Remote is meant to be used */
@@ -77,51 +83,46 @@
     placeDock();
   }
   function begin() {
-    if (checking || document.hidden) return;
-    checking = true;
-    clearRetry();
+    if (probe || signingIn || document.hidden) return;
     $("gate-retry").disabled = true;
     $("gate-text").textContent = "Connecting to the PC…";
-    var ctl = window.AbortController ? new AbortController() : null;
-    var timeout = ctl && setTimeout(function () { ctl.abort(); }, 8000);
-    api("GET", "/api/remote/me", undefined, ctl ? ctl.signal : undefined).then(function (me) {
-      if (!me.ok) throw new Error("No remote status");
+    checkSession(function (me) {
       gateNeedsCheck = false;
-      retry = 0;
-      if (!me.enabled) return showGate(offText, false);
-      if (me.same_pc) return showSamePc();
-      if (!me.signed_in) {
-        if (me.locked_for) return showGate("Too many wrong passwords. Try again in a few minutes.", true);
-        return showGate(me.password_set ? "" : "No remote password yet. Set one at the PC: Admin → PC → Remote.", true);
-      }
+      if (!canStream(me)) return;
       showView();
       wantOpen = true;
       connect();
-    }).catch(function () {
-      gateNeedsCheck = true;
+    }, function () {
       showGate("PC not reachable. Check your connection and that Sanad is running on the PC.", false);
+      gateNeedsCheck = true;
       scheduleRetry(begin, $("gate-countdown"));
-    }).then(function () {
-      clearTimeout(timeout);
-      checking = false;
-      $("gate-retry").disabled = false;
     });
   }
   $("gate-retry").onclick = begin;
   $("login").addEventListener("submit", function (e) {
     e.preventDefault();
     var pw = $("pw").value;
-    if (!pw) return;
+    if (!pw || signingIn) return;
+    signingIn = true;
     $("login-go").disabled = true;
-    api("POST", "/api/remote/login", { password: pw }).then(function (j) {
-      $("login-go").disabled = false;
+    $("gate-err").textContent = "Signing in…";
+    auth("/api/remote/login", { password: pw }).then(function (j) {
       if (!j.ok) { $("gate-err").textContent = j.text || "Couldn't sign in."; return; }
       $("pw").value = "";
       showView();
       wantOpen = true;
       connect();
-    }).catch(function () { $("login-go").disabled = false; $("gate-err").textContent = "Can't reach the PC."; });
+    }).catch(function () { $("gate-err").textContent = "Can't reach the PC. Try signing in again when it reconnects."; })
+      .then(function () { signingIn = false; $("login-go").disabled = false; });
   });
+
+  function auth(url, body) {
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timeout = ctl && setTimeout(function () { ctl.abort(); }, 8000);
+    return api("POST", url, body, ctl ? ctl.signal : undefined)
+      .then(function (result) { clearTimeout(timeout); return result; },
+        function (error) { clearTimeout(timeout); throw error; });
+  }
 
   function leave() {
     stop();
@@ -138,15 +139,55 @@
   }
   function scheduleRetry(run, label) {
     clearRetry();
+    if (document.hidden) return;
     label.hidden = false;
-    var at = Date.now() + Math.min(8000, 2000 * Math.pow(1.6, retry++));
-    function tick() {
-      var left = at - Date.now();
-      if (left <= 0) { label.hidden = true; if (!document.hidden) run(); return; }
-      label.textContent = "Retrying in " + Math.ceil(left / 1000) + " s";
-      retryTimer = setTimeout(tick, Math.min(1000, left));
+    label.textContent = "Retrying automatically…";
+    retryTimer = setTimeout(run, Math.min(8000, 2000 * Math.pow(1.6, retry++)));
+  }
+  function cancelProbe() {
+    if (!probe) return;
+    var pending = probe;
+    probe = null;
+    clearTimeout(pending.timer);
+    if (pending.ctl) pending.ctl.abort();
+    $("gate-retry").disabled = false;
+  }
+  function checkSession(done, failed) {
+    clearRetry();
+    var ctl = window.AbortController ? new AbortController() : null;
+    var pending = probe = { ctl: ctl };
+    function finish(callback) {
+      if (probe !== pending) return;
+      cancelProbe();
+      if (!document.hidden) callback();
     }
-    tick();
+    pending.timer = setTimeout(function () { finish(failed); }, 8000);
+    api("GET", "/api/remote/me", undefined, ctl ? ctl.signal : undefined).then(function (me) {
+      if (me.status === 401) return finish(function () { showGate("", true); });
+      if (!me.ok) return finish(failed);
+      finish(function () { done(me); });
+    }, function () { finish(failed); });
+  }
+  function canStream(me) {
+    if (!me.enabled) showGate(offText, false);
+    else if (me.same_pc) showSamePc();
+    else if (!me.signed_in) showGate(me.locked_for ? "Too many wrong passwords. Try again in a few minutes." :
+      me.password_set ? "" : "No remote password yet. Set one at the PC: Admin → PC → Remote.", true);
+    else return true;
+    return false;
+  }
+  function reconnect() {
+    if (!wantOpen || document.hidden || probe || ws) return;
+    checkSession(function (me) { if (canStream(me)) connect(); }, connectionLost);
+  }
+  function connectionLost() {
+    if (!wantOpen || document.hidden) return;
+    setSt("bad", "Connection lost");
+    $("msg").hidden = false;
+    $("msg-text").textContent = navigator.onLine === false ? "This device is offline. Remote will reconnect when the network returns." :
+      "Connection lost. Check your network and that Sanad is running on the PC.";
+    $("msg-go").hidden = false;
+    scheduleRetry(reconnect, $("msg-countdown"));
   }
   function connect() {
     clearRetry();
@@ -157,37 +198,43 @@
     $("msg").hidden = false;
     $("msg-text").textContent = "Connecting to the PC…";
     $("msg-go").hidden = true;
-    byeText = lastMsg = "";
-    var s = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/remote");
+    byeText = "";
+    probeSent = 0;
+    var s;
+    try { s = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/remote"); }
+    catch (e) { connectionLost(); return; }
     s.binaryType = "arraybuffer";
-    s.onmessage = onMessage;
+    s.onmessage = function (e) {
+      if (ws !== s || document.hidden) return;
+      lastPacket = Date.now();
+      probeSent = 0;
+      onMessage(e);
+    };
     s.onclose = function (e) {
       if (ws !== s) return;
       clearTimeout(handshakeTimer);
+      clearInterval(fpsTimer);
       ws = null;
       releaseKeys();
-      if (e.code === 4001) return showGate("", true);
+      if (e.code === 4001 || (e.code === 4002 && /signed out|password changed/i.test(byeText || e.reason))) return showGate("", true);
       if (e.code === 4003 || (e.code === 4002 && /remote control was turned off/i.test(byeText || e.reason))) return showGate(offText, false);
       if (e.code === 4010) return showSamePc();
-      if (e.code === 4009) return showMsg("Too many devices are connected to the PC right now.");
+      if (e.code === 4009) { connectionLost(); $("msg-text").textContent = "Too many devices are connected. Retrying when a slot is free."; return; }
       if (e.code === 4002) return showMsg(byeText || "The PC ended the session.");
-      if (!wantOpen) return;
-      setSt("bad", "Connection lost");
-      $("msg").hidden = false;
-      $("msg-text").textContent = "Connection lost. Check your network and that Sanad is running on the PC.";
-      $("msg-go").hidden = false;
-      scheduleRetry(connect, $("msg-countdown"));
+      connectionLost();
     };
     ws = s;
-    handshakeTimer = setTimeout(function () { if (ws === s) s.close(); }, 10000);
+    handshakeTimer = setTimeout(function () { if (ws === s) { pause(); connectionLost(); } }, 10000);
   }
-  function stop() {
-    wantOpen = false;
+  function pause() {
+    cancelProbe();
     clearRetry();
     clearTimeout(handshakeTimer);
+    clearInterval(fpsTimer);
     releaseKeys();
     if (ws) { send({ t: "bye" }); try { ws.close(); } catch (e) { /* gone */ } ws = null; }
   }
+  function stop() { wantOpen = false; pause(); }
   function showMsg(text) {
     wantOpen = false;
     setSt("bad", "Not connected");
@@ -195,7 +242,7 @@
     $("msg").hidden = false;
     $("msg-go").hidden = false;
   }
-  $("msg-go").onclick = function () { $("msg").hidden = true; wantOpen = true; connect(); };
+  $("msg-go").onclick = function () { wantOpen = true; reconnect(); };
 
   function sendCfg() {
     send({ t: "cfg", mon: mon, preset: quality, view_w: Math.round(stage.clientWidth * (window.devicePixelRatio || 1)),
@@ -217,8 +264,11 @@
         if (soundWanted) send({ t: "sound", on: true });
         clearTimeout(handshakeTimer);
         retry = 0;
-        $("msg").hidden = true;
-        setSt("ok", "Live");
+        $("msg").hidden = false;
+        $("msg-text").textContent = "Waiting for the PC’s screen…";
+        $("msg-go").hidden = true;
+        clearInterval(fpsTimer);
+        fpsTimer = setInterval(checkStream, 1000);
         if (document.activeElement === document.body) stage.focus();
         sendCfg();
       }
@@ -226,9 +276,10 @@
       serverPtr = m.p;
       if (mode !== "pad" || !padPtr) placePtr();
     } else if (m.t === "msg") {
-      lastMsg = m.text;
       setSt("bad", "Can't see the screen");
-      toast(m.text);
+      $("msg").hidden = false;
+      $("msg-text").textContent = m.text;
+      $("msg-go").hidden = true;
     } else if (m.t === "bye") {
       byeText = m.text;
     } else if (m.t === "sound") {
@@ -298,17 +349,22 @@
       if (bmp.close) bmp.close();
       if (first || aspectChanged) fit();
       frames++;
-      if (lastMsg) { lastMsg = ""; setSt("ok", "Live"); }
+      if (!$("msg").hidden) { $("msg").hidden = true; setSt("ok", "Live"); }
       send({ t: "ack" });
     }).catch(function () { if (ws === source) send({ t: "ack" }); });
   }
 
-  setInterval(function () {
-    if (!ws || ws.readyState !== 1 || lastMsg || !$("msg").hidden) return;
+  function checkStream() {
+    if (document.hidden || !ws || ws.readyState !== 1) return;
+    var now = Date.now();
+    // A still desktop sends no frames. The existing config reply can distinguish it from a silent dead socket.
+    if (probeSent && now - probeSent >= 7000) { pause(); connectionLost(); return; }
+    if (!probeSent && now - lastPacket >= 15000) { probeSent = now; send({ t: "cfg" }); }
+    if (!$("msg").hidden) return;
     var n = frames - lastFrames;
     lastFrames = frames;
     setSt("ok", n ? "Live · " + n + " fps" : "Live");
-  }, 1000);
+  }
 
   // ---------------------------------------------------------------- where the picture sits (fit, zoom, pan)
   function fitScale() { return frameW ? Math.min(stage.clientWidth / frameW, stage.clientHeight / frameH) : 1; }
@@ -812,22 +868,25 @@
   $("b-out").onclick = function () {
     hideMore();
     stop();
-    api("POST", "/api/remote/logout", {}).then(function () { showGate("Signed out. This device needs the password again.", true); });
+    showMsg("Signing out…");
+    $("msg-go").hidden = true;
+    auth("/api/remote/logout", {}).then(function (result) {
+      if (!result.ok) throw new Error(result.text);
+      showGate("Signed out. This device needs the password again.", true);
+    }).catch(function () { showMsg("Couldn’t sign out. Reconnect to the PC and try signing out again."); });
   };
 
-  // a hidden page shows nothing: stop the picture (the PC stops capturing) until it's back
+  function resume() {
+    if (view.hidden && gateNeedsCheck) begin();
+    else reconnect();
+  }
   document.addEventListener("visibilitychange", function () {
-    if (view.hidden) {
-      if (gateNeedsCheck && !document.hidden) begin();
-      return;
-    }
-    if (document.hidden) {
-      if (wantOpen) stop();
-    } else if ($("msg").hidden || $("msg-go").hidden || $("st-text").textContent === "Connection lost") {
-      wantOpen = true;
-      connect();
-    }
+    if (document.hidden) pause(); else resume();
   });
+  window.addEventListener("pagehide", pause);
+  window.addEventListener("pageshow", function (e) { if (e.persisted) resume(); });
+  window.addEventListener("online", resume);
+  window.addEventListener("offline", function () { if (wantOpen) { pause(); connectionLost(); } });
 
   begin();
 })();

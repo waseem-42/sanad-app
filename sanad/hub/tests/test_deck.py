@@ -181,6 +181,8 @@ def phone(tmp_path, monkeypatch):
         monkeypatch.setitem(sys.modules, "server", stub)
     import routes_phone
     monkeypatch.setattr(routes_phone, "S", stub)
+    monkeypatch.setattr(stub, "settings", {}, raising=False)            # Setup's "Try a button" latch
+    monkeypatch.setattr(stub, "save_settings", lambda s: None, raising=False)
     live = {"webcam": False}
     stub.ui = StubUI()
     stub.toggles = deck.Toggles(tmp_path / "button_states.json")

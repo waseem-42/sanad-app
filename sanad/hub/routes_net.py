@@ -5,9 +5,11 @@ import device
 import drive as drive_mod
 import drive_media
 import logging
+import math
 import os
 import ports as ports_mod
 import router as router_mod
+import share
 import shutil
 import sitefilter
 import subprocess
@@ -16,8 +18,10 @@ import tls_ip
 from config import CREATE_NO_WINDOW, PORT
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from starlette.requests import ClientDisconnect
 
 import server as S
+from routes_share import BadRequest, check_fields, check_upload_name, json_body, upload_length  # noqa: E402
 
 log = logging.getLogger("hub")
 router = APIRouter()
@@ -52,10 +56,12 @@ async def admin_router_state():
 async def admin_router_cmd(cmd: str, request: Request):
     if not _same_origin(request) or "application/json" not in request.headers.get("content-type", ""):
         return JSONResponse({"ok": False, "text": "Forbidden"}, status_code=403)
-    try:
-        body = await request.json()
-    except ValueError:
-        body = {}
+    body = await json_body(request, empty={})     # no body = {} as before; broken JSON / a list = 400
+    check_fields(body, address=str, saved=bool, password=str, user=str, remember=bool,
+                   macs=list, name=str, label=str)
+    macs = body.get("macs", [])
+    if cmd in ("rename", "block", "unblock") and (not macs or not all(isinstance(m, str) for m in macs)):
+        raise BadRequest("Choose at least one device.")
     r = router_mod.router
     if cmd == "address":
         try:
@@ -79,15 +85,14 @@ async def admin_router_cmd(cmd: str, request: Request):
         await asyncio.to_thread(r.logout)
         return {"ok": True, "text": "Logged out of the router."}
     if cmd == "rename":
-        await asyncio.to_thread(router_mod.rename, body.get("macs", []), body.get("name", ""))
+        if "name" not in body:
+            raise BadRequest("Provide a device name.")
+        await asyncio.to_thread(router_mod.rename, macs, body["name"])
         return {"ok": True, "text": "Name saved."}
     if cmd not in ("block", "unblock"):
         return JSONResponse({"ok": False, "text": "Unknown command"}, status_code=400)
     if not r.logged_in:
         return JSONResponse({"ok": False, "login": True, "text": "Log in to the router first."}, status_code=401)
-    macs = [m for m in body.get("macs", []) if isinstance(m, str)]
-    if not macs:
-        return JSONResponse({"ok": False, "text": "No device given."}, status_code=400)
     label = body.get("label", "")
     res = await _router_call(r.block, macs, label) if cmd == "block" else await _router_call(r.unblock, macs)
     if isinstance(res, JSONResponse):
@@ -123,11 +128,12 @@ async def admin_sites_cmd(cmd: str, request: Request):
         return JSONResponse({"ok": False, "text": "Forbidden"}, status_code=403)
     if cmd not in ("block", "unblock"):
         return JSONResponse({"ok": False, "text": "Unknown command"}, status_code=400)
+    body = await json_body(request)
+    check_fields(body, site=str, force=bool)
     try:
-        body = await request.json()
-        host = sitefilter.normalize(body.get("site") if isinstance(body, dict) and isinstance(body.get("site"), str) else "")
-    except ValueError as e:                 # bad JSON or sitefilter.BadSite
-        return JSONResponse({"ok": False, "text": str(e) if isinstance(e, sitefilter.BadSite) else "Bad request"}, status_code=400)
+        host = sitefilter.normalize(body.get("site", ""))
+    except sitefilter.BadSite as e:
+        return JSONResponse({"ok": False, "text": str(e)}, status_code=400)
     if not router_mod.router.logged_in:
         return JSONResponse({"ok": False, "login": True, "text": "Log in to the router first."}, status_code=401)
     warn = sitefilter.overlap_warning(host)
@@ -350,6 +356,22 @@ def _net_err(e: Exception, code=400):
     return JSONResponse({"ok": False, "text": text}, status_code=code)
 
 
+def _bad_type(e: TypeError):
+    log.info("net: bad value from the page: %r", e)
+    return JSONResponse({"ok": False, "text": "Bad request: a value has the wrong type."}, status_code=400)
+
+
+def _num(value) -> float:
+    """Read a days/GB number, including numbers from text inputs."""
+    try:
+        n = float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("That isn't a number.") from None
+    if not math.isfinite(n):
+        raise ValueError("That isn't a number.")
+    return n
+
+
 @router.get("/api/admin/ports")
 async def admin_ports_state():
     try:
@@ -365,10 +387,12 @@ async def admin_ports_state():
 async def admin_ports_cmd(cmd: str, request: Request):
     if not _post_ok(request):
         return JSONResponse({"ok": False, "text": "Forbidden"}, status_code=403)
-    try:
-        body = await request.json()
-    except ValueError:
-        body = {}
+    body = await json_body(request, empty={})
+    check_fields(body, id=str, name=str, ports=(str, int), proto=str, target=str, firewall=bool, on=bool)
+    if cmd in ("remove", "enable", "firewall", "test") and not body.get("id", "").strip():
+        raise BadRequest("Choose a port rule.")
+    if cmd == "enable" and "on" not in body:
+        raise BadRequest("Send on as true or false.")
     P = ports_mod
     try:
         if cmd == "add":
@@ -422,6 +446,8 @@ async def admin_ports_cmd(cmd: str, request: Request):
                     f"No TCP response from {addr} on your home network."}
     except (P.PortError, ValueError) as e:
         return _net_err(e)
+    except TypeError as e:                  # {"ports": [80]}: a value of the wrong type from the page
+        return _bad_type(e)
     except Exception as e:
         return _net_err(e, 502)
     return JSONResponse({"ok": False, "text": "Unknown command"}, status_code=400)
@@ -507,37 +533,65 @@ async def admin_drive_state():
 
 
 @router.post("/api/admin/drive/upload")
-async def admin_drive_upload(request: Request, name: str = "", to: str = "pc"):
+async def admin_drive_upload(request: Request, name: str = "", to: str = "pc", private: int = 0):
+    """private=1 (the Files page's one drop zone, 2026-12-07): the file's link is off until Get link, and a PC file
+    is on the shelf (Sanad Pocket sees it)."""
     if not _post_ok(request, "application/octet-stream"):
         return JSONResponse({"ok": False, "text": "Forbidden"}, status_code=403)
+    check_upload_name(name)
+    if to not in ("pc", "phone"):
+        raise BadRequest("Choose PC or phone storage.")
+    want = upload_length(request)
+    tmp, stage_dir = None, None
+    size = checked_at = 0
     try:
+        limit = None
         if to == "phone":
-            want = int(request.headers.get("content-length") or 0)
-            if want > await asyncio.to_thread(drive_mod.phone_room):
-                return JSONResponse({"ok": False, "text": "Not enough space on the phone."}, status_code=507)
+            limit = await asyncio.to_thread(drive_mod.phone_room)
+            if limit <= 0 or (want or 0) > limit:
+                raise BadRequest("Not enough space on the phone.", 507)
             dest = drive_mod.stage_upload(name)
+            stage_dir = dest.parent
+            tmp = dest.with_name(dest.name + ".part")
+            stream = tmp.open("xb")
         else:
-            dest = drive_mod.unique_path(drive_mod.safe_name(name))
-    except ValueError:
-        return JSONResponse({"ok": False, "text": "Bad file name."}, status_code=400)
-    tmp = dest.with_name(dest.name + ".part")
-    size = 0
-    try:
-        with open(tmp, "wb") as f:
+            dest, tmp, stream = await asyncio.to_thread(share.reserve_upload, name, drive_mod.DRIVE_DIR)
+        with stream:
+            if not await asyncio.to_thread(share.room_for, want or 0, dest.parent):
+                raise BadRequest("Not enough space on the PC.", 507)
             async for chunk in request.stream():
                 size += len(chunk)
-                await asyncio.to_thread(f.write, chunk)
+                if limit is not None and size > limit:
+                    raise BadRequest("Not enough space on the phone.", 507)
+                if size - checked_at >= 4 * 1024 * 1024:      # the disk is asked every 4 MB, not every chunk
+                    if not await asyncio.to_thread(share.room_for, len(chunk), dest.parent):
+                        raise BadRequest("Not enough space on the PC.", 507)
+                    checked_at = size
+                await asyncio.to_thread(stream.write, chunk)
+        if not size:
+            raise BadRequest("The file is empty.")
+        if want is not None and want != size:
+            raise BadRequest("The upload length didn't match the file.")
         os.replace(tmp, dest)
-    except Exception as e:
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
+        stage_dir = None
+    except ClientDisconnect:
+        raise BadRequest("The upload was cut off. Try again.") from None
+    except ValueError:
+        raise BadRequest("Bad file name.") from None
+    except OSError as e:
         log.warning("drive upload %s: %r", name, e)
         return JSONResponse({"ok": False, "text": "Upload failed."}, status_code=500)
+    finally:
+        try:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
+            if stage_dir is not None:
+                stage_dir.rmdir()
+        except OSError as e:
+            log.warning("Couldn't clean up a partial Drive upload: %s", e.strerror)
     log.info("drive: uploaded %s (%d bytes)%s", dest.name, size, " for the phone" if to == "phone" else "")
     if to == "phone":
-        drive_mod.queue_staged(dest)
+        drive_mod.queue_staged(dest, bool(private))
         return {"ok": True, "name": dest.name, "phone": True}
     try:
         same = await asyncio.to_thread(drive_mod.drive_same, dest)
@@ -547,6 +601,8 @@ async def admin_drive_upload(request: Request, name: str = "", to: str = "pc"):
         dest.unlink(missing_ok=True)
         log.info("drive: %s is the same as %s, not kept twice", dest.name, same)
         return {"ok": True, "name": same, "dup": True}
+    if private:
+        await asyncio.to_thread(share.added, dest, "pc")
     return {"ok": True, "name": dest.name}
 
 
@@ -566,16 +622,46 @@ async def admin_drive_raw(request: Request, rel: str = "", k: str = ""):
     return await asyncio.to_thread(drive_mod.phone_raw, request, clean)
 
 
+@router.get("/api/admin/drive/view")
+async def admin_drive_view(request: Request, key: str = "", dl: int = 0):
+    """/admin's preview / download of one Drive file, also a private one (sent from the phone, no link yet).
+    Same-origin /admin only (SameOriginOnly); never the public :8770 server."""
+    import mimetypes
+    from fastapi.responses import FileResponse
+    item = await asyncio.to_thread(drive_mod.own_file, key)
+    if item is None:
+        return JSONResponse({"ok": False, "text": "That file is gone."}, status_code=404)
+    if isinstance(item, drive_mod.PhoneItem):
+        return await asyncio.to_thread(drive_mod.phone_raw, request, item.rel)
+    kind = mimetypes.guess_type(item.name)[0] or "application/octet-stream"
+    if kind in ("text/html", "image/svg+xml", "application/xhtml+xml", "text/xml", "application/xml"):
+        kind = "text/plain"                 # never run a received page or SVG on /admin's own origin
+    return FileResponse(item, media_type=kind, filename=item.name,
+                        content_disposition_type="attachment" if dl else "inline",
+                        headers={"X-Content-Type-Options": "nosniff"})
+
+
 @router.post("/api/admin/drive/{cmd}")
 async def admin_drive_cmd(cmd: str, request: Request):
     if not _post_ok(request):
         return JSONResponse({"ok": False, "text": "Forbidden"}, status_code=403)
-    try:
-        body = await request.json()
-    except ValueError:
-        body = {}
-    name = str(body.get("name", ""))
-    rid = str(body.get("id", ""))
+    body = await json_body(request, empty={})
+    number = (int, float, str)
+    check_fields(body, name=str, id=str, on=bool, manage=bool, keep_files=bool, pin=str, to=str, path=str,
+                   days=number, max_gb=number, gb=number, port=number)
+    name, rid = body.get("name", ""), body.get("id", "")
+    if cmd in ("enable", "https", "link", "req-open", "req-manage") and "on" not in body:
+        raise BadRequest("Send on as true or false.")
+    if (cmd.startswith("req-") and cmd not in ("req-new", "req-show") or cmd in ("trash-restore", "trash-purge")) and not rid:
+        raise BadRequest("Choose a shared folder or a trash item.")
+    if cmd in ("link", "pin", "relink", "expiry", "delete", "move") and not name.strip():
+        raise BadRequest("Provide a name.")
+    for command, key in (("trash-days", "days"), ("req-expiry", "days"), ("expiry", "days"),
+                         ("req-limit", "max_gb"), ("phone-gb", "gb"), ("port", "port")):
+        if cmd == command and key not in body:
+            raise BadRequest(f"Provide a value for `{key}`.")
+    if (body.get("to") or "pc") not in ("pc", "phone"):          # "" = the page's "no choice": the PC
+        raise BadRequest("Choose PC or phone storage.")
     try:
         if cmd == "https":                 # {"on": bool}: turn free HTTPS links on (gets a certificate now) or off
             on = bool(body.get("on", True))
@@ -590,7 +676,7 @@ async def admin_drive_cmd(cmd: str, request: Request):
             return {"ok": True, "text": "Links are https:// now (free Let's Encrypt certificate, renewed by itself)."
                     if on else "HTTPS off: new links are plain http:// again."}
         if cmd == "req-new":
-            days, gb = float(body.get("days") or 0), float(body.get("max_gb") or 0)
+            days, gb = _num(body.get("days", 0)), _num(body.get("max_gb", 0))
             if days < 0 or gb < 0:
                 raise ValueError("Bad expiry or size limit.")
             to = "phone" if body.get("to") == "phone" else "pc"
@@ -621,10 +707,10 @@ async def admin_drive_cmd(cmd: str, request: Request):
             return {"ok": True, "text": f"“{r['name']}”: they can see, download and delete what they sent." if r["manage"]
                     else f"“{r['name']}”: upload only, they can't see the files anymore."}
         if cmd == "req-expiry":
-            r = await asyncio.to_thread(drive_mod.req_set, rid, days=float(body.get("days") or 0), open=True)
+            r = await asyncio.to_thread(drive_mod.req_set, rid, days=_num(body.get("days")), open=True)
             return {"ok": True, "text": "Upload link expiry saved."}
         if cmd == "req-limit":
-            gb = float(body.get("max_gb") or 0)
+            gb = _num(body.get("max_gb"))
             if gb < 0:
                 raise ValueError("Bad size limit.")
             r = await asyncio.to_thread(drive_mod.req_set, rid, max_gb=gb)
@@ -692,7 +778,7 @@ async def admin_drive_cmd(cmd: str, request: Request):
             await asyncio.to_thread(drive_mod.relink, name)
             return {"ok": True, "text": "New link made. The old link no longer works."}
         if cmd == "expiry":
-            await asyncio.to_thread(drive_mod.set_expiry, name, float(body.get("days") or 0))
+            await asyncio.to_thread(drive_mod.set_expiry, name, _num(body.get("days")))
             return {"ok": True, "text": "Link expiry saved."}
         if cmd == "delete":
             await asyncio.to_thread(drive_mod.delete, name)
@@ -744,8 +830,10 @@ async def admin_drive_cmd(cmd: str, request: Request):
                              else "That file isn't in the Drive folder anymore."}, status_code=404)
     except drive_mod.PhoneError as e:
         return _net_err(ValueError(str(e)))
-    except (ports_mod.PortError, ValueError) as e:
+    except (ports_mod.PortError, ValueError, OverflowError) as e:
         return _net_err(e)
+    except TypeError as e:
+        return _bad_type(e)
     except Exception as e:
         return _net_err(e, 502)
     return JSONResponse({"ok": False, "text": "Unknown command"}, status_code=400)

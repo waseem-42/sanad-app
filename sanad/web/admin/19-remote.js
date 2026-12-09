@@ -3,7 +3,7 @@
    routes_remote.py; the page /remote = Pocket → Remote or a laptop's browser): the main switch, who's connected (End),
    signed-in devices (Forget), and the remote password (write-only: never shown on a page; only this PC or a signed-in
    device may change it). Jarvis: "is remote desktop on", "who is connected to my PC". */
-let rdTimer = 0, rdReading = false, rdLoaded = false;
+let rdTimer = 0, rdReading = false, rdLoaded = false, rdBusy = false;
 
 async function loadRemote() {
   clearInterval(rdTimer);
@@ -12,16 +12,19 @@ async function loadRemote() {
 }
 
 async function rdRefresh() {
-  if (rdReading || !wsOk && wsEver) return;
+  if (rdReading || rdBusy) return;
   rdReading = true;
   try {
-    rdRender(await api("GET", "/api/admin/remote"));
+    const state = await api("GET", "/api/admin/remote");
+    if (rdBusy) return;
+    if (!state.ok) throw new Error(state.text || "Remote status is unavailable.");
+    rdRender(state);
     rdLoaded = true;
     $("sr-status").hidden = true;
   } catch (e) {
     const notice = $("sr-status");
     notice.hidden = false;
-    detailMessage(notice, rdLoaded ? "Couldn’t refresh Remote. Showing the last update." : "Couldn’t load Remote.", rdRefresh);
+    detailMessage(notice, e.message + (rdLoaded ? " Showing the last update." : ""), rdRefresh);
     setPill("sr-pill", "bad", "Status unavailable");
   } finally { rdReading = false; }
 }
@@ -39,7 +42,7 @@ function rdRender(s) {
   $("sr-off").hidden = !s.enabled;
   $("sr-open").hidden = !s.enabled || !!s.same_pc;     /* on the PC itself it would only mirror this screen into itself */
   $("sr-end").hidden = !live.length;
-  $("sr-link").textContent = s.tailscale ? "http://" + s.tailscale + ":8765/remote" : location.host + "/remote";
+  $("sr-link").textContent = s.tailscale ? "http://" + s.tailscale + ":" + (location.port || "8765") + "/remote" : location.origin + "/remote";
   $("sr-live").innerHTML = live.length ? live.map((x) =>
     `<li><span><bdi dir="auto">${esc(x.device || "A device")}</bdi><small>${esc(x.ip)} · connected ${esc(rdAgo(x.since))}</small></span></li>`).join("")
     : '<li class="none">Nobody</li>';
@@ -52,11 +55,15 @@ function rdRender(s) {
 }
 
 async function rdCmd(cmd, body) {
+  if (rdBusy || !rdLoaded) return false;
+  rdBusy = true;
   try {
     const j = await api("POST", "/api/admin/remote/" + cmd, body || {});
+    if (!j.ok) throw new Error(j.text || "Remote did not complete the request.");
     toast(j.text, "ok");
-    rdRender(j);
-  } catch (e) { toast(e.message, "err"); }
+    return true;
+  } catch (e) { toast(e.message, "err"); return false; }
+  finally { rdBusy = false; rdRefresh(); }
 }
 
 $("sr-on").onclick = () => rdCmd("on");
@@ -73,9 +80,8 @@ $("rd-pw-open").onclick = () => rdCmd("open-password");
 $("rd-pw-new").onclick = async () => {
   if (await confirmDialog("Make a new random password? Every signed-in device must sign in again with the new one.", { ok: "New password" })) rdCmd("password");
 };
-$("rd-pw-set").onclick = () => {
+$("rd-pw-set").onclick = async () => {
   const v = $("rd-pw").value;
   if (v.length < 8) { toast("At least 8 characters.", "err"); return; }
-  $("rd-pw").value = "";
-  rdCmd("password", { password: v });
+  if (await rdCmd("password", { password: v }) && $("rd-pw").value === v) $("rd-pw").value = "";
 };

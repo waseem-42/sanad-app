@@ -16,6 +16,7 @@ opening one on the PC refuses programs and scripts (RISKY) and only shows those 
 from __future__ import annotations
 
 import json
+import math
 import os
 import secrets
 import shutil
@@ -44,8 +45,9 @@ listeners: list = []                # called with each new item (the tray shows 
 def _load() -> list[dict]:
     try:
         data = json.loads(INDEX.read_text(encoding="utf-8"))
-        return [i for i in data if isinstance(i, dict) and i.get("id")] if isinstance(data, list) else []
-    except (OSError, ValueError):
+        return [i for i in data if isinstance(i, dict) and isinstance(i.get("id"), str) and i["id"]
+                and i.get("kind") in ("file", "text")] if isinstance(data, list) else []
+    except (OSError, ValueError, RecursionError):
         return []
 
 
@@ -68,20 +70,35 @@ def items() -> list[dict]:
         keep, seen = [], set()
         for i in data:
             if i.get("kind") == "file":
-                p = SHARE_DIR / str(i.get("name", ""))
-                if not p.is_file():
+                p = path_of(i)
+                if p is None:
                     continue
-                i["size"] = p.stat().st_size
+                try:
+                    i["size"] = p.stat().st_size
+                except OSError:
+                    continue
                 seen.add(p.name)
+            elif not isinstance(i.get("text"), str):
+                continue
             keep.append(i)
         if SHARE_DIR.is_dir():
             for p in SHARE_DIR.iterdir():
                 if p.is_file() and p.name not in seen and drive._visible(p):
-                    keep.append(_file_item(p, "pc"))
-        keep.sort(key=lambda i: i.get("t", 0), reverse=True)
+                    try:
+                        keep.append(_file_item(p, "pc"))
+                    except OSError:
+                        continue
+        keep.sort(key=_when, reverse=True)
         if keep != data:
             _save(keep)
         return keep
+
+
+def _when(item: dict) -> int | float:
+    """An item's time for sorting; a hand-edited / damaged entry ("t": "yesterday") sorts last instead of breaking
+    the whole shelf with a TypeError."""
+    t = item.get("t", 0)
+    return t if type(t) is int or type(t) is float and math.isfinite(t) else 0
 
 
 def _notify(item: dict) -> None:
@@ -96,30 +113,32 @@ def side_of(value: str) -> str:
     return value if value in SIDES else "pc"
 
 
-def new_path(name: str) -> Path:
+def new_path(name: str, directory: Path | None = None) -> Path:
     """Where an upload goes (a free name in sanad/share/). ValueError for a bad name."""
     name = drive.safe_name(name)
-    SHARE_DIR.mkdir(exist_ok=True)
-    p = SHARE_DIR / name
+    directory = SHARE_DIR if directory is None else directory
+    directory.mkdir(exist_ok=True)
+    p = directory / name
     stem, ext = os.path.splitext(name)
     n = 2
     while p.exists() or p.with_name(p.name + ".part").exists():
-        p = SHARE_DIR / f"{stem} ({n}){ext}"
+        p = directory / f"{stem} ({n}){ext}"
         n += 1
     return p
 
 
-def reserve_upload(name: str):
+def reserve_upload(name: str, directory: Path | None = None):
     """Hold the chosen filename while the request is still streaming."""
     with _lock:
-        path = new_path(name)
+        path = new_path(name, directory)
         temp = path.with_name(path.name + ".part")
         return path, temp, temp.open("xb")
 
 
-def room_for(size: int) -> bool:
-    SHARE_DIR.mkdir(exist_ok=True)
-    return shutil.disk_usage(SHARE_DIR).free - max(0, size) > KEEP_FREE
+def room_for(size: int, directory: Path | None = None) -> bool:
+    directory = SHARE_DIR if directory is None else directory
+    directory.mkdir(exist_ok=True)
+    return shutil.disk_usage(directory).free - max(0, size) > KEEP_FREE
 
 
 def added(path: Path, side: str) -> dict:
@@ -151,14 +170,19 @@ def add_text(text: str, side: str) -> dict:
 
 
 def get(item_id: str) -> dict | None:
+    if not isinstance(item_id, str) or not item_id:
+        return None
     return next((i for i in items() if i.get("id") == item_id), None)
 
 
 def path_of(item: dict) -> Path | None:
     if item.get("kind") != "file":
         return None
-    p = (SHARE_DIR / str(item.get("name", ""))).resolve()
-    return p if p.parent == SHARE_DIR.resolve() and p.is_file() else None
+    try:
+        p = (SHARE_DIR / str(item.get("name", ""))).resolve()
+        return p if p.parent == SHARE_DIR.resolve() and p.is_file() else None
+    except (OSError, ValueError):           # a damaged name (a NUL, a device path): not a shelf file
+        return None
 
 
 def _private(path: Path) -> None:

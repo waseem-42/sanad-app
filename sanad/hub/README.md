@@ -31,6 +31,9 @@ Depth: [`../HANDOFF.md`](../HANDOFF.md). Project map: [`../../docs/PROJECT_MAP.m
 | `routes_admin.py` | /admin endpoints: config, settings, prayer, voices, commands, memory, apps, phone, brain, system/skills/graph, restart |
 | `routes_net.py` | /admin → Network (router, blocked sites, ports) and Drive |
 | `routes_share.py` | Share shelf (`/api/share*`, `/api/share/hello`, `/pocket.apk`) |
+| `models.py`, `routes_models.py` | Jarvis → AI models: the ordered chain of brains (#1 answers, the next when it can't), today's use per model, Add an API, the scan for model apps on this PC (`/api/admin/ai-models*`) |
+| `gemini_live.py` | Talks with: Gemini Live: Jarvis hears and answers through Google's speech-to-speech model (its voice, all his tools), falls back to the chain + Kokoro; `LiveCall` = "Hey Jarvis, live": a live call, the mic streams to Gemini until bye |
+| `pocket_chat.py`, `routes_chat.py` | Sanad Pocket → Jarvis tab: typed chat with any model (`/api/pocket/chat*`) |
 | `routes_remote.py` | Sanad Remote (`/remote`, `/api/remote/*`, `/ws/remote`) + /admin → PC → Remote (`/api/admin/remote*`) |
 | `config.py` | ports, URLs, Claude profiles and **every runtime file path** ("runtime files") |
 | `tray.py` | the cloud in the Windows tray (moods, menu, notifications, opens the Windows app) |
@@ -41,7 +44,12 @@ Depth: [`../HANDOFF.md`](../HANDOFF.md). Project map: [`../../docs/PROJECT_MAP.m
 | Module | What |
 |---|---|
 | `skills.py` | **everything Jarvis can do**: `SKILLS` (tools) + `KNOWLEDGE` (his manual). New feature = add it here |
-| `brain.py` | prompt, instant path (`quick`), local model / Groq / Claude rounds, `call_tool`, screen + mouse (map at its top) |
+| `brain.py` | class Brain: prompt building, Claude, fallbacks, `handle` (the route). Map of all parts at its top |
+| `brain_tools.py` | `call_tool`: the handler of every tool the AI picks (new skill = handler here) |
+| `brain_local.py` | local model (Bionic) + Groq rounds, the tool loop `_ask_lmstudio` |
+| `brain_screen.py` | screen, clipboard, mouse (`look_at_screen`, `click_on_screen`) |
+| `brain_quick.py` | `quick`: the instant path (no AI) |
+| `brain_words.py` / `brain_reply.py` | constants, regexes, `SYSTEM`, `MISHEARD` / answer clean-up (`tighten`) |
 | `claude_live.py` | the kept-open `claude -p` process (brain and "eyes") |
 | `groq.py` | Groq models, key (`sanad/groq.key`), busy timers |
 | `voice.py` | wake word, VAD, Whisper |
@@ -50,15 +58,13 @@ Depth: [`../HANDOFF.md`](../HANDOFF.md). Project map: [`../../docs/PROJECT_MAP.m
 | `phrases.py` | rules before the brain (yes/no, allow/deny, repeat, speaker, PC sound, typing mode) |
 | `screen.py` | screenshots only when asked (regions, pointer, kept copies for /admin) |
 | `assist.py` | calculate, clipboard |
-| `commands.py` | "My commands" |
-| `connections.py` | Brain Connections: GitHub (via `gh`) → Projects / My skills / About me, folders → the Box; daily |
-| `brainbox.py` | the Box: drops (text, PDF, Word) Jarvis files into the Brain's categories himself, with Undo; Tidy up |
-| `memory.py` / `learn.py` | the Brain: what Jarvis knows by kind (about me, rules, projects, skills, people…), prompt block + recall / facts Jarvis learns (Keep / Skip) |
+| `commands.py` | step helpers for a button's "Several steps" (My commands itself was deleted 2026-12-08) |
+| `me.py` / `learn.py` | the Me folder (`sanad/me/`, Folder structure format): what Jarvis knows about the user (his memory), the free scan of projects + AI skills (projects.md, skills.md), prompt block, recall, the Brain galaxy's data / facts Jarvis learns (Keep / Skip) |
 | `tasklist.py` / `reminders.py` | voice task list / reminders at a clock time |
 | `agents.py` / `agent_runner.py` | AI session status from hooks / `ask_agent` |
 | `approvals.py` / `quota.py` | Claude Code Allow/Deny prompts + Always-allow rules / Claude usage |
 | `eval_jarvis.py` | offline eval: does the local model pick the right tool? |
-| `workspace.py` | read-only inventory for /admin → Skills & MCP |
+| `workspace.py` | read-only inventory: AI agents in Home → Setup, MCP for Jarvis |
 
 **Phone link and device**
 | Module | What |
@@ -88,6 +94,7 @@ Depth: [`../HANDOFF.md`](../HANDOFF.md). Project map: [`../../docs/PROJECT_MAP.m
 | `deck.py` | buttons: folders, steps, two states, long press, live label values (buttons.json schema at its top) |
 | `media.py` / `onair.py` / `discordmute.py` | now playing / mic or camera in use / Discord mute state |
 | `pcstats.py` | CPU, RAM, GPU |
+| `pctools.py` | /admin → PC → System tools: apps grouped (End task / priority), "why is it slow", cleanup, big files, phone panel alerts |
 | `soundboard.py` / `krisp.py` | Safi's sounds → Discord / Krisp on/off |
 
 **Network**
@@ -105,5 +112,5 @@ Depth: [`../HANDOFF.md`](../HANDOFF.md). Project map: [`../../docs/PROJECT_MAP.m
 ## State files
 Every file and folder the hub reads or writes is listed in `config.py` under "runtime files", relative to `sanad/`.
 Modules keep their own names for them (`memory.FILE`, `share.SHARE_DIR`, `device.PROFILE_FILE`...) because tests point
-those at temp folders. Only `settings.json`, `buttons.json`, `commands.json` and `ports.json` are in git; keys and
+those at temp folders. Only `settings.json`, `buttons.json` and `ports.json` are in git; keys and
 personal state are gitignored and must stay that way.

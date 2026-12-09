@@ -187,7 +187,11 @@ sealed class SanadWindow : Form
     CoreWebView2Environment environment;
     string destination;
     bool pageShown, checking, closing, runtimeMissing, lostWhileOpen, autoStarted, initializing;
-    int failures, nextCheckIn, ticks;
+    int failures, nextCheckIn, ticks, initFailures, initRetryIn;
+    DateTime loadingSince = DateTime.MinValue;       // a page load that never finishes is treated as a hub that isn't answering
+    DateTime hubCheckedAt = DateTime.MinValue;
+    bool hubCheckResult;
+    const int LoadTimeout = 25;
     DateTime offlineSince = DateTime.MinValue;
     Process hubProcess;
     DateTime hubStartedAt = DateTime.MinValue;
@@ -314,9 +318,10 @@ sealed class SanadWindow : Form
         if (string.IsNullOrEmpty(version))
         {
             runtimeMissing = true;
+            initRetryIn = 10;                                   // checks again every 10 s: installing it needs no restart of Sanad
             Log.Write("WebView2 runtime missing");
             screen.Show("One more piece is needed",
-                "Sanad's window uses the Microsoft Edge WebView2 Runtime, which isn't installed on this PC. Install it, then open Sanad again. Until then, Sanad works in your browser.",
+                "Sanad's window uses the Microsoft Edge WebView2 Runtime, which isn't installed on this PC. Install it and this window opens by itself (no need to restart Sanad). Until then, Sanad works in your browser.",
                 false, new Choice(ScreenAction.GetRuntime, "Get WebView2"), new Choice(ScreenAction.OpenBrowser, "Open in browser"), null, ScreenMood.Warn);
             return;
         }
@@ -340,7 +345,11 @@ sealed class SanadWindow : Form
             await view.EnsureCoreWebView2Async(environment);
             if (closing || view != web) return;
             Configure(view);
+            await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(AppFeelScript);
+            if (closing || view != web) return;
             initializing = false;
+            initFailures = 0;
+            initRetryIn = 0;
             Connect();
         }
         catch (Exception error)
@@ -349,7 +358,9 @@ sealed class SanadWindow : Form
             Log.Write("webview2 init: " + error);
             environment = null;
             if (closing) return;
-            screen.Show("Sanad couldn't open its window", "Windows' web view didn't start (" + Short(error.Message) + "). Try again, or use Sanad in your browser.",
+            initFailures++;
+            initRetryIn = Math.Min(60, 5 * initFailures);       // tries again by itself: 5 s, 10 s ... capped at a minute
+            screen.Show("Sanad couldn't open its window", "Windows' web view didn't start (" + Short(error.Message) + "). Trying again in a moment, or use Sanad in your browser.",
                 false, new Choice(ScreenAction.Retry, "Try again"), new Choice(ScreenAction.OpenBrowser, "Open in browser"), null, ScreenMood.Bad);
         }
     }
@@ -367,6 +378,8 @@ sealed class SanadWindow : Form
         s.IsPasswordAutosaveEnabled = false;
         s.IsSwipeNavigationEnabled = false;
         s.IsZoomControlEnabled = true;
+        s.AreBrowserAcceleratorKeysEnabled = false;   // no Ctrl+P print, Ctrl+F find, Ctrl+S save...: F5, F11, zoom, Alt+arrows are ours (ProcessCmdKey)
+        TrimContextMenu(core, options.Dev);
         core.NavigationStarting += delegate(object sender, CoreWebView2NavigationStartingEventArgs e)
         {
             if (IsLocal(e.Uri)) return;
@@ -410,11 +423,14 @@ sealed class SanadWindow : Form
     {
         if (checking || closing || web == null || web.CoreWebView2 == null) return;
         checking = true;
-        bool ok = await Ping();
-        checking = false;
+        bool ok;
+        try { ok = await Ping(); }
+        catch (Exception) { ok = false; }
+        finally { checking = false; }
         if (closing || web == null || web.CoreWebView2 == null || pageShown) return;
         if (ok)
         {
+            loadingSince = DateTime.Now;
             screen.Show(lostWhileOpen ? "The hub is back" : "Opening Sanad", "Loading the app…", true, null, null, null, ScreenMood.Normal);
             // the same URL with a #hash would be a same-page jump with no load (and no NavigationCompleted): reload it
             try
@@ -423,7 +439,7 @@ sealed class SanadWindow : Form
                 if (string.Equals(web.CoreWebView2.Source, target, StringComparison.Ordinal)) web.CoreWebView2.Reload();
                 else web.CoreWebView2.Navigate(target);
             }
-            catch (Exception error) { Log.Write("navigate: " + error.Message); Offline(); }
+            catch (Exception error) { Log.Write("navigate: " + error.Message); loadingSince = DateTime.MinValue; Offline(); }
             return;
         }
         Offline();
@@ -431,6 +447,7 @@ sealed class SanadWindow : Form
 
     void Offline()
     {
+        loadingSince = DateTime.MinValue;
         failures++;
         if (offlineSince == DateTime.MinValue) { offlineSince = DateTime.Now; Log.Write("hub not answering"); }
         if (!autoStarted && !lostWhileOpen && HubExe() != null && !HubStarting())
@@ -477,8 +494,21 @@ sealed class SanadWindow : Form
 
     void OnClock()
     {
-        if (closing || runtimeMissing || initializing) return;
+        if (closing || initializing) return;
         ticks++;
+        if (runtimeMissing || web == null || web.CoreWebView2 == null)
+        {
+            // no window yet (WebView2 missing, or it failed to start): look again by itself, never in a tight loop
+            if (initRetryIn > 0 && --initRetryIn == 0) OnScreenAction(ScreenAction.Retry);
+            return;
+        }
+        if (!pageShown && loadingSince != DateTime.MinValue && (DateTime.Now - loadingSince).TotalSeconds > LoadTimeout)
+        {
+            Log.Write("page load timed out");
+            try { web.CoreWebView2.Stop(); } catch (Exception) { }
+            Offline();                                      // shows the offline screen and retries with backoff
+            return;
+        }
         if (pageShown)
         {
             if (ticks % 5 == 0) HealthCheck();
@@ -494,8 +524,10 @@ sealed class SanadWindow : Form
     {
         if (checking) return;
         checking = true;
-        bool ok = await Ping();
-        checking = false;
+        bool ok;
+        try { ok = await Ping(); }
+        catch (Exception) { ok = false; }
+        finally { checking = false; }
         if (closing || !pageShown) return;
         if (ok) { failures = 0; return; }
         if (++failures < LostAfter) return;
@@ -541,6 +573,15 @@ sealed class SanadWindow : Form
     /// <summary>A hub process exists (starting, or running without answering): never start a second one.</summary>
     bool HubStarting()
     {
+        // OnClock asks once a second: the process scan below is cached for 2 s
+        if ((DateTime.Now - hubCheckedAt).TotalSeconds < 2) return hubCheckResult;
+        hubCheckResult = HubStartingNow();
+        hubCheckedAt = DateTime.Now;
+        return hubCheckResult;
+    }
+
+    bool HubStartingNow()
+    {
         try
         {
             if (hubProcess != null && !hubProcess.HasExited && (DateTime.Now - hubStartedAt).TotalSeconds < 180) return true;
@@ -576,6 +617,7 @@ sealed class SanadWindow : Form
             hubProcess = Process.Start(new ProcessStartInfo(exe, "\"" + Path.Combine(hub, "main.py") + "\" --wait-port")
             { WorkingDirectory = hub, UseShellExecute = false, CreateNoWindow = true });
             hubStartedAt = DateTime.Now;
+            hubCheckedAt = DateTime.MinValue;
             Log.Write("started the hub (" + (manual ? "button" : "automatic") + ")");
         }
         catch (Exception error)
@@ -588,6 +630,7 @@ sealed class SanadWindow : Form
     // ------------------------------------------------------------------ the page
     void OnNavigated(CoreWebView2NavigationCompletedEventArgs e)
     {
+        loadingSince = DateTime.MinValue;
         if (e.IsSuccess)
         {
             if (lostWhileOpen || offlineSince != DateTime.MinValue) Log.Write("hub connected");
@@ -669,6 +712,7 @@ sealed class SanadWindow : Form
         {
             case ScreenAction.Retry:
                 note = "";
+                initRetryIn = 0;
                 if (runtimeMissing || web == null || web.CoreWebView2 == null) { if (web != null) RecreateWebView("Opening Sanad", "Starting the window…"); else InitWebView(); return; }
                 crashes.Clear();
                 nextCheckIn = 0;
@@ -785,6 +829,63 @@ sealed class SanadWindow : Form
             catch (Exception error) { Log.Write("open link: " + error.Message); }
     }
 
+    // Edge's browser items, never shown in Sanad's windows (2026-12-09, user: "why this here in the app" and "i want it a
+    // real app not an webpage"). The menu only appears in a text box or on selected text, like a desktop app: Cut / Copy /
+    // Paste / Select all, undo, emoji, spelling. A block list, not an allow list, so spelling suggestions (named per word)
+    // keep working.
+    static readonly HashSet<string> BrowserMenuItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+        "back", "forward", "reload", "stop", "saveAs", "print", "moreTools", "share", "webCapture", "screenshot",
+        "createQrCode", "sendTabToDevices", "addToCollections", "readAloud", "translate", "openLinkInNewWindow",
+        "openLinkInNewTab", "saveLinkAs", "saveImageAs", "openImageInNewWindow", "openImageInNewTab", "saveMediaAs",
+        "searchWeb", "visualSearch", "copyLinkToHighlight", "copyLinkLocation", "copyImage", "copyImageLocation",
+        "copyVideoLocation", "copyAudioLocation", "loop", "showAllControls", "pictureInPicture", "inspectElement" };
+
+    // App feel, not a web page (2026-12-09, user: "i want it a real app not an webpage"), injected into every page of both
+    // windows: labels, buttons and headings can't be highlighted by dragging the mouse, and links and pictures can't be
+    // dragged out of the window. Text you'd copy stays selectable: text boxes, Jarvis's chat bubbles, logs, code, and
+    // anything a page marks user-select: all / .selectable. :where() keeps it at zero specificity, so a page's own rule wins.
+    internal const string AppFeelScript = @"(function () {
+  var css = 'html, :where(body, body *) { user-select: none; -webkit-user-select: none; }'
+    + ':where(input, textarea, select, [contenteditable], [contenteditable] *, pre, pre *, code, .bubble, .bubble *,'
+    + ' #tab-logs .ll, #tab-logs .ll *, .selectable, .selectable *) { user-select: text; -webkit-user-select: text; }'
+    + ':where(a, img):not([draggable=true]) { -webkit-user-drag: none; }';
+  function add() {
+    if (document.getElementById('sanad-app-feel')) return;
+    var style = document.createElement('style');
+    style.id = 'sanad-app-feel';
+    style.textContent = css;
+    (document.head || document.documentElement).appendChild(style);
+  }
+  if (document.documentElement) add(); else document.addEventListener('DOMContentLoaded', add);
+})();";
+
+    /// <summary>Right-click like a desktop app (both windows): a menu only in a text box or on selected text, with editing
+    /// items only; nothing anywhere else (links, pictures, buttons, the page). --dev keeps "Inspect" everywhere.</summary>
+    internal static void TrimContextMenu(CoreWebView2 core, bool dev)
+    {
+        core.ContextMenuRequested += delegate(object sender, CoreWebView2ContextMenuRequestedEventArgs e)
+        {
+            CoreWebView2ContextMenuTarget target = e.ContextMenuTarget;
+            if (!dev && !target.IsEditable && !target.HasSelection) { e.Handled = true; return; }
+            IList<CoreWebView2ContextMenuItem> items = e.MenuItems;
+            for (int i = items.Count - 1; i >= 0; i--)
+            {
+                string name = items[i].Name ?? "";
+                if (dev && name == "inspectElement") continue;
+                if (BrowserMenuItems.Contains(name)) items.RemoveAt(i);
+                else if (dev && items[i].Kind != CoreWebView2ContextMenuItemKind.Separator) Log.Write("menu item kept: " + name);
+            }
+            // no separator at the top, the bottom or twice in a row
+            for (int i = items.Count - 1; i >= 0; i--)
+            {
+                bool separator = items[i].Kind == CoreWebView2ContextMenuItemKind.Separator;
+                if (separator && (i == 0 || i == items.Count - 1 || items[i - 1].Kind == CoreWebView2ContextMenuItemKind.Separator))
+                    items.RemoveAt(i);
+            }
+            if (items.Count == 0) e.Handled = true;   // nothing useful here (a right-click on plain page): no menu at all
+        };
+    }
+
     static string Short(string text)
     {
         text = (text ?? "").Replace("\r", " ").Replace("\n", " ").Trim().TrimEnd('.');
@@ -840,6 +941,20 @@ sealed class DriveWindow : Form
         FormClosed += delegate { view.Dispose(); };
     }
 
+    // browser keys are off in this window too (2026-12-09): F5 / Ctrl+R reload and Alt+arrows stay, handled here
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        Keys key = keyData & Keys.KeyCode;
+        bool ctrl = (keyData & Keys.Control) != 0, alt = (keyData & Keys.Alt) != 0;
+        if (view.CoreWebView2 != null)
+        {
+            if ((key == Keys.F5 && !alt) || (ctrl && !alt && key == Keys.R)) { view.Reload(); return true; }
+            if (alt && !ctrl && key == Keys.Left) { if (view.CanGoBack) view.GoBack(); return true; }
+            if (alt && !ctrl && key == Keys.Right) { if (view.CanGoForward) view.GoForward(); return true; }
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
     async void Open()
     {
         try
@@ -855,6 +970,10 @@ sealed class DriveWindow : Form
             s.IsGeneralAutofillEnabled = false;
             s.IsPasswordAutosaveEnabled = false;
             s.IsSwipeNavigationEnabled = false;
+            s.AreBrowserAcceleratorKeysEnabled = false;
+            SanadWindow.TrimContextMenu(core, false);
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(SanadWindow.AppFeelScript);
+            if (IsDisposed) return;
             core.NavigationStarting += delegate(object sender, CoreWebView2NavigationStartingEventArgs e)
             {
                 if (OriginOf(e.Uri) == origin) return;
@@ -1183,7 +1302,7 @@ sealed class PillButton : Button
     {
         Size text = TextRenderer.MeasureText(Text.Length > 0 ? Text : " ", Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
         int pad = (int)((style == PillStyle.Link ? 12 : 22) * Scale1), ring = (int)(4 * Scale1);
-        return new Size(text.Width + pad * 2 + ring * 2, (int)((style == PillStyle.Link ? 34 : 40) * Scale1) + ring * 2);
+        return new Size(text.Width + pad * 2 + ring * 2, (int)((style == PillStyle.Link ? 40 : 44) * Scale1) + ring * 2);
     }
 
     protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }

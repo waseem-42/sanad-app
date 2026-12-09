@@ -14,13 +14,10 @@ sys.path.insert(0, str(HUB))
 import actions  # noqa: E402
 import assist  # noqa: E402
 import brain  # noqa: E402
-import commands  # noqa: E402
 import groq  # noqa: E402
-import memory  # noqa: E402
-import brainbox  # noqa: E402
-import brainvec  # noqa: E402
+import gemini_live  # noqa: E402
+import me  # noqa: E402
 import journal  # noqa: E402
-import connections  # noqa: E402
 import tasklist  # noqa: E402
 import reminders  # noqa: E402
 import screen  # noqa: E402
@@ -84,7 +81,7 @@ class FakeHub:
         return call
 
 
-PC_EFFECTS = ("open_app", "close_app", "open_path", "reveal_path", "open_url", "web_search", "set_volume", "lock_pc")
+PC_EFFECTS = ("open_app", "close_app", "open_path", "open_in_code", "reveal_path", "open_url", "web_search", "set_volume", "lock_pc")
 
 
 @pytest.fixture(autouse=True)
@@ -101,6 +98,11 @@ def no_real_pc(monkeypatch, tmp_path_factory):
         if name in actions.ACTIONS:             # reveal_path is not a button action, only a PC effect
             monkeypatch.setitem(actions.ACTIONS, name, fake)
     monkeypatch.setattr(actions, "pc_power", lambda *a, **k: True)
+    # /admin → PC → System tools (pctools.py, 2026-12-07): never a real End task, priority change or delete
+    monkeypatch.setattr(actions, "end_processes", lambda pids: (len(pids), 0))
+    monkeypatch.setattr(actions, "set_priority", lambda pids, low: len(pids))
+    monkeypatch.setattr(actions, "delete_paths", lambda paths: (0, 0))
+    monkeypatch.setattr(actions, "empty_recycle_bin", lambda: True)
     monkeypatch.setattr(actions, "pc_power_abort", lambda *a, **k: True)
     monkeypatch.setattr(brain.Brain, "start_bionic", lambda self: False)
     # ...and never the real Bionic (2026-12-05: a learning test got a real answer from the loaded local model):
@@ -113,6 +115,8 @@ def no_real_pc(monkeypatch, tmp_path_factory):
     # never the real Groq key (no cloud calls, no rate limit used): tests that need Groq fake its answers
     monkeypatch.setattr(groq, "KEY_FILE", HUB / "tests" / "no-such-groq.key")
     monkeypatch.setattr(groq, "_busy", {})
+    # never the real Gemini key: Talks with Gemini Live stays off and nothing goes to Google
+    monkeypatch.setattr(gemini_live, "KEY_FILE", HUB / "tests" / "no-such-gemini.key")
     # the 2026-11-26 tools: the user's real clipboard, and real `claude -p` calls (web lookup, ask Claude)
     clip = {"text": "(test clipboard)"}
     monkeypatch.setattr(assist, "read_clipboard", lambda limit=4000: "Clipboard text: " + clip["text"])
@@ -140,40 +144,35 @@ def no_real_pc(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(brain.Brain, "warm_eyes", lambda self: None)     # never a real kept-open Claude in tests
     # ...and never a screenshot of the user's real screen
     monkeypatch.setattr(screen, "SEEN_DIR", tmp_path_factory.mktemp("seen"))     # chat copies: never the real folder
-    # the Brain (2026-12-04): never the real memory.json, and "find my projects" reads an empty fake folder
-    monkeypatch.setattr(memory, "FILE", tmp_path_factory.mktemp("brain") / "memory.json")
-    monkeypatch.setattr(memory, "PROJECTS_ROOT", tmp_path_factory.mktemp("projects"))
-    monkeypatch.setattr(brainbox, "DIR", tmp_path_factory.mktemp("brain_box"))       # the Box: never the real one
-    monkeypatch.setattr(brainbox, "_get_settings", lambda: {})   # "auto", not the user's real "Who sorts it"
-    monkeypatch.setattr(connections, "FILE", tmp_path_factory.mktemp("conn") / "connections.json")
-    # the Brain's meaning search (2026-12-05): never the real Bionic or the real memory_vectors.json; tests that
-    # want meaning scores fake brainvec._models / _post themselves
-    monkeypatch.setattr(brainvec, "FILE", tmp_path_factory.mktemp("vec") / "memory_vectors.json")
-    monkeypatch.setattr(brainvec, "_index", None)
-    monkeypatch.setattr(brainvec, "_cache", {"model": None, "ts": 0.0, "loaded": False})
-
-    async def no_models():
-        return []
-    monkeypatch.setattr(brainvec, "_models", no_models)
-
-    async def no_embed(model, texts, timeout):
-        raise RuntimeError("no real embeddings in tests")
-    monkeypatch.setattr(brainvec, "_post", no_embed)
-    monkeypatch.setattr(memory, "BACKUP_DIR", tmp_path_factory.mktemp("brain_backups"))
+    # the Me folder (2026-12-08): never the real sanad/me, and the scan reads an empty fake projects folder
+    monkeypatch.setattr(me, "DIR", tmp_path_factory.mktemp("me"))
+    monkeypatch.setattr(me, "BACKUP_DIR", tmp_path_factory.mktemp("me_backups"))
+    monkeypatch.setattr(me, "PROJECTS_DIR", tmp_path_factory.mktemp("projects"))
+    monkeypatch.setattr(me, "_last_scan", {"ts": 0.0, "projects": [], "skills": []})
+    import aiskills
+    skills_root = tmp_path_factory.mktemp('ai-skills')
+    for name in ('design', 'graphify'):
+        folder = skills_root / 'codex' / name
+        folder.mkdir(parents=True)
+        (folder / 'SKILL.md').write_text(f'---\nname: {name}\ndescription: Example {name} instructions.\n---\nTest skill.',
+                                       encoding='utf-8')
+    (skills_root / 'claude').mkdir()
+    monkeypatch.setattr(aiskills, 'ROOTS', lambda: [
+        dict(id='codex', label='Codex', agent='codex', path=skills_root / 'codex', project=False, install=True),
+        dict(id='claude:default', label='Claude (default)', agent='claude', path=skills_root / 'claude',
+             project=False, install=True)])
+    monkeypatch.setattr(aiskills, '_cache', None)
     monkeypatch.setattr(journal, "FILE", tmp_path_factory.mktemp("journal") / "journal.jsonl")   # never the real diary
     import share                       # the shelf lives in Drive's folder now: never the real share.json / folders
     sh = tmp_path_factory.mktemp("share")
     monkeypatch.setattr(share, "SHARE_DIR", sh / "drive")
     monkeypatch.setattr(share, "OLD_SHARE_DIR", sh / "old")
     monkeypatch.setattr(share, "INDEX", sh / "share.json")
+    import pocket_chat                 # Sanad Pocket → Jarvis chat (2026-12-08): never the real thread or photos
+    pc = tmp_path_factory.mktemp("pocket_chat")
+    monkeypatch.setattr(pocket_chat, "FILE", pc / "pocket_chat.json")
+    monkeypatch.setattr(pocket_chat, "DIR", pc / "chats")
 
-    def no_gh(*a, **k):
-        raise RuntimeError("no real GitHub in tests")
-    monkeypatch.setattr(connections, "_gh", no_gh)                     # never the user's real GitHub
-
-    async def no_local_organize(self, system, user):
-        return None                                  # never the real local model for the Box
-    monkeypatch.setattr(brain.Brain, "_organize_local", no_local_organize)
     monkeypatch.setattr(screen, "capture", lambda region="full": (
         str(screen.SHOT_DIR / "test-not-written.png"), screen.SPOKEN.get(region, "the screen"), region == "mouse"))
     # the mouse (2026-11-26): never really moved or clicked; a blank fake screen, the pointer at (500, 400)
@@ -214,6 +213,9 @@ def no_real_pc(monkeypatch, tmp_path_factory):
     import providers
     import agent_registry
     monkeypatch.setattr(providers, "PROVIDER_DIR", tmp_path_factory.mktemp("private-providers"))
+    import models            # the AI models page's "Today" counts: never the real model_usage.json
+    monkeypatch.setattr(models, "USAGE_FILE", tmp_path_factory.mktemp("model-usage") / "model_usage.json")
+    monkeypatch.setattr(models, "_usage", None)
     monkeypatch.setattr(agent_registry, "_run", lambda cmd: pressed.append(("connect", cmd[-1])))
     monkeypatch.setattr(agent_registry, "_merge", lambda path, change: pressed.append(("agent-config", path.name)))
     import setup_guide
@@ -240,10 +242,7 @@ async def _nothing():
 @pytest.fixture
 def jarvis(tmp_path, monkeypatch):
     monkeypatch.setattr(tasklist, "DB", tmp_path / "tasks.sqlite3")
-    monkeypatch.setattr(memory, "FILE", tmp_path / "memory.json")
     monkeypatch.setattr(reminders, "FILE", tmp_path / "reminders.json")
-    monkeypatch.setattr(commands, "FILE", tmp_path / "commands.json")
-    monkeypatch.setattr(commands, "_cache", None, raising=False)
     monkeypatch.setattr(actions, "find_app", fake_find_app)
     hub = FakeHub()
     b = brain.Brain(hub)

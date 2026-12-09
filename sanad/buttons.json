@@ -1,56 +1,52 @@
 [
   {
-    "id": "chrome",
-    "label": "Chrome",
-    "icon": "globe",
-    "action": "open_app",
+    "id": "play_pause",
+    "label": "Play/Pause",
+    "icon": "play",
+    "action": "media",
     "args": {
-      "name": "Google Chrome"
+      "key": "play_pause",
+      "times": 1
     }
   },
   {
-    "id": "antigravity",
-    "label": "Antigravity",
-    "icon": "code",
-    "action": "open_app",
+    "id": "previous",
+    "label": "Previous",
+    "icon": "previous",
+    "action": "media",
     "args": {
-      "name": "Antigravity"
+      "key": "previous",
+      "times": 1
     }
   },
   {
-    "id": "claude",
-    "label": "Claude",
-    "icon": "spark",
-    "action": "open_app",
+    "id": "next",
+    "label": "Next",
+    "icon": "next",
+    "action": "media",
     "args": {
-      "name": "Claude"
+      "key": "next",
+      "times": 1
     }
   },
   {
-    "id": "terminal",
-    "label": "Terminal",
-    "icon": "terminal",
-    "action": "open_app",
+    "id": "volume_down",
+    "label": "Volume down",
+    "icon": "voldown",
+    "action": "media",
     "args": {
-      "name": "Terminal"
+      "key": "volume_down",
+      "times": 1
     }
   },
   {
-    "id": "projects",
-    "label": "Documents",
-    "icon": "folder",
-    "action": "open_path",
+    "id": "volume_up",
+    "label": "Volume up",
+    "icon": "volup",
+    "action": "media",
     "args": {
-      "path": "~\\Documents"
-    }
-  },
-  {
-    "id": "downloads",
-    "label": "Downloads",
-    "icon": "download",
-    "action": "open_path",
-    "args": {
-      "path": "~\\Downloads"
+      "key": "volume_up",
+      "times": 1
     }
   },
   {
@@ -64,18 +60,37 @@
     }
   },
   {
-    "id": "dictation",
-    "label": "Dictation",
-    "icon": "mic",
-    "action": "dictation",
+    "id": "downloads",
+    "label": "Open Downloads",
+    "icon": "download",
+    "action": "open_path",
+    "args": {
+      "path": "~\\Downloads"
+    }
+  },
+  {
+    "id": "screenshot",
+    "label": "Screenshot",
+    "icon": "camera",
+    "action": "hotkey",
+    "args": {
+      "keys": "win+shift+s"
+    }
+  },
+  {
+    "id": "lock",
+    "label": "Lock PC",
+    "icon": "lock",
+    "action": "lock_pc",
     "args": {}
   },
   {
-    "id": "soundboard",
-    "label": "Soundboard",
-    "icon": "pads",
-    "action": "soundboard",
-    "args": {},
-    "say": "soundboard, sound board"
+    "id": "desktop",
+    "label": "Show desktop",
+    "icon": "monitor",
+    "action": "hotkey",
+    "args": {
+      "keys": "win+d"
+    }
   }
 ]

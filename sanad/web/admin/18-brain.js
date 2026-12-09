@@ -1,715 +1,797 @@
 "use strict";
-/* ================================================================ Brain (2026-12-04)
-   Everything Jarvis knows, in categories, drawn as a galaxy after the idea of Mila's brain page (github.com/Faris372/Mila;
-   no Mila code copied): each entry is a star, each category a constellation around Jarvis in the middle, lines join related
-   ideas (neighbours in a constellation, and an entry that names another one's title). Sanad's own colours.
-   The Box (top card): paste text or drop files; Jarvis files them into categories himself (hub/brainbox.py), each
-   drop shows what he did with Undo; Tidy up reorganizes the whole Brain.
-   Data: GET /api/admin/memory (entries + categories), GET /api/admin/skills (Jarvis's tools, read-only stars),
-   GET/POST /api/admin/brain-box…  Edit: PATCH /api/admin/memory {entry} / {forget} / {find_projects} / {category} /
-   {remove_category}. The canvas only animates while the tab is open; the Box list polls only while something files. */
+/* ================================================================ Brain (2026-12-08 rebuild)
+   The user as a galaxy, after Mila's brain page (github.com/Faris372/Mila, mila_ui/pages/brain.py, CC BY-NC 4.0,
+   FatihMakes; the design and behaviour were followed, no code copied: Mila is PyQt, this is a 2D canvas).
+   Each idea is a star; stars of one kind gather into a named constellation around a black hole in the middle; lines
+   join related ideas (neighbours in a group, and cross links: a project and its AI skills, a talk that names a
+   project). Constellations: Me (hub/me.py's Folder structure.md), Projects, AI skills, Conversations, Plans
+   (reminders, tasks).
+   Mouse: drag turns, right-drag (or Shift+drag) moves, wheel zooms toward the cursor, click a star to focus it,
+   double-click empty space or "Home" to go back. Touch: one finger turns, two fingers zoom. Keys on the canvas:
+   + - Home Space arrows Esc. The canvas only animates while this page is open and the window is visible.
+   Data: GET /api/admin/me. Edits: POST /api/admin/me/entry, DELETE /api/admin/me/entry/<id>, /me/scan, /me/restore,
+   /me/file, /me/open. Colours: Sanad's own (Sanad Blue); Mila's gold black hole is blue-white here. */
 
-const BN_TINT = { me: "#ffffff", rule: "#d9e8ff", project: "#a9cdff", ability: "#8fc0ff", work: "#bcd6ff",
-  skill: "#6eadff", person: "#eef1f6", preference: "#c9dbf7", note: "#b4bfd3", tool: "#4c9aff" };
-const BN_OWN_TINTS = ["#9ec8ff", "#dce9ff", "#7fb6ff", "#c3d9fb", "#e6efff", "#5fa3ff"];
-const BN_HINT = {
-  me: ["", "e.g. My name is Sam. I live in Riyadh."],
-  rule: ["", "e.g. Always answer in two sentences."],
-  project: ["Project name, e.g. Safi", "What it is, what you're doing in it now"],
-  ability: ["The skill, e.g. Python", "How good, how long, details, e.g. 5 years, Django and FastAPI"],
-  work: ["e.g. Network engineer at STC (2019-2022)", "What you did there"],
-  skill: ["Skill name, e.g. Movie night", "The steps, one per line:\n1. Dim the PC screen\n2. Open Netflix"],
-  person: ["Name, e.g. Sara", "Who they are, e.g. My sister. Birthday 3 March."],
-  preference: ["", "e.g. I like short answers and dark mode."],
-  note: ["", "Anything else Jarvis should know"],
+const MB_CL = [   /* key, title, colour (a theme token, else the fallback), base star size */
+  ["me", "Me", "--sanad-white", "#ffffff", 1.7], ["projects", "Projects", "--sanad-sky", "#a9cdff", 1.9],
+  ["skills", "AI skills", "--s-accent-hi", "#6eadff", 1.25], ["chats", "Conversations", "", "#dce9ff", 1.0],
+  ["plans", "Plans", "", "#8fc0ff", 1.6]];
+const MB_D = 2200;                      /* camera distance */
+const MB_OPEN = { projects: "Open folder", skills: "Open folder" };
+const mb = {
+  data: null, all: [], g: null, off: new Set(), yaw: 0.4, pitch: 1.0, zoom: 1, target: [0, 0, 0], goal: null,
+  vyaw: 0, vpitch: 0, paused: false, hover: -1, sel: -1, matches: new Set(), drag: null, ptrs: new Map(), pinch: 0,
+  proj: null, sky: null, skyKey: "", sprites: {}, meteors: [], nextMeteor: 0, raf: 0, last: 0, t0: performance.now(),
+  homeRect: null, learnMode: "ask", targets: null, busy: false, W: 0, H: 0,
+  still: window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
 };
-const BN_KIND_HELP = {
-  me: "Who you are. Always in his mind.",
-  rule: "How he must behave. Kept in every answer.",
-  project: "Your projects: he knows the name and a short line, and reads the rest when it comes up.",
-  ability: "What you're good at: languages, tools, software. He keeps the names in mind.",
-  work: "Jobs, studies, courses, certificates: your CV.",
-  skill: "Steps you teach him. Say the skill's name (“do movie night”) and he reads the steps and does them.",
-  person: "People in your life.",
-  preference: "What you like and how you do things.",
-  note: "Anything else.",
-};
-const bn = { facts: [], kinds: [], tools: [], stars: [], edges: [], clusters: [], dust: [], sprites: {},
-  yaw: .5, pitch: .62, zoom: 1, sel: null, hover: null, show: "", raf: 0, drag: null, editing: null,
-  paused: false, last: 0, proj: [], loading: false, catEditing: null };
-const bnReduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+let learnedItems = [];                   /* facts Jarvis learned by himself, waiting for Keep / Skip (hub learn.py) */
 
-function bnRng(seed) {           /* the same id always lands in the same place */
-  let h = 1779033703 ^ seed.length;
-  for (let i = 0; i < seed.length; i++) { h = Math.imul(h ^ seed.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; }
-  return () => { h = Math.imul(h ^ h >>> 16, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+function mbCss(name, fallback) {
+  const v = name ? getComputedStyle(document.documentElement).getPropertyValue(name).trim() : "";
+  return v || fallback;
 }
-function bnGauss(r) { return Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(2 * Math.PI * r()); }
-function bnCat(kind) { return bn.kinds.find((x) => x.id === kind); }
-function bnLabel(kind) {
-  if (kind === "tool") return "Jarvis tools";
-  const k = bnCat(kind);
-  return k ? k.label : kind;
+function mbRgb(hex) {
+  const h = String(hex).replace("#", ""), x = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
+  return [parseInt(x.slice(0, 2), 16) || 0, parseInt(x.slice(2, 4), 16) || 0, parseInt(x.slice(4, 6), 16) || 0];
 }
-function bnTitled(kind) { const k = bnCat(kind); return !!(k && k.titled); }
-function bnTint(kind) { return BN_TINT[kind] || BN_OWN_TINTS[Math.floor(bnRng("tint:" + kind)() * BN_OWN_TINTS.length)]; }
-function bnName(f) { return f.title || (f.text.length > 60 ? f.text.slice(0, 59) + "…" : f.text); }
-function bnAgo(ts) {
-  const s = Math.max(0, Date.now() / 1000 - ts);
-  return s < 60 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : new Date(ts * 1000).toLocaleDateString();
-}
+const mbA = (rgb, a) => `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`;
+function mbTint(key) { const c = MB_CL.find((x) => x[0] === key) || MB_CL[0]; return mbCss(c[2], c[3]); }
 
-function bnSprite(tint) {
-  if (bn.sprites[tint]) return bn.sprites[tint];
-  const c = document.createElement("canvas"); c.width = c.height = 64;
-  const g = c.getContext("2d"), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  const rgb = [1, 3, 5].map((i) => parseInt(tint.slice(i, i + 2), 16)).join(",");
-  r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(.08, "rgba(255,255,255,.95)");
-  r.addColorStop(.16, `rgba(${rgb},.7)`); r.addColorStop(.34, `rgba(${rgb},.18)`); r.addColorStop(1, `rgba(${rgb},0)`);
-  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
-  return (bn.sprites[tint] = c);
-}
-
-/* ---------------------------------------------------------------- layout: constellations on a ring */
-function bnBuild() {
-  const items = bn.facts.map((f) => ({ kind: f.kind, star: "m:" + f.id, f }))
-    .concat(bn.tools.map((t) => ({ kind: "tool", star: "t:" + t.name, t })));
-  const order = bn.kinds.map((k) => k.id).concat("tool").filter((k) => items.some((i) => i.kind === k));
-  bn.stars = []; bn.clusters = []; bn.edges = [];
-  order.forEach((kind, ci) => {
-    const mine = items.filter((i) => i.kind === kind), r = bnRng("cluster:" + kind);
-    const ang = 2 * Math.PI * ci / order.length + .35, R = 1.05 + (r() - .5) * .12;
-    const c = { kind, x: R * Math.cos(ang), y: (r() - .5) * .14, z: R * Math.sin(ang), count: mine.length, first: bn.stars.length };
-    const spread = .13 + .028 * Math.sqrt(mine.length);
-    mine.forEach((it, j) => {
-      const ir = bnRng(it.star);
-      const p = j === 0 && mine.length > 1 ? [0, 0, 0] : [bnGauss(ir) * spread, bnGauss(ir) * spread * .45, bnGauss(ir) * spread];
-      bn.stars.push(Object.assign(it, { x: c.x + p[0], y: c.y + p[1], z: c.z + p[2], ci,
-        size: (kind === "tool" ? .75 : kind === "me" || kind === "rule" ? 1.35 : 1.15) * (.85 + ir() * .3),
-        phase: ir() * 6.28, label: it.f ? bnName(it.f) : it.t.name.replace(/_/g, " ") }));
-    });
-    bn.clusters.push(c);
-  });
-  /* lines: two nearest neighbours in a constellation, plus "this entry names that one's title" across them */
-  const seen = new Set(), add = (a, b, cross) => {
-    const k = a < b ? a + ":" + b : b + ":" + a;
-    if (a !== b && !seen.has(k)) { seen.add(k); bn.edges.push([a, b, cross]); }
+/* a seeded random from text, so the galaxy is the same every time (FNV-1a + mulberry32) */
+function mbRng() {
+  const s = Array.prototype.join.call(arguments, "|");
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  let a = h || 1;
+  const next = () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  bn.clusters.forEach((c) => {
-    const idx = []; for (let i = c.first; i < c.first + c.count; i++) idx.push(i);
-    idx.forEach((a) => {
-      idx.filter((b) => b !== a).map((b) => [b, (bn.stars[a].x - bn.stars[b].x) ** 2 + (bn.stars[a].y - bn.stars[b].y) ** 2 + (bn.stars[a].z - bn.stars[b].z) ** 2])
-        .sort((p, q) => p[1] - q[1]).slice(0, 2).forEach((p) => add(a, p[0], false));
+  return { u: (lo, hi) => lo + (hi - lo) * next(),
+    g: () => { let u = 0; while (!u) u = next(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * next()); } };
+}
+const mbD2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+
+/* ---------------------------------------------------------------- the world: positions, links, dust */
+function mbBuild() {
+  const live = MB_CL.filter((c) => !mb.off.has(c[0]) && mb.all.some((s) => s.c === c[0]));
+  const items = [], pos = [], size = [], cl = [], clusters = [], n = Math.max(1, live.length);
+  live.forEach((c, ci) => {
+    const key = c[0], rows = mb.all.filter((s) => s.c === key), r = mbRng("cluster", key);
+    const ang = 2 * Math.PI * ci / n + 0.35, R = 560 + r.u(-60, 60);
+    const centre = [R * Math.cos(ang), r.u(-70, 70), R * Math.sin(ang)];
+    const spread = 70 + 9 * Math.sqrt(rows.length), groups = new Map();
+    rows.forEach((s) => { if (!groups.has(s.g)) groups.set(s.g, []); groups.get(s.g).push(items.length); items.push(s); cl.push(ci); });
+    groups.forEach((idxs, gname) => {
+      const gr = mbRng("group", key, gname), k = spread * 0.75;
+      const gc = [centre[0] + gr.g() * k, centre[1] + gr.g() * 0.45 * k, centre[2] + gr.g() * k];
+      const gs = spread * (0.18 + 0.05 * Math.sqrt(idxs.length));
+      idxs.forEach((i, j) => {
+        const ir = mbRng("item", items[i].id);
+        pos[i] = j === 0 ? gc.slice() : [gc[0] + ir.g() * gs, gc[1] + ir.g() * 0.5 * gs, gc[2] + ir.g() * gs];
+        size[i] = c[4] * (j === 0 && idxs.length > 1 ? 1.9 : 1) * ir.u(0.8, 1.2);
+      });
+    });
+    clusters.push({ key, title: c[1], tint: mbTint(key), centre, count: rows.length, groups });
+  });
+  const keys = new Set(), cross = new Set(), adj = items.map(() => new Set());
+  const link = (a, b, isCross) => {
+    if (a === b || a < 0 || b < 0) return;
+    const k = a < b ? a + "," + b : b + "," + a;
+    keys.add(k); if (isCross) cross.add(k);
+    adj[a].add(b); adj[b].add(a);
+  };
+  clusters.forEach((c) => {
+    const hubs = [];
+    c.groups.forEach((idxs) => {
+      hubs.push(idxs[0]);
+      if (idxs.length < 2) return;
+      const k = Math.min(2, idxs.length - 1);
+      idxs.forEach((a) => idxs.filter((b) => b !== a).map((b) => [mbD2(pos[a], pos[b]), b])
+        .sort((x, y) => x[0] - y[0]).slice(0, k).forEach((x) => link(a, x[1])));
+    });
+    hubs.forEach((a) => {           /* each group's hub joins the nearest other hub */
+      let best = -1, bd = Infinity;
+      hubs.forEach((b) => { if (b !== a) { const d = mbD2(pos[a], pos[b]); if (d < bd) { bd = d; best = b; } } });
+      link(a, best);
     });
   });
-  const titled = bn.stars.map((s, i) => [i, s.f && s.f.title ? s.f.title.toLowerCase() : ""]).filter((p) => p[1].length > 2);
-  bn.stars.forEach((s, i) => {
-    const hay = s.f ? (s.f.title + " " + s.f.text).toLowerCase() : (s.t.description || "").toLowerCase();
-    titled.forEach((p) => { if (p[0] !== i && hay.includes(p[1])) add(i, p[0], true); });
+  const byKey = new Map();          /* cross links: ideas that share a key (a project, a skill) */
+  items.forEach((s, i) => (s.keys || []).forEach((k) => { if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(i); }));
+  byKey.forEach((idxs) => {
+    if (idxs.length > 40) return;
+    for (let x = 0; x < idxs.length; x++) for (let y = x + 1; y < idxs.length; y++)
+      if (cl[idxs[x]] !== cl[idxs[y]]) link(idxs[x], idxs[y], true);
   });
-  bn.adj = bn.stars.map(() => new Set());
-  bn.edges.forEach((e) => { bn.adj[e[0]].add(e[1]); bn.adj[e[1]].add(e[0]); });
-  if (!bn.dust.length) {
-    const r = bnRng("dust");
-    for (let i = 0; i < 900; i++) {
-      const rad = .25 + Math.abs(bnGauss(r)) * 1.1, a = r() * 6.283;
-      bn.dust.push([rad * Math.cos(a), bnGauss(r) * .08, rad * Math.sin(a), .15 + r() * .6]);
+  const E = [], X = [];
+  keys.forEach((k) => { const p = k.split(","); E.push(+p[0], +p[1]); X.push(cross.has(k)); });
+  /* dust: tiny stars that are only scenery; a swirl around the black hole */
+  const r = mbRng("dust"), dust = [];
+  clusters.forEach((c) => {
+    const s = (90 + 12 * Math.sqrt(c.count)) * 1.6;
+    for (let i = 0; i < 220 + 1.2 * c.count; i++) dust.push(c.centre[0] + r.g() * s, c.centre[1] + r.g() * 0.4 * s, c.centre[2] + r.g() * s);
+  });
+  for (let i = 0; i < 1500; i++) {
+    const rad = 140 + Math.abs(r.g()) * 650, a = r.u(0, 6.283);
+    dust.push(rad * Math.cos(a), r.g() * 50, rad * Math.sin(a));
+  }
+  for (let i = 0; i < 500; i++) {
+    const v = [r.g(), r.g(), r.g()], l = Math.hypot(v[0], v[1], v[2]) || 1, d = r.u(700, 1300);
+    dust.push(v[0] / l * d, v[1] / l * d, v[2] / l * d);
+  }
+  const nd = dust.length / 3, dustB = new Float32Array(nd);
+  for (let i = 0; i < nd; i++) dustB[i] = r.u(0.15, 0.75);
+  const swR = new Float32Array(420), swA = new Float32Array(420), swY = new Float32Array(420);
+  for (let i = 0; i < 420; i++) { swR[i] = 60 + Math.abs(r.g()) * 110; swA[i] = r.u(0, 6.283); swY[i] = r.g() * 6; }
+  const flat = new Float32Array(items.length * 3);
+  pos.forEach((p, i) => { flat[i * 3] = p[0]; flat[i * 3 + 1] = p[1]; flat[i * 3 + 2] = p[2]; });
+  mb.g = { items, pos: flat, size, cl, clusters, edges: Int32Array.from(E), cross: X, adj,
+    phase: items.map((s) => mbRng("tw", s.id).u(0, 6.28)), dust: Float32Array.from(dust), dustB, swR, swA, swY,
+    tints: items.map((s) => mbTint(s.c)) };
+  mb.hover = -1;
+  mbSprites();
+}
+
+/* a glowing star (white core, its constellation's tint around it), drawn once per colour */
+function mbSprites() {
+  MB_CL.forEach((c) => {
+    const t = mbTint(c[0]);
+    if (mb.sprites[t]) return;
+    const cv = document.createElement("canvas"), px = 64;
+    cv.width = cv.height = px;
+    const q = cv.getContext("2d"), rgb = mbRgb(t), g = q.createRadialGradient(px / 2, px / 2, 0, px / 2, px / 2, px / 2);
+    g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.07, "rgba(255,255,255,0.98)");
+    g.addColorStop(0.13, mbA(rgb, 0.67)); g.addColorStop(0.3, mbA(rgb, 0.18));
+    g.addColorStop(0.6, mbA(rgb, 0.04)); g.addColorStop(1, mbA(rgb, 0));
+    q.fillStyle = g; q.fillRect(0, 0, px, px);
+    mb.sprites[t] = cv;
+  });
+}
+
+/* black sky with faint smoke and far-away stars (made once per size) */
+function mbSky(w, h) {
+  const cv = document.createElement("canvas");
+  cv.width = w; cv.height = h;
+  const q = cv.getContext("2d"), r = mbRng("sky");
+  q.fillStyle = "#000"; q.fillRect(0, 0, w, h);
+  for (let i = 0; i < 26; i++) {
+    const cx = r.u(0, w), cy = r.u(0, h), rad = r.u(0.15, 0.45) * Math.max(w, h), v = Math.round(r.u(40, 70));
+    const g = q.createRadialGradient(cx, cy, 0, cx, cy, rad);
+    g.addColorStop(0, `rgba(${v},${v},${v + 6},${r.u(0.025, 0.055)})`); g.addColorStop(1, `rgba(${v},${v},${v},0)`);
+    q.fillStyle = g; q.fillRect(0, 0, w, h);
+  }
+  const sizes = [0.6, 0.8, 0.8, 1.1, 1.4];
+  for (let i = 0; i < w * h / 2600; i++) {
+    q.fillStyle = `rgba(255,255,255,${r.u(0.08, 0.5)})`;
+    q.beginPath(); q.arc(r.u(0, w), r.u(0, h), sizes[Math.floor(r.u(0, 5))], 0, 6.283); q.fill();
+  }
+  return cv;
+}
+
+/* ---------------------------------------------------------------- the camera */
+const mbBaseF = () => Math.min(mb.W, mb.H) * 0.43 * MB_D / 640;
+function mbRot() {
+  const cy = Math.cos(mb.yaw), sy = Math.sin(mb.yaw), cp = Math.cos(mb.pitch), sp = Math.sin(mb.pitch);
+  return [cy, 0, -sy, -sp * sy, cp, -sp * cy, cp * sy, sp, cp * cy];
+}
+/* world points (flat x,y,z) -> screen x, y, scale, depth */
+function mbProject(pts, n, R) {
+  const sx = new Float32Array(n), sy = new Float32Array(n), s = new Float32Array(n), dep = new Float32Array(n);
+  const f = mbBaseF() * mb.zoom, t = mb.target, cx = mb.W / 2, cy = mb.H / 2;
+  for (let i = 0; i < n; i++) {
+    const dx = pts[i * 3] - t[0], dy = pts[i * 3 + 1] - t[1], dz = pts[i * 3 + 2] - t[2];
+    const vx = R[0] * dx + R[1] * dy + R[2] * dz, vy = R[3] * dx + R[4] * dy + R[5] * dz, vz = R[6] * dx + R[7] * dy + R[8] * dz;
+    const d = MB_D + vz, k = f / Math.max(d, 1);
+    sx[i] = cx + vx * k; sy[i] = cy + vy * k; s[i] = k; dep[i] = d;
+  }
+  return { sx, sy, s, dep };
+}
+function mbFly(target, zoom, yaw, pitch, ms) {
+  mb.goal = { t0: performance.now(), ms: ms || 900, from: [mb.target.slice(), mb.zoom, mb.yaw, mb.pitch],
+    to: [target ? target.slice() : [0, 0, 0], zoom == null ? mb.zoom : zoom, yaw == null ? mb.yaw : yaw, pitch == null ? mb.pitch : pitch] };
+}
+function mbHome() {
+  mb.yaw = mb.yaw % (2 * Math.PI);
+  mbSelect(-1);
+  mbFly([0, 0, 0], 1, mb.yaw, 1.0);
+}
+function mbFocus(i) {
+  if (!mb.g || i < 0) return;
+  const p = mb.g.pos;
+  mbSelect(i);
+  mbFly([p[i * 3], p[i * 3 + 1], p[i * 3 + 2]], Math.max(mb.zoom, 2.2));
+}
+function mbZoomBy(k) {
+  const z = Math.max(0.35, Math.min(8, (mb.goal ? mb.goal.to[1] : mb.zoom) * k));
+  mbFly(mb.goal ? mb.goal.to[0] : mb.target, z, null, null, 280);
+}
+function mbPan(dx, dy) {
+  const R = mbRot(), s = mbBaseF() * mb.zoom / MB_D, a = -dx / s, b = -dy / s;
+  mb.target = [mb.target[0] + R[0] * a + R[3] * b, mb.target[1] + R[1] * a + R[4] * b, mb.target[2] + R[2] * a + R[5] * b];
+}
+
+/* ---------------------------------------------------------------- animation */
+function mbStart() {
+  if (mb.raf || tab !== "brain" || document.hidden) return;
+  mb.last = performance.now();
+  mb.raf = requestAnimationFrame(mbFrame);
+}
+function mbFrame(now) {
+  mb.raf = 0;
+  if (tab !== "brain" || document.hidden) return;     /* stops by itself when the page is left */
+  mbStep(now);
+  mbDraw(now);
+  mb.raf = requestAnimationFrame(mbFrame);
+}
+document.addEventListener("visibilitychange", mbStart);
+function mbStep(now) {
+  const dt = Math.min(0.05, (now - mb.last) / 1000);
+  mb.last = now;
+  if (mb.goal) {
+    const g = mb.goal, t = Math.min(1, (now - g.t0) / g.ms), e = 1 - (1 - t) ** 3;
+    const f = g.from, to = g.to;
+    mb.target = [0, 1, 2].map((k) => f[0][k] + (to[0][k] - f[0][k]) * e);
+    mb.zoom = f[1] * (to[1] / f[1]) ** e;
+    mb.yaw = f[2] + (to[2] - f[2]) * e;
+    mb.pitch = f[3] + (to[3] - f[3]) * e;
+    if (t >= 1) mb.goal = null;
+  }
+  if (!mb.drag) {
+    mb.yaw += mb.vyaw;
+    mb.pitch = Math.max(-1.45, Math.min(1.45, mb.pitch + mb.vpitch));
+    mb.vyaw *= 0.93; mb.vpitch *= 0.93;
+    if (!mb.paused && !mb.goal && !mb.still) mb.yaw += 0.045 * dt;
+  }
+  if (mb.g) for (let i = 0; i < 420; i++) mb.g.swA[i] += dt * (38 / mb.g.swR[i]);
+}
+
+function mbDraw(now) {
+  const c = $("mb-canvas"), dpr = window.devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
+  if (!W || !H) return;
+  if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  mb.W = W; mb.H = H;
+  const p = c.getContext("2d"), t = (now - mb.t0) / 1000, accent = mbRgb(mbCss("--sanad-blue", "#4c9aff"));
+  const sky = mbRgb(mbCss("--sanad-sky", "#a9cdff"));
+  p.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const key = (W + 120) + "x" + (H + 120);
+  if (mb.skyKey !== key) { mb.sky = mbSky(W + 120, H + 120); mb.skyKey = key; }
+  p.globalAlpha = 1;
+  p.drawImage(mb.sky, -60 + Math.sin(mb.yaw) * 30, -60 + Math.sin(mb.pitch) * 20);
+  if (!mb.still) mbMeteors(p, t, W, H);
+  const g = mb.g, R = mbRot();
+  if (!g || !g.items.length) {
+    mbHole(p, W / 2, H / 2, Math.min(W, H) * 0.05, t, accent);
+    p.fillStyle = "rgba(255,255,255,0.55)"; p.font = "14px 'Reddit Sans', sans-serif"; p.textAlign = "center";
+    p.fillText(mb.data ? "Your Brain is still empty. Talk to Jarvis, or press Scan again below." : "Loading…", W / 2, H / 2 + Math.min(W, H) * 0.05 * 3 + 24);
+    mb.proj = null;
+    return;
+  }
+  /* dust */
+  const nd = g.dustB.length, d = mbProject(g.dust, nd, R);
+  for (const [lo, hi, a] of [[0, 0.25, 0.25], [0.25, 0.5, 0.5], [0.5, 2, 0.85]]) {
+    p.fillStyle = `rgba(255,255,255,${a})`;
+    const sz = 1.1 + 0.6 * a;
+    for (let i = 0; i < nd; i++) {
+      if (d.dep[i] <= 60) continue;
+      const x = d.sx[i], y = d.sy[i];
+      if (x < -20 || x > W + 20 || y < -20 || y > H + 20) continue;
+      const b = g.dustB[i] * Math.max(0.15, Math.min(1, 1.25 - d.dep[i] / (MB_D * 1.6)));
+      if (b >= lo && b < hi) p.fillRect(x - sz / 2, y - sz / 2, sz, sz);
     }
   }
-}
-
-/* ---------------------------------------------------------------- drawing */
-function bnMatch() {
-  const q = $("bn-search").value.trim().toLowerCase();
-  return (s) => (!bn.show || bn.show === s.kind) && (!q || (s.label + " " + (s.f ? s.f.text : s.t.description || "")).toLowerCase().includes(q));
-}
-function bnDraw(now) {
-  const cv = $("bn-canvas"), w = cv.clientWidth, h = cv.clientHeight;
-  if (!w || !h) return;
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
-  if (cv.width !== Math.round(w * ratio) || cv.height !== Math.round(h * ratio)) { cv.width = Math.round(w * ratio); cv.height = Math.round(h * ratio); }
-  const g = cv.getContext("2d"), font = getComputedStyle(document.body).fontFamily;
-  g.setTransform(ratio, 0, 0, ratio, 0, 0);
-  g.fillStyle = "#000"; g.fillRect(0, 0, w, h);
-  const cy = Math.cos(bn.yaw), sy = Math.sin(bn.yaw), cp = Math.cos(bn.pitch), sp = Math.sin(bn.pitch);
-  const f = Math.min(w, h) * .36 * bn.zoom, D = 3.4;
-  const proj = (x, y, z) => {
-    const x1 = x * cy - z * sy, z1 = x * sy + z * cy;
-    const y2 = y * cp - z1 * sp, z2 = y * sp + z1 * cp, s = D / (D - z2);
-    return [w / 2 + x1 * f * s, h / 2 + y2 * f * s, s, z2];
-  };
-  for (const d of bn.dust) {
-    const p = proj(d[0], d[1], d[2]);
-    g.globalAlpha = d[3] * Math.min(1, Math.max(.2, p[2] - .35)); g.fillStyle = "#cfe0ff";
-    g.fillRect(p[0], p[1], 1.2, 1.2);
+  /* the black hole and its swirl */
+  const o = mbProject(new Float32Array([0, 0, 0]), 1, R), sw = new Float32Array(420 * 3);
+  for (let i = 0; i < 420; i++) { sw[i * 3] = g.swR[i] * Math.cos(g.swA[i]); sw[i * 3 + 1] = g.swY[i]; sw[i * 3 + 2] = g.swR[i] * Math.sin(g.swA[i]); }
+  const w = mbProject(sw, 420, R);
+  for (const [lo, hi, a] of [[0, 110, 0.6], [110, 170, 0.35], [170, 9999, 0.15]]) {
+    p.fillStyle = mbA(sky, a);
+    for (let i = 0; i < 420; i++) if (g.swR[i] >= lo && g.swR[i] < hi && w.dep[i] > 60) p.fillRect(w.sx[i] - 0.7, w.sy[i] - 0.7, 1.4, 1.4);
   }
-  /* Jarvis in the middle: a Sanad Blue core */
-  const o = proj(0, 0, 0), cr = Math.max(8, 20 * o[2] * bn.zoom);
-  g.globalAlpha = 1;
-  let rg = g.createRadialGradient(o[0], o[1], 0, o[0], o[1], cr * 5);
-  rg.addColorStop(0, "rgba(76,154,255,.55)"); rg.addColorStop(.3, "rgba(76,154,255,.16)"); rg.addColorStop(1, "rgba(76,154,255,0)");
-  g.fillStyle = rg; g.beginPath(); g.arc(o[0], o[1], cr * 5, 0, 7); g.fill();
-  rg = g.createRadialGradient(o[0], o[1], 0, o[0], o[1], cr);
-  rg.addColorStop(0, "#ffffff"); rg.addColorStop(.35, "#a9cdff"); rg.addColorStop(1, "rgba(76,154,255,0)");
-  g.fillStyle = rg; g.beginPath(); g.arc(o[0], o[1], cr, 0, 7); g.fill();
-  g.font = "600 12px " + font; g.textAlign = "center";
-  g.fillStyle = "rgba(255,255,255,.8)"; g.fillText("Jarvis", o[0], o[1] + cr + 16);
-  if (!bn.stars.length) {
-    g.fillStyle = "rgba(255,255,255,.6)"; g.font = "14px " + font;
-    g.fillText(bn.loading ? "Loading…" : "The Brain is still empty. Drop something in the Box.", w / 2, h / 2 + 70);
-    bn.proj = []; return;
+  const bhR = Math.max(10, 34 * o.s[0] * MB_D / mbBaseF() * Math.min(W, H) / 900);
+  if (o.dep[0] > 60) mbHole(p, o.sx[0], o.sy[0], bhR, t, accent);
+  /* stars */
+  const n = g.items.length, s = mbProject(g.pos, n, R), vis = new Uint8Array(n), fade = new Float32Array(n), rad = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    vis[i] = s.dep[i] > 60 && s.sx[i] > -60 && s.sx[i] < W + 60 && s.sy[i] > -60 && s.sy[i] < H + 60 ? 1 : 0;
+    fade[i] = Math.max(0.2, Math.min(1, 1.35 - s.dep[i] / (MB_D * 1.4)));
+    rad[i] = Math.max(5, Math.min(90, g.size[i] * s.s[i] * 24 * (1 + 0.18 * Math.sin(t * 1.7 + g.phase[i]))));
   }
-  const match = bnMatch(), filtered = !!(bn.show || $("bn-search").value.trim());
-  const focus = bn.sel != null ? bn.sel : bn.hover;
-  const lit = focus != null ? new Set([focus].concat(Array.from(bn.adj[focus] || []))) : null;
-  bn.proj = bn.stars.map((s) => proj(s.x, s.y, s.z));
-  g.lineWidth = .8;
-  for (const [a, b, cross] of bn.edges) {
-    const on = lit && (a === focus || b === focus);
-    g.globalAlpha = on ? .75 : (cross ? .09 : .14) * (filtered || lit ? .5 : 1);
-    g.strokeStyle = on ? "#6eadff" : "#cfe0ff";
-    g.beginPath(); g.moveTo(bn.proj[a][0], bn.proj[a][1]); g.lineTo(bn.proj[b][0], bn.proj[b][1]); g.stroke();
+  mb.proj = { sx: s.sx, sy: s.sy, rad, vis };
+  const focus = mb.sel >= 0 ? mb.sel : mb.hover, lit = new Set(focus >= 0 ? [focus].concat(Array.from(g.adj[focus])) : []);
+  const dim = mb.matches.size > 0 || mb.sel >= 0;
+  /* links */
+  const E = g.edges;
+  p.lineWidth = 0.7;
+  for (const [lo, hi, alpha, isCross] of [[0, 0.5, 0.07, false], [0.5, 0.8, 0.12, false], [0.8, 2, 0.2, false], [0, 2, 0.06, true]]) {
+    p.strokeStyle = `rgba(255,255,255,${alpha * (dim ? 0.45 : 1)})`;
+    p.beginPath();
+    for (let k = 0; k < E.length; k += 2) {
+      const a = E[k], b = E[k + 1];
+      if (g.cross[k / 2] !== isCross || !(vis[a] || vis[b])) continue;
+      const ea = (fade[a] + fade[b]) / 2;
+      if (ea < lo || ea >= hi) continue;
+      p.moveTo(s.sx[a], s.sy[a]); p.lineTo(s.sx[b], s.sy[b]);
+    }
+    p.stroke();
   }
-  const order = bn.stars.map((s, i) => i).sort((a, b) => bn.proj[a][3] - bn.proj[b][3]);
+  if (focus >= 0) {
+    p.strokeStyle = mbA(mbRgb(g.tints[focus]), 0.85); p.lineWidth = 1.3; p.beginPath();
+    g.adj[focus].forEach((j) => { p.moveTo(s.sx[focus], s.sy[focus]); p.lineTo(s.sx[j], s.sy[j]); });
+    p.stroke();
+  }
+  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => s.dep[b] - s.dep[a]);
   for (const i of order) {
-    const s = bn.stars[i], p = bn.proj[i], hit = match(s);
-    const tw = bnReduce ? 1 : 1 + .16 * Math.sin(now / 600 + s.phase);
-    let r = Math.max(6, Math.min(70, s.size * 22 * p[2] * bn.zoom * tw));
-    if (i === focus) r *= 1.5;
-    let a = Math.min(1, Math.max(.25, p[2] - .2));
-    if ((filtered && !hit) || (lit && !lit.has(i))) a *= .22;
-    g.globalAlpha = a;
-    g.drawImage(bnSprite(bnTint(s.kind)), p[0] - r / 2, p[1] - r / 2, r, r);
+    if (!vis[i]) continue;
+    let a = fade[i], r = rad[i];
+    if (dim && !lit.has(i) && !mb.matches.has(i)) a *= 0.28;
+    if (lit.has(i) || mb.matches.has(i)) a = 1;
+    if (i === focus || mb.matches.has(i)) r *= 1.6;
+    p.globalAlpha = a;
+    p.drawImage(mb.sprites[g.tints[i]], s.sx[i] - r / 2, s.sy[i] - r / 2, r, r);
   }
-  if (bn.sel != null) {
-    const p = bn.proj[bn.sel], r = 10 + 2 * Math.sin(now / 330);
-    g.globalAlpha = .9; g.strokeStyle = "#4c9aff"; g.lineWidth = 1.3;
-    g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.stroke();
+  p.globalAlpha = 1;
+  if (mb.sel >= 0 && vis[mb.sel]) {
+    const i = mb.sel;
+    p.strokeStyle = mbA(mbRgb(g.tints[i]), 0.8); p.lineWidth = 1.2;
+    p.beginPath(); p.arc(s.sx[i], s.sy[i], rad[i] * 0.55 + 6 + 2 * Math.sin(t * 3), 0, 6.283); p.stroke();
   }
-  g.textAlign = "center";
-  bn.clusters.forEach((c) => {
-    const p = proj(c.x, c.y - .2 - .02 * Math.sqrt(c.count), c.z);
-    g.globalAlpha = Math.min(1, Math.max(.3, p[2] - .1)) * (bn.show && bn.show !== c.kind ? .35 : 1);
-    g.fillStyle = "#fff"; g.font = "600 13px " + font;
-    g.fillText(bnLabel(c.kind), p[0], p[1]);
-    g.fillStyle = "rgba(255,255,255,.5)"; g.font = "11px " + font;
-    g.fillText(c.count + (c.count === 1 ? " idea" : " ideas"), p[0], p[1] + 15);
+  /* constellation names */
+  const cc = new Float32Array(g.clusters.length * 3);
+  g.clusters.forEach((c, k) => { cc[k * 3] = c.centre[0]; cc[k * 3 + 1] = c.centre[1]; cc[k * 3 + 2] = c.centre[2]; });
+  const cp = mbProject(cc, g.clusters.length, R);
+  p.textAlign = "center";
+  g.clusters.forEach((c, k) => {
+    if (cp.dep[k] < 60) return;
+    p.globalAlpha = Math.max(0.25, Math.min(1, 1.4 - cp.dep[k] / (MB_D * 1.3)));
+    p.font = "600 13.5px 'Reddit Sans', sans-serif"; p.fillStyle = "rgba(255,255,255,0.92)";
+    p.fillText(c.title, cp.sx[k], cp.sy[k] - 24);
+    p.font = "11.5px 'Reddit Sans', sans-serif"; p.fillStyle = "rgba(255,255,255,0.45)";
+    p.fillText(c.count + (c.count === 1 ? " idea" : " ideas"), cp.sx[k], cp.sy[k] - 8);
   });
-  if (bn.hover != null && bn.hover !== bn.sel) {
-    const s = bn.stars[bn.hover], p = bn.proj[bn.hover];
-    g.globalAlpha = 1; g.font = "600 12px " + font; g.textAlign = "left";
-    const txt = s.label.length > 48 ? s.label.slice(0, 47) + "…" : s.label, tw2 = g.measureText(txt).width + 18;
-    const x = p[0] + 14 + tw2 > w ? p[0] - 14 - tw2 : p[0] + 14;
-    g.fillStyle = "rgba(11,11,13,.92)"; g.strokeStyle = "rgba(255,255,255,.12)";
-    g.beginPath(); g.rect(x, p[1] - 13, tw2, 26); g.fill(); g.stroke();
-    g.fillStyle = "#e9ebf1"; g.fillText(txt, x + 9, p[1] + 4);
+  p.globalAlpha = 1;
+  /* "Home" under the black hole */
+  mb.homeRect = null;
+  if (o.dep[0] > 60) {
+    p.font = "500 12px 'Reddit Sans', sans-serif";
+    const bw = p.measureText("Home").width + 28, x = o.sx[0] - bw / 2, y = o.sy[0] + bhR * 1.9 + 1;
+    mbRound(p, x, y, bw, 26, 13); p.fillStyle = "rgba(26,26,29,0.85)"; p.fill();
+    p.strokeStyle = "rgba(255,255,255,0.16)"; p.lineWidth = 1; p.stroke();
+    p.fillStyle = "rgba(255,255,255,0.86)"; p.fillText("Home", o.sx[0], y + 17);
+    mb.homeRect = [x, y, bw, 26];
   }
-  g.globalAlpha = 1;
+  if (mb.hover >= 0 && mb.hover !== mb.sel && vis[mb.hover]) mbTooltip(p, mb.hover, s.sx[mb.hover], s.sy[mb.hover]);
 }
-function bnTick(now) {
-  bn.raf = 0;
-  const tab = $("tab-brain");
-  if (!tab || !tab.classList.contains("on") || document.hidden) return;   /* stops off the page; loadBrain restarts it */
-  const dt = Math.min(.05, (now - (bn.last || now)) / 1000); bn.last = now;
-  if (!bn.paused && !bnReduce && !bn.drag && bn.sel == null) bn.yaw += .05 * dt;
-  bnDraw(now);
-  bn.raf = requestAnimationFrame(bnTick);
+function mbRound(p, x, y, w, h, r) {
+  p.beginPath(); p.moveTo(x + r, y); p.arcTo(x + w, y, x + w, y + h, r); p.arcTo(x + w, y + h, x, y + h, r);
+  p.arcTo(x, y + h, x, y, r); p.arcTo(x, y, x + w, y, r); p.closePath();
 }
-function bnStart() { if (!bn.raf) { bn.last = 0; bn.raf = requestAnimationFrame(bnTick); } }
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { bnStart(); bxPoll(); } });
-
-/* ---------------------------------------------------------------- selection, categories, list, editor */
-function bnPick(x, y) {
-  let best = null, dist = 14;
-  const m = bnMatch();
-  bn.proj.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - y); if (d < dist && m(bn.stars[i])) { dist = d; best = i; } });
-  return best;
-}
-function bnSelect(i) {
-  bn.sel = i;
-  const box = $("bn-info");
-  if (i == null) { box.hidden = true; box.replaceChildren(); return; }
-  const s = bn.stars[i], f = s.f;
-  const src = f && f.source ? bx.items.find((x) => x.id === f.source) : null;
-  const meta = f ? [f.learned ? "learned from your talks" : "", src ? "from the Box: " + src.name : "", f.path || "",
-    f.ts ? "saved " + new Date(f.ts * 1000).toLocaleDateString() : ""].filter(Boolean).join(" · ")
-    : (s.t.examples || []).length ? "Say: “" + s.t.examples.slice(0, 3).join("”, “") + "”" : "";
-  box.innerHTML = `<div class="bn-info-k">${esc(bnLabel(s.kind))}<button class="b sm icon" type="button" data-x aria-label="Close" title="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`
-    + `<b dir="auto">${esc(f ? (f.title || bnLabel(s.kind)) : s.label)}</b>`
-    + `<p dir="auto">${esc(f ? f.text : s.t.description || "")}</p>`
-    + (meta ? `<small dir="auto">${esc(meta)}</small>` : "")
-    + `<small>${bn.adj[i].size} connection${bn.adj[i].size === 1 ? "" : "s"}</small>`
-    + (f ? `<div class="row"><button class="b sm" type="button" data-e>Edit</button><button class="b sm danger" type="button" data-f>Forget</button></div>` : "");
-  box.hidden = false;
-  box.querySelector("[data-x]").onclick = () => bnSelect(null);
-  if (f) {
-    box.querySelector("[data-e]").onclick = () => bnEdit(f);
-    box.querySelector("[data-f]").onclick = () => bnForget(f);
+/* the black hole: a soft glow, the far side of the disk, light bent around it, the hole, its photon ring, the near
+   side of the disk crossing in front, and a breathing flare. Mila's is gold; Sanad's is blue-white. */
+function mbHole(p, x, y, r, t, rgb) {
+  p.save();
+  let g = p.createRadialGradient(x, y, 0, x, y, r * 6);
+  g.addColorStop(0, mbA(rgb, 0.3)); g.addColorStop(0.35, mbA(rgb, 0.09)); g.addColorStop(1, mbA(rgb, 0));
+  p.fillStyle = g; p.beginPath(); p.arc(x, y, r * 6, 0, 6.283); p.fill();
+  mbDisk(p, x, y, r * 5.2, r * 0.34, 0.55, rgb);
+  for (const [rr, wd, a] of [[1.6, 0.6, 0.12], [1.3, 0.2, 0.45], [1.1, 0.07, 0.9]]) {
+    const out = r * (rr + wd), ring = p.createRadialGradient(x, y - r * 0.05, 0, x, y - r * 0.05, out);
+    ring.addColorStop(Math.max(0, (rr - wd) / (rr + wd)), mbA(rgb, 0));
+    ring.addColorStop(rr / (rr + wd), `rgba(225,238,255,${a})`);
+    ring.addColorStop(1, mbA(rgb, 0));
+    p.fillStyle = ring; p.beginPath(); p.arc(x, y - r * 0.05, out, 0, 6.283); p.fill();
   }
+  p.fillStyle = "#000"; p.beginPath(); p.arc(x, y, r, 0, 6.283); p.fill();
+  p.strokeStyle = "rgba(235,244,255,0.82)"; p.lineWidth = Math.max(1, r * 0.045);
+  p.beginPath(); p.arc(x, y, r * 1.02, 0, 6.283); p.stroke();
+  mbDisk(p, x, y + r * 0.04, r * 3.6, r * 0.13, 1, rgb);
+  const k = 0.85 + 0.15 * Math.sin(t * 1.3);
+  g = p.createRadialGradient(x - r * 0.55, y, 0, x - r * 0.55, y, r * 0.9);
+  g.addColorStop(0, `rgba(245,250,255,${0.78 * k})`); g.addColorStop(1, mbA(rgb, 0));
+  p.fillStyle = g; p.beginPath(); p.ellipse(x - r * 0.55, y, r * 0.9, r * 0.32, 0, 0, 6.283); p.fill();
+  p.restore();
 }
-function bnShow(kind) { bn.show = kind; bnRenderCats(); bnRenderList(); bnDraw(performance.now()); }
-function bnRenderCats() {
-  const counts = {};
-  bn.facts.forEach((f) => { counts[f.kind] = (counts[f.kind] || 0) + 1; });
-  const tile = (id, label, n, help, own) => `<div class="bn-cat${bn.show === id ? " on" : ""}${n ? "" : " bn-zero"}" style="--dot:${id ? bnTint(id) : "#4c9aff"}">`
-    + `<button type="button" class="bn-cat-main" data-k="${esc(id)}" aria-pressed="${bn.show === id}"><span class="bn-cat-h"><i class="bn-dot"></i><b dir="auto">${esc(label)}</b><span class="bn-n">${n}</span></span>`
-    + `<small dir="auto">${esc(help)}</small></button>`
-    + (own ? `<button type="button" class="b sm icon bn-cat-edit" data-c="${esc(id)}" aria-label="Edit ${esc(label)}" title="Rename or delete"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg></button>` : "")
-    + "</div>";
-  $("bn-cats").innerHTML = tile("", "Everything", bn.facts.length, "All categories", false)
-    + bn.kinds.map((k) => tile(k.id, k.label, counts[k.id] || 0, k.builtin ? (BN_KIND_HELP[k.id] || k.help) : (k.help || "Your own category"), !k.builtin)).join("");
-  $$("#bn-cats .bn-cat-main").forEach((b) => b.onclick = () => bnShow(bn.show === b.dataset.k ? "" : b.dataset.k));
-  $$("#bn-cats .bn-cat-edit").forEach((b) => b.onclick = () => bnCatEdit(bnCat(b.dataset.c)));
+function mbDisk(p, x, y, rx, ry, a, rgb) {
+  const lg = p.createLinearGradient(x - rx, y, x + rx, y);
+  lg.addColorStop(0, mbA(rgb, 0)); lg.addColorStop(0.22, mbA(rgb, 0.35 * a));
+  lg.addColorStop(0.42, `rgba(210,230,255,${0.92 * a})`); lg.addColorStop(0.5, `rgba(250,252,255,${a})`);
+  lg.addColorStop(0.62, `rgba(190,218,255,${0.7 * a})`); lg.addColorStop(0.85, mbA(rgb, 0.24 * a)); lg.addColorStop(1, mbA(rgb, 0));
+  p.fillStyle = lg; p.beginPath(); p.moveTo(x - rx, y);
+  p.bezierCurveTo(x - rx * 0.4, y - ry, x + rx * 0.4, y - ry, x + rx, y);
+  p.bezierCurveTo(x + rx * 0.4, y + ry, x - rx * 0.4, y + ry, x - rx, y);
+  p.fill();
 }
-function bnRenderList() {
-  const q = $("bn-search").value.trim().toLowerCase();
-  const rows = bn.facts.filter((f) => (!bn.show || f.kind === bn.show) && (!q || (f.title + " " + f.text).toLowerCase().includes(q)));
-  $("bn-list-title").textContent = bn.show ? bnLabel(bn.show) : "Everything he knows";
-  $("bn-shown").textContent = rows.length === bn.facts.length ? "" : rows.length + " shown";
-  $("bn-list").innerHTML = rows.length ? rows.slice().reverse().map((f) => `<div class="mem-row bn-row${f.learned ? " learned" : ""}"><span dir="auto"><small class="bn-k">${esc(bnLabel(f.kind))}</small>${f.title ? "<b>" + esc(f.title) + "</b> · " : ""}${esc(f.text.length > 220 ? f.text.slice(0, 219) + "…" : f.text)}</span>`
-    + `<span class="bn-btns"><button class="b sm" type="button" data-e="${esc(f.id)}">Edit</button><button class="b sm icon" type="button" data-f="${esc(f.id)}" aria-label="Forget: ${esc(bnName(f))}" title="Forget this"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span></div>`).join("")
-    : `<div class="empty">${bn.facts.length ? "Nothing here yet." : "Nothing yet. Drop something in the Box, press Add, or say “Hey Jarvis, remember that …”."}</div>`;
-  const byId = (id) => bn.facts.find((f) => f.id === id);
-  $$("#bn-list [data-e]").forEach((b) => b.onclick = () => bnEdit(byId(b.dataset.e)));
-  $$("#bn-list [data-f]").forEach((b) => b.onclick = () => bnForget(byId(b.dataset.f)));
-}
-function bnSetKind(kind) {
-  $("bn-kind").value = kind;
-  const cat = bnCat(kind) || {}, titled = !!cat.titled, hint = BN_HINT[kind] || (titled ? ["Name", cat.help || ""] : ["", cat.help || "What Jarvis should know"]);
-  $("bn-title").hidden = !titled; $("bn-title").placeholder = hint[0];
-  $("bn-text").placeholder = hint[1];
-  $("bn-text").rows = titled ? 5 : 3;
-  $("bn-text").maxLength = titled ? 1500 : 240;
-  $("bn-path").hidden = kind !== "project";
-  $("bn-kind-hint").textContent = BN_KIND_HELP[kind] || cat.help || "";
-}
-function bnEdit(f) {
-  bn.editing = f || null;
-  $("bn-kind").innerHTML = bn.kinds.map((k) => `<option value="${esc(k.id)}">${esc(k.label)}</option>`).join("");
-  $("bn-kind").onchange = () => bnSetKind($("bn-kind").value);
-  $("bn-edit-title").textContent = f ? "Edit" : "Add to the Brain";
-  $("bn-title").value = f ? f.title : ""; $("bn-text").value = f ? f.text : ""; $("bn-path").value = f && f.path ? f.path : "";
-  $("bn-forget").hidden = !f;
-  bnSetKind(f ? f.kind : (bn.show || "note"));
-  $("bn-edit").hidden = false;
-  $("bn-edit").scrollIntoView({ block: "nearest", behavior: bnReduce ? "auto" : "smooth" });
-  ($("bn-title").hidden ? $("bn-text") : $("bn-title")).focus();
-}
-function bnClose() { $("bn-edit").hidden = true; bn.editing = null; }
-async function bnSave() {
-  const kind = $("bn-kind").value, title = $("bn-title").hidden ? "" : $("bn-title").value.trim(), text = $("bn-text").value.trim();
-  if (bnTitled(kind) && !title) { toast("Give it a name.", "err"); $("bn-title").focus(); return; }
-  if (!text && !title) { toast("Write what Jarvis should know.", "err"); $("bn-text").focus(); return; }
-  const entry = { kind, title, text, path: kind === "project" ? $("bn-path").value.trim() : "" };
-  if (bn.editing) entry.id = bn.editing.id;
-  $("bn-save").disabled = true;
-  try {
-    const r = await api("PATCH", "/api/admin/memory", { entry });
-    bn.facts = r.facts || []; bnClose(); bnRebuild(); toast("Saved to the Brain.", "ok");
-  } catch (e) { toast(e.message, "err"); } finally { $("bn-save").disabled = false; }
-}
-async function bnForget(f) {
-  if (!f || !await confirmDialog(`Forget “${bnName(f)}”?`, { title: "Forget this?", ok: "Forget", danger: true })) return;
-  try {
-    const r = await api("PATCH", "/api/admin/memory", { forget: f.id });
-    bn.facts = r.facts || []; if (bn.editing && bn.editing.id === f.id) bnClose();
-    bnSelect(null); bnRebuild(); toast("Forgotten.", "ok");
-  } catch (e) { toast(e.message, "err"); }
-}
-function bnCatEdit(cat) {
-  bn.catEditing = cat || null;
-  $("bn-cat-label").value = cat ? cat.label : ""; $("bn-cat-help").value = cat ? cat.help || "" : "";
-  $("bn-cat-prompt").value = cat ? cat.prompt : "names";
-  $("bn-cat-titled").checked = cat ? cat.titled : true; $("bn-cat-titled").disabled = !!cat;
-  $("bn-cat-del").hidden = !cat;
-  $("bn-catedit").hidden = false; $("bn-cat-label").focus();
-}
-async function bnCatSave() {
-  const label = $("bn-cat-label").value.trim();
-  if (!label) { toast("Give the category a name.", "err"); $("bn-cat-label").focus(); return; }
-  const c = { label, help: $("bn-cat-help").value.trim(), prompt: $("bn-cat-prompt").value };
-  if (bn.catEditing) c.id = bn.catEditing.id; else c.titled = $("bn-cat-titled").checked;
-  try {
-    const r = await api("PATCH", "/api/admin/memory", { category: c });
-    bn.kinds = r.kinds || bn.kinds; bn.facts = r.facts || bn.facts;
-    $("bn-catedit").hidden = true; bnRebuild(); toast((bn.catEditing ? "Saved " : "Made ") + r.category.label + ".", "ok");
-  } catch (e) { toast(e.message, "err"); }
-}
-async function bnCatDelete() {
-  const cat = bn.catEditing;
-  if (!cat || !await confirmDialog(`Delete the category “${cat.label}”? What's in it moves to Notes.`, { title: "Delete category?", ok: "Delete", danger: true })) return;
-  try {
-    const r = await api("PATCH", "/api/admin/memory", { remove_category: cat.id });
-    bn.kinds = r.kinds || bn.kinds; bn.facts = r.facts || bn.facts;
-    if (bn.show === cat.id) bn.show = "";
-    $("bn-catedit").hidden = true; bnRebuild(); toast(`Deleted. ${r.moved} moved to Notes.`, "ok");
-  } catch (e) { toast(e.message, "err"); }
-}
-function bnRebuild() {
-  if (bn.show && !bnCat(bn.show)) bn.show = "";
-  const keep = bn.sel != null && bn.stars[bn.sel] ? bn.stars[bn.sel].star : null;
-  bnBuild();
-  const i = keep ? bn.stars.findIndex((s) => s.star === keep) : -1;
-  bnSelect(i >= 0 ? i : null);
-  bnRenderCats(); bnRenderList();
-  const used = new Set(bn.facts.map((f) => f.kind)).size;
-  $("bn-count").textContent = `${bn.facts.length} thing${bn.facts.length === 1 ? "" : "s"} in ${used} categor${used === 1 ? "y" : "ies"} · ${bn.tools.length} tools · ${bn.edges.length} links`;
-  if (typeof memFacts !== "undefined") { memFacts = bn.facts; if (typeof renderMemory === "function") renderMemory(); }
-  bnDraw(performance.now());
-}
-async function loadBrain() {
-  bnStart();
-  bxLoad();
-  cnLoad();
-  bkLoad();
-  jrLoad();
-  if (bn.loading) return;
-  bn.loading = true;
-  try {
-    const [mem, inv] = await Promise.allSettled([api("GET", "/api/admin/memory"), skillInventory ? Promise.resolve(skillInventory) : api("GET", "/api/admin/skills")]);
-    if (mem.status !== "fulfilled") throw mem.reason;
-    bn.facts = mem.value.facts || []; bn.kinds = mem.value.kinds || [];
-    bn.tools = inv.status === "fulfilled" ? (inv.value.tools || []) : [];
-    bnRebuild();
-  } catch (e) { detailMessage($("bn-count"), "Couldn’t load the Brain.", loadBrain); }
-  finally { bn.loading = false; }
-}
-
-/* ---------------------------------------------------------------- the Box */
-const bx = { items: [], engine: "auto", timer: 0, open: {}, sending: 0 };
-const BX_STATUS = { waiting: "Waiting", working: "Filing…", done: "Filed", failed: "Couldn't file", undone: "Undone" };
-function bxApply(r) {
-  const was = new Set(bx.items.filter((i) => i.status === "working" || i.status === "waiting").map((i) => i.id));
-  bx.items = r.items || []; bx.engine = r.engine || bx.engine;
-  if (r.facts) { bn.facts = r.facts; if (r.kinds) bn.kinds = r.kinds; bnRebuild(); }
-  else if (bx.items.some((i) => was.has(i.id) && i.status !== "working" && i.status !== "waiting")) loadBrainData();
-  bxRender(); bxPoll();
-}
-async function loadBrainData() {
-  try { const m = await api("GET", "/api/admin/memory"); bn.facts = m.facts || []; bn.kinds = m.kinds || bn.kinds; bnRebuild(); } catch (e) { /* the next poll tries again */ }
-}
-async function bxLoad() {
-  try { bxApply(await api("GET", "/api/admin/brain-box")); }
-  catch (e) { detailMessage($("bx-status"), "Couldn’t load the Box.", bxLoad); }
-}
-function bxPoll() {
-  clearTimeout(bx.timer);
-  const tab = $("tab-brain");
-  const live = bx.items.some((i) => i.status === "working" || (i.status === "waiting" && Date.now() / 1000 - i.added < 120));
-  if (live && tab && tab.classList.contains("on") && !document.hidden) bx.timer = setTimeout(bxLoad, 2000);
-}
-function bxCounts(c) {
-  return Object.keys(c || {}).map((k) => `<span class="bx-chip">${esc(k)} <i>${c[k]}</i></span>`).join("");
-}
-function bxRender() {
-  $$("#bx-engine button").forEach((b) => b.classList.toggle("on", b.dataset.v === bx.engine));
-  const working = bx.items.filter((i) => i.status === "working").length;
-  $("bx-status").textContent = working ? "Jarvis is filing…" : bx.items.length ? bx.items.length + " in the Box" : "";
-  $("bx-tidy").disabled = working > 0;
-  $("bx-list").innerHTML = bx.items.map((i) => {
-    const res = i.result || {}, can = (res.created || []).length || (res.before || []).length || (res.categories || []).length;
-    const btns = [];
-    if (i.status === "done" || ((i.status === "failed") && can)) btns.push(`<button class="b sm" type="button" data-d="${i.id}" aria-expanded="${!!bx.open[i.id]}">${bx.open[i.id] ? "Hide" : "What he did"}</button>`);
-    if (can && i.status !== "working") btns.push(`<button class="b sm" type="button" data-u="${i.id}">Undo</button>`);
-    if ((i.status === "failed" || i.status === "undone" || (i.status === "waiting" && Date.now() / 1000 - i.added > 60)) && i.kind !== "tidy" && i.kind !== "github") btns.push(`<button class="b sm primary" type="button" data-o="${i.id}">${i.status === "undone" ? "File it again" : "Try again"}</button>`);
-    if (i.status !== "working") btns.push(`<button class="b sm icon" type="button" data-r="${i.id}" aria-label="Remove ${esc(i.name)} from the Box" title="Remove from the Box (what it filed stays)"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`);
-    const icon = i.kind === "tidy" ? "M4 7h16M7 12h10M10 17h4" : i.kind === "github" ? "M9 18c-4 1.3-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.7 4.7 0 0 0-1.3-3.2 4.4 4.4 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.6 11.6 0 0 0-6.2 0C6.6 2.8 5.6 3.1 5.6 3.1a4.4 4.4 0 0 0-.1 3.2A4.7 4.7 0 0 0 4.2 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21" : i.kind === "file" ? "M7 3h7l5 5v13H7zM14 3v5h5" : "M5 5h14v10H8l-3 3z";
-    const body = i.status === "done" ? i.summary : i.note || (i.status === "working" ? "Reading it and sorting every piece into the Brain…" : i.preview);
-    return `<div class="bx-item st-${i.status}"><div class="bx-top"><svg class="i bx-ic" viewBox="0 0 24 24"><path d="${icon}"/></svg><b dir="auto">${esc(i.name)}</b>`
-      + `<span class="bx-st">${i.status === "working" ? '<span class="bx-spin" aria-hidden="true"></span>' : ""}${BX_STATUS[i.status] || i.status}</span>`
-      + `<span class="muted bx-when">${esc(bnAgo(i.done || i.added))}${i.engine ? " · " + esc(i.engine) : ""}</span></div>`
-      + (body ? `<p dir="auto">${esc(body)}</p>` : "")
-      + (i.status === "done" && i.counts && Object.keys(i.counts).length ? `<div class="bx-counts">${bxCounts(i.counts)}</div>` : "")
-      + `<div class="row bx-btns">${btns.join("")}</div><div class="bx-detail" id="bx-d-${i.id}"${bx.open[i.id] ? "" : " hidden"}></div></div>`;
-  }).join("") || `<div class="empty bx-empty">Nothing in the Box yet.</div>`;
-  $$("#bx-list [data-d]").forEach((b) => b.onclick = () => bxDetail(b.dataset.d));
-  $$("#bx-list [data-u]").forEach((b) => b.onclick = () => bxCmd(b.dataset.u, "undo"));
-  $$("#bx-list [data-o]").forEach((b) => b.onclick = () => bxCmd(b.dataset.o, "organize"));
-  $$("#bx-list [data-r]").forEach((b) => b.onclick = () => bxCmd(b.dataset.r, "remove"));
-  Object.keys(bx.open).forEach((id) => { if (bx.open[id] && $("bx-d-" + id)) bxDetail(id, true); });
-}
-async function bxDetail(id, refresh) {
-  if (!refresh) { bx.open[id] = !bx.open[id]; bxRender(); return; }      /* bxRender loads the open ones */
-  const el = $("bx-d-" + id);
-  if (!el) return;
-  try {
-    const d = await api("GET", "/api/admin/brain-box/" + id);
-    const row = (f) => `<li dir="auto"><small class="bn-k">${esc(f.category)}</small>${f.title ? "<b>" + esc(f.title) + "</b> · " : ""}${esc(f.text)}</li>`;
-    el.innerHTML = (d.added.length ? `<h4>Added (${d.added.length})</h4><ul class="bx-rows">${d.added.map(row).join("")}</ul>` : "")
-      + (d.changed.length ? `<h4>Changed (${d.changed.length})</h4><ul class="bx-rows">${d.changed.map((c) => c.now
-        ? `<li dir="auto"><small class="bn-k">${esc(c.now.category)}</small><b>${esc(c.now.title || "")}</b> ${esc(c.now.text)}<br><span class="muted">Was: ${c.before.category !== c.now.category ? esc(c.before.category) + " · " : ""}${esc(c.before.title ? c.before.title + " · " : "")}${esc(c.before.text)}</span></li>`
-        : `<li dir="auto"><span class="muted">Merged away: ${esc(c.before.title || c.before.text)}</span></li>`).join("")}</ul>` : "")
-      + (!d.added.length && !d.changed.length ? `<p class="muted">Nothing new: he knew all of it already, or it was undone.</p>` : "")
-      + (d.text ? `<details class="bx-src"><summary>What you gave him</summary><pre dir="auto">${esc(d.text)}</pre></details>` : "");
-  } catch (e) { detailMessage(el, "Couldn’t load what he did.", () => bxDetail(id, true)); }
-}
-async function bxCmd(id, cmd) {
-  const it = bx.items.find((i) => i.id === id);
-  if (cmd === "undo" && !await confirmDialog(`Take back everything “${it ? it.name : "this"}” added or changed in the Brain?`, { title: "Undo this?", ok: "Undo" })) return;
-  try {
-    const r = await api("POST", `/api/admin/brain-box/${id}/${cmd}`);
-    if (cmd !== "organize") delete bx.open[id];
-    bxApply(r); toast(r.text, "ok");
-  } catch (e) { toast(e.message, "err"); }
-}
-async function bxSendText() {
-  const text = $("bx-text").value.trim();
-  if (!text) { toast("Paste or type something first, or add files.", "err"); $("bx-text").focus(); return; }
-  $("bx-go").disabled = true;
-  try {
-    bxApply(await api("POST", "/api/admin/brain-box", { text }));
-    $("bx-text").value = ""; toast("Jarvis is filing it.", "ok");
-  } catch (e) { toast(e.message, "err"); } finally { $("bx-go").disabled = false; }
-}
-async function bxSendFiles(files) {
-  for (const f of Array.from(files || [])) {
-    bx.sending++; $("bx-status").textContent = "Sending " + f.name + "…";
-    try {
-      const r = await fetch("/api/admin/brain-box/file?name=" + encodeURIComponent(f.name), { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: f });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.text || "Couldn't send " + f.name);
-      bxApply(j); toast("Jarvis is filing " + f.name + ".", "ok");
-    } catch (e) { toast(e.message === "Failed to fetch" ? HUB_DOWN : e.message, "err"); }
-    finally { bx.sending--; }
+function mbMeteors(p, t, W, H) {
+  if (t > mb.nextMeteor) {
+    mb.nextMeteor = t + 1.2 + Math.random() * 2.3;
+    mb.meteors.push({ t0: t, life: 1.1 + Math.random() * 0.9, R: (0.48 + Math.random() * 0.24) * Math.hypot(W, H),
+      a0: Math.random() * 6.283, da: (Math.random() < 0.5 ? -1 : 1) * (0.25 + Math.random() * 0.2), len: 0.07 + Math.random() * 0.07 });
   }
-  $("bx-file").value = "";
-  bxRender();
+  const cx = W / 2, cy = H / 2;
+  mb.meteors = mb.meteors.filter((m) => {
+    const k = (t - m.t0) / m.life;
+    if (k >= 1) return false;
+    const head = m.a0 + m.da * k, env = Math.sin(Math.PI * k);
+    let prev = null;
+    for (let j = 0; j <= 14; j++) {
+      const ang = head - Math.sign(m.da) * m.len * j / 14, pt = [cx + m.R * Math.cos(ang), cy + m.R * Math.sin(ang)];
+      if (prev) {
+        p.strokeStyle = `rgba(255,255,255,${0.86 * env * (1 - j / 14) ** 1.6})`; p.lineWidth = 1.6 * (1 - j / 14) + 0.3;
+        p.beginPath(); p.moveTo(prev[0], prev[1]); p.lineTo(pt[0], pt[1]); p.stroke();
+      }
+      prev = pt;
+    }
+    p.fillStyle = `rgba(255,255,255,${env})`;
+    p.beginPath(); p.arc(cx + m.R * Math.cos(head), cy + m.R * Math.sin(head), 1.8, 0, 6.283); p.fill();
+    return true;
+  });
 }
-
-/* ---------------------------------------------------------------- Connections: GitHub + folders */
-const cn = { data: null, busy: "" };
-function cnApply(r) {
-  if (r.connections) cn.data = r.connections; else if (r.github) cn.data = r;
-  if (r.items) bxApply(r);
-  cnRender();
+function mbWrap(p, text, width, maxLines) {
+  const words = String(text).split(/\s+/), lines = [];
+  let line = "";
+  for (const wd of words) {
+    const tryLine = line ? line + " " + wd : wd;
+    if (p.measureText(tryLine).width > width && line) { lines.push(line); line = wd; if (lines.length === maxLines) break; }
+    else line = tryLine;
+  }
+  if (lines.length < maxLines && line) lines.push(line);
+  return lines;
 }
-async function cnLoad() {
-  try { cnApply(await api("GET", "/api/admin/brain-connections")); }
-  catch (e) { detailMessage($("cn-status"), "Couldn’t load the connections.", cnLoad); }
+function mbTooltip(p, i, x, y) {
+  const g = mb.g, s = g.items[i], cl = g.clusters[g.cl[i]].title;
+  p.font = "600 12.5px 'Reddit Sans', sans-serif";
+  let title = s.title;
+  while (title.length > 4 && p.measureText(title).width > 300) title = title.slice(0, -2);
+  if (title !== s.title) title += "…";
+  p.font = "12px 'Reddit Sans', sans-serif";
+  const body = s.text && s.text !== s.title ? mbWrap(p, s.text.replace(/\s+/g, " ").slice(0, 180), 300, 4) : [];
+  const widths = [p.measureText(title).width].concat(body.map((l) => p.measureText(l).width));
+  const w = Math.max(120, Math.min(324, Math.max.apply(null, widths) + 24)), h = 46 + body.length * 16 + 18;
+  const bx = x + 16 + w < mb.W - 8 ? x + 16 : x - 16 - w, by = Math.min(Math.max(8, y - h / 2), mb.H - h - 8);
+  mbRound(p, bx, by, w, h, 12); p.fillStyle = "rgba(11,11,13,0.92)"; p.fill();
+  p.strokeStyle = "rgba(255,255,255,0.12)"; p.lineWidth = 1; p.stroke();
+  p.textAlign = "left";
+  p.font = "600 10.5px 'Reddit Sans', sans-serif"; p.fillStyle = mbA(mbRgb(g.tints[i]), 0.85); p.fillText(cl.toUpperCase(), bx + 12, by + 19);
+  p.font = "600 12.5px 'Reddit Sans', sans-serif"; p.fillStyle = "#e9ebf1"; p.fillText(title, bx + 12, by + 38);
+  p.font = "12px 'Reddit Sans', sans-serif"; p.fillStyle = "rgba(233,235,241,0.75)";
+  body.forEach((l, k) => p.fillText(l, bx + 12, by + 56 + k * 16));
+  p.font = "11px 'Reddit Sans', sans-serif"; p.fillStyle = "rgba(233,235,241,0.45)"; p.fillText(s.meta || "", bx + 12, by + h - 9);
 }
-function cnRender() {
-  const d = cn.data;
-  if (!d) return;
-  const g = d.github;
-  $("cn-gh-go").textContent = cn.busy === "gh" ? "Reading GitHub…" : g.on ? "Sync now" : "Connect";
-  $("cn-gh-go").disabled = !!cn.busy;
-  $("cn-gh-off").hidden = !g.on;
-  $("cn-gh-private").checked = g.private !== false;
-  $("cn-gh-note").textContent = !g.gh ? "Needs the GitHub CLI (gh) on this PC, signed in once with gh auth login."
-    : g.on ? `Connected as ${g.login || "…"} · ${g.last ? "synced " + bnAgo(g.last) : "not synced yet"}${g.note ? " · " + g.note : ""} · ${g.known} things from GitHub in the Brain`
-    : g.note || "Your repos become Projects, the languages you use My skills.";
-  $("cn-github").classList.toggle("on", !!g.on);
-  $("cn-folders").innerHTML = d.folders.map((f, i) => `<div class="cn-row on"><svg class="i cn-ic" viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.2l2 2h8.8A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>`
-    + `<div class="cn-body"><b dir="ltr">${esc(f.path)}</b><span class="muted">${f.last ? "Looked " + esc(bnAgo(f.last)) : "Not read yet"} · ${f.files} file${f.files === 1 ? "" : "s"} read${f.note ? " · " + esc(f.note) : ""}</span></div>`
-    + `<div class="row cn-acts"><button class="b sm" type="button" data-fs="${i}"${cn.busy ? " disabled" : ""}>Sync now</button><button class="b sm icon" type="button" data-fr="${i}" aria-label="Disconnect ${esc(f.path)}" title="Disconnect (what Jarvis filed stays)"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>`).join("");
-  $$("#cn-folders [data-fs]").forEach((b) => b.onclick = () => cnFolder("sync", d.folders[+b.dataset.fs].path));
-  $$("#cn-folders [data-fr]").forEach((b) => b.onclick = () => cnFolder("remove", d.folders[+b.dataset.fr].path));
-  const n = (g.on ? 1 : 0) + d.folders.length;
-  $("cn-status").textContent = cn.busy ? "Reading…" : n ? `${n} connected` : "";
-}
-async function cnGithub(action) {
-  if (action === "disconnect" && !await confirmDialog("Jarvis stops reading your GitHub. What he learned from it stays in the Brain (Undo on its Box items takes it back).", { title: "Disconnect GitHub?", ok: "Disconnect" })) return;
-  cn.busy = "gh"; cnRender();
-  try {
-    const r = await api("POST", "/api/admin/brain-connections/github", { action, private: $("cn-gh-private").checked });
-    cnApply(r); toast(r.text, r.ok ? "ok" : "err");
-  } catch (e) { toast(e.message, "err"); } finally { cn.busy = ""; cnRender(); }
-}
-async function cnFolder(action, path) {
-  if (action === "add" && !path) { toast("Type the folder's path first, e.g. D:\\Documents\\CV", "err"); $("cn-path").focus(); return; }
-  cn.busy = "folder"; cnRender();
-  try {
-    const r = await api("POST", "/api/admin/brain-connections/folder", { action, path });
-    cnApply(r); toast(r.text, r.ok ? "ok" : "err");
-    if (action === "add") $("cn-path").value = "";
-  } catch (e) { toast(e.message, "err"); } finally { cn.busy = ""; cnRender(); }
-}
-/* ---------------------------------------------------------------- recall test, backups, export / import (2026-12-05) */
-const bk = { data: null, busy: false };
-const BK_WHY = { words: "words", meaning: "meaning", both: "words + meaning" };
-const BK_REASON = { daily: "Daily", manual: "By hand", "before-forget-all": "Before forget everything", "before-big-change": "Before a big change",
-  "before-restore": "Before a restore", "before-import": "Before an import" };
-function bkApply(r) {
-  bk.data = r;
-  if (r.facts) { bn.facts = r.facts; if (r.kinds) bn.kinds = r.kinds; bnRebuild(); }
-  bkRender();
-}
-async function bkLoad() {
-  try { bkApply(await api("GET", "/api/admin/brain/tools")); }
-  catch (e) { detailMessage($("bk-sem"), "Couldn’t load the backups.", bkLoad); }
-}
-function bkSem(s) {
-  if (!s) return "";
-  if (!s.enabled) return "Meaning search off · words only";
-  if (s.state === "on") return "Meaning search on · " + s.why.replace(/^text-embedding-/, "");
-  if (s.state === "warming") return "Meaning search loading…";
-  if (s.model && s.entries) return "Meaning search ready · " + s.entries + " entries";
-  return "Words only · open Bionic for meaning search";
-}
-function bkRender() {
-  const d = bk.data;
-  if (!d) return;
-  $("bk-sem").textContent = bkSem(d.semantic);
-  if (d.semantic) $("bk-semantic").checked = d.semantic.enabled !== false;
-  const rows = d.backups || [];
-  $("bk-list").innerHTML = rows.length ? rows.map((b, i) => `<div class="cn-row"><div class="cn-body"><b>${esc(new Date(b.ts * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}</b>`
-    + `<span class="muted">${esc(BK_REASON[b.reason] || b.reason)} · ${b.entries} thing${b.entries === 1 ? "" : "s"}</span></div>`
-    + `<div class="row cn-acts"><button class="b sm" type="button" data-bk="${i}"${bk.busy ? " disabled" : ""}>Restore</button></div></div>`).join("")
-    : `<div class="empty">No backups yet. One is made every day and before big changes.</div>`;
-  $$("#bk-list [data-bk]").forEach((b) => b.onclick = () => bkRestore(rows[+b.dataset.bk]));
-}
-async function bkRestore(b) {
-  const when = new Date(b.ts * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-  if (!await confirmDialog(`The Brain goes back to ${when} (${b.entries} things). What it holds now is backed up first, so you can come back.`, { title: "Restore this backup?", ok: "Restore" })) return;
-  bk.busy = true; bkRender();
-  try { const r = await api("POST", "/api/admin/brain/backups", { do: "restore", name: b.name }); bkApply(r); toast(r.text, r.ok ? "ok" : "err"); }
-  catch (e) { toast(e.message, "err"); } finally { bk.busy = false; bkRender(); }
-}
-async function bkAsk() {
-  const q = $("bk-q").value.trim();
-  if (!q) { $("bk-rows").innerHTML = ""; return; }
-  $("bk-rows").innerHTML = `<div class="empty">Looking…</div>`;
-  try {
-    const r = await api("GET", "/api/admin/brain/search?q=" + encodeURIComponent(q));
-    bk.data = Object.assign(bk.data || {}, { semantic: r.semantic, backups: r.backups }); bkRender();
-    $("bk-rows").innerHTML = (r.rows || []).length
-      ? `<p class="hint bk-said">${r.hint ? "Jarvis takes the first ones along with this question." : "These match if he looks them up, but none is strong enough to go along by itself."}</p>`
-        + r.rows.map((x) => `<div class="cn-row"><div class="cn-body"><b dir="auto">${esc(x.title || x.text.slice(0, 80))}</b>`
-        + `<span class="muted" dir="auto">${esc(x.label)} · ${esc(BK_WHY[x.why] || x.why)}${x.meaning != null ? " · meaning " + x.meaning.toFixed(2) : ""}${x.title ? " · " + esc(x.text.slice(0, 140)) : ""}</span></div></div>`).join("")
-      : `<div class="empty">Nothing in the Brain matches that.</div>`;
-  } catch (e) { $("bk-rows").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
-}
-/* the diary of conversations (hub/journal.py) */
-function jrRender(r) {
-  $("jr-count").textContent = r.total ? r.total + " kept" : "";
-  $("jr-on").checked = r.on !== false;
-  $("jr-list").innerHTML = (r.rows || []).length ? r.rows.map((x) => `<div class="cn-row"><div class="cn-body"><b dir="auto">${esc(x.said)}</b>`
-    + `<span class="muted" dir="auto">${esc(new Date(x.ts * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))} · ${esc(x.reply.length > 220 ? x.reply.slice(0, 219) + "…" : x.reply)}</span></div></div>`).join("")
-    : `<div class="empty">${$("jr-q").value.trim() ? "Nothing matches that." : "No conversations kept yet."}</div>`;
-}
-async function jrLoad() {
-  try { jrRender(await api("GET", "/api/admin/brain/journal?q=" + encodeURIComponent($("jr-q").value.trim()))); }
-  catch (e) { detailMessage($("jr-count"), "Couldn’t load the diary.", jrLoad); }
-}
-$("jr-go").onclick = jrLoad;
-$("jr-q").onkeydown = (e) => { if (e.key === "Enter") jrLoad(); };
-$("jr-on").onchange = (e) => { saveSettings({ memory: { journal: e.target.checked } }, true); };
-$("jr-clear").onclick = async () => {
-  if (!await confirmDialog("Jarvis forgets every past conversation in his diary. Your Brain stays as it is.", { title: "Clear the diary?", ok: "Clear", danger: true })) return;
-  try { const r = await api("DELETE", "/api/admin/brain/journal"); jrRender(r); toast(r.text, "ok"); } catch (e) { toast(e.message, "err"); }
-};
-
-$("bk-go").onclick = bkAsk;
-$("bk-semantic").onchange = (e) => {
-  saveSettings({ memory: { semantic: e.target.checked } }, true);
-  setTimeout(bkLoad, 500);
-};
-$("bk-q").onkeydown = (e) => { if (e.key === "Enter") bkAsk(); };
-$("bk-now").onclick = async () => {
-  try { const r = await api("POST", "/api/admin/brain/backups", { do: "backup" }); bkApply(r); toast(r.text, "ok"); }
-  catch (e) { toast(e.message, "err"); }
-};
-$("bk-file").onchange = async (e) => {
-  const f = e.target.files && e.target.files[0];
-  e.target.value = "";
-  if (!f) return;
-  if (!await confirmDialog(`Add what's in ${f.name} to the Brain? Entries it shares with this Brain are updated; nothing is deleted, and a backup is made first.`, { title: "Import a Brain?", ok: "Import" })) return;
-  try {
-    const res = await fetch("/api/admin/brain/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: await f.text() });
-    const r = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(r.text || "Import failed");
-    bkApply(r); toast(r.text, "ok");
-  } catch (err) { toast(err.message, "err"); }
-};
-
-$("cn-gh-go").onclick = () => cnGithub(cn.data && cn.data.github.on ? "sync" : "connect");
-$("cn-gh-off").onclick = () => cnGithub("disconnect");
-$("cn-gh-private").onchange = () => { if (cn.data && cn.data.github.on) cnGithub("sync"); };
-$("cn-add").onclick = () => cnFolder("add", $("cn-path").value.trim());
-$("cn-path").onkeydown = (e) => { if (e.key === "Enter") cnFolder("add", $("cn-path").value.trim()); };
 
 /* ---------------------------------------------------------------- input */
-(function () {
-  const cv = $("bn-canvas");
-  if (!cv) return;
-  cv.onpointerdown = (e) => { bn.drag = { x: e.clientX, y: e.clientY, moved: false }; cv.setPointerCapture(e.pointerId); };
-  cv.onpointermove = (e) => {
-    const b = cv.getBoundingClientRect();
-    if (!bn.drag) {
-      const h = bnPick(e.clientX - b.left, e.clientY - b.top);
-      if (h !== bn.hover) { bn.hover = h; cv.style.cursor = h != null ? "pointer" : ""; if (!bn.raf) bnDraw(performance.now()); }
+function mbPick(x, y) {
+  const q = mb.proj;
+  if (!q) return -1;
+  let best = -1, bd = Infinity;
+  for (let i = 0; i < q.sx.length; i++) {
+    if (!q.vis[i]) continue;
+    const d = (q.sx[i] - x) ** 2 + (q.sy[i] - y) ** 2;
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best >= 0 && bd <= Math.max(9, q.rad[best] * 0.5) ** 2 ? best : -1;
+}
+const mbOnHome = (x, y) => { const r = mb.homeRect; return !!r && x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]; };
+(function mbInput() {
+  const c = $("mb-canvas");
+  c.addEventListener("contextmenu", (e) => e.preventDefault());
+  c.addEventListener("pointerdown", (e) => {
+    c.setPointerCapture(e.pointerId);
+    mb.ptrs.set(e.pointerId, [e.offsetX, e.offsetY]);
+    if (mb.ptrs.size === 2) { const v = Array.from(mb.ptrs.values()); mb.pinch = Math.hypot(v[0][0] - v[1][0], v[0][1] - v[1][1]); }
+    mb.drag = { x: e.offsetX, y: e.offsetY, pan: e.button === 1 || e.button === 2 || e.shiftKey, moved: 0, btn: e.button };
+    mb.vyaw = mb.vpitch = 0; mb.goal = null;
+    c.focus({ preventScroll: true });
+  });
+  c.addEventListener("pointermove", (e) => {
+    const x = e.offsetX, y = e.offsetY;
+    if (mb.ptrs.has(e.pointerId)) mb.ptrs.set(e.pointerId, [x, y]);
+    if (mb.ptrs.size === 2 && mb.pinch) {            /* two fingers: zoom */
+      const v = Array.from(mb.ptrs.values()), dist = Math.hypot(v[0][0] - v[1][0], v[0][1] - v[1][1]);
+      mb.zoom = Math.max(0.35, Math.min(8, mb.zoom * dist / mb.pinch)); mb.pinch = dist;
+      if (mb.drag) mb.drag.moved = 99;
       return;
     }
-    const dx = e.clientX - bn.drag.x, dy = e.clientY - bn.drag.y;
-    if (!bn.drag.moved && Math.hypot(dx, dy) < 4) return;
-    bn.drag = { x: e.clientX, y: e.clientY, moved: true };
-    bn.yaw += dx * .006; bn.pitch = Math.max(-1.3, Math.min(1.3, bn.pitch + dy * .006));
-    if (!bn.raf) bnDraw(performance.now());
-  };
-  cv.onpointercancel = () => { bn.drag = null; };
-  cv.onpointerup = (e) => {
-    if (bn.drag && !bn.drag.moved) {
-      const b = cv.getBoundingClientRect();
-      bnSelect(bnPick(e.clientX - b.left, e.clientY - b.top));
+    if (mb.drag) {
+      const dx = x - mb.drag.x, dy = y - mb.drag.y;
+      mb.drag.moved += Math.abs(dx) + Math.abs(dy);
+      if (mb.drag.moved > 3) {
+        if (mb.drag.pan) mbPan(dx, dy);
+        else { mb.vyaw = dx * 0.0055; mb.vpitch = dy * 0.0055; mb.yaw += mb.vyaw; mb.pitch = Math.max(-1.45, Math.min(1.45, mb.pitch + mb.vpitch)); }
+        c.classList.add("drag");
+      }
+      mb.drag.x = x; mb.drag.y = y;
+      return;
     }
-    bn.drag = null;
-    if (!bn.raf) bnDraw(performance.now());
+    const h = mbPick(x, y);
+    mb.hover = h;
+    c.classList.toggle("point", h >= 0 || mbOnHome(x, y));
+  });
+  const up = (e) => {
+    mb.ptrs.delete(e.pointerId);
+    if (mb.ptrs.size < 2) mb.pinch = 0;
+    const d = mb.drag;
+    if (!d || mb.ptrs.size) return;
+    mb.drag = null;
+    c.classList.remove("drag");
+    if (d.moved > 3 || d.btn !== 0 || e.type === "pointercancel") return;
+    mb.vyaw = mb.vpitch = 0;
+    if (mbOnHome(e.offsetX, e.offsetY)) { mbHome(); return; }
+    const i = mbPick(e.offsetX, e.offsetY);
+    if (i >= 0) mbFocus(i); else if (mb.sel >= 0) mbSelect(-1);
   };
-  cv.onpointerleave = () => { bn.hover = null; };
-  cv.addEventListener("wheel", (e) => {
-    if (!e.ctrlKey) return;
-    e.preventDefault(); bn.zoom = Math.max(.5, Math.min(5, bn.zoom * Math.exp(-e.deltaY * .002)));
-    if (!bn.raf) bnDraw(performance.now());
+  c.addEventListener("pointerup", up);
+  c.addEventListener("pointercancel", up);
+  c.addEventListener("pointerleave", () => { if (!mb.drag) mb.hover = -1; });
+  c.addEventListener("dblclick", (e) => { if (mbPick(e.offsetX, e.offsetY) < 0) mbHome(); });
+  c.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const z = Math.max(0.35, Math.min(8, mb.zoom * (1 - 0.0012 * Math.max(-300, Math.min(300, e.deltaY)))));
+    if (!mb.goal) {                                    /* toward the cursor */
+      const frac = 1 - mb.zoom / z;
+      mbPan(-(e.offsetX - mb.W / 2) * frac, -(e.offsetY - mb.H / 2) * frac);
+    }
+    mb.zoom = z; mb.goal = null;
   }, { passive: false });
-  new ResizeObserver(() => bnDraw(performance.now())).observe(cv);
-  $("bn-search").oninput = () => { bnRenderList(); bnDraw(performance.now()); };
-  $("bn-search").onkeydown = (e) => {     /* Enter: jump to the next match */
+  c.addEventListener("keydown", (e) => {
+    const k = e.key;
+    if (k === "+" || k === "=") mbZoomBy(1.3);
+    else if (k === "-") mbZoomBy(1 / 1.3);
+    else if (k === "Home" || k === "0") mbHome();
+    else if (k === " ") mbPause();
+    else if (k === "ArrowLeft") mb.vyaw -= 0.03;
+    else if (k === "ArrowRight") mb.vyaw += 0.03;
+    else if (k === "ArrowUp") mb.vpitch -= 0.03;
+    else if (k === "ArrowDown") mb.vpitch += 0.03;
+    else if (k === "Escape" && mb.sel >= 0) mbSelect(-1);
+    else return;
+    e.preventDefault();
+  });
+  if (window.ResizeObserver) new ResizeObserver(() => { mb.skyKey = ""; }).observe(c);
+  $("mb-out").onclick = () => mbZoomBy(1 / 1.35);
+  $("mb-in").onclick = () => mbZoomBy(1.35);
+  $("mb-home").onclick = mbHome;
+  $("mb-pause").onclick = mbPause;
+  $("mb-full").onclick = () => {
+    const sky = $("mb-sky");
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (sky.requestFullscreen) sky.requestFullscreen().catch(() => toast("Full screen isn't allowed here.", "err"));
+  };
+  $("mb-search").addEventListener("input", mbSearch);
+  $("mb-search").addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
-    const m = bnMatch(), hits = bn.stars.map((s, i) => i).filter((i) => m(bn.stars[i]));
-    const cur = bn.sel == null ? -1 : bn.sel, next = hits.find((i) => i > cur);
-    if (hits.length) bnSelect(next != null ? next : hits[0]);
-  };
-  $("bn-add").onclick = () => bnEdit(null);
-  $("bn-cancel").onclick = bnClose;
-  $("bn-save").onclick = bnSave;
-  $("bn-forget").onclick = () => bnForget(bn.editing);
-  $("bn-home").onclick = () => { bn.yaw = .5; bn.pitch = .62; bn.zoom = 1; bnSelect(null); bnDraw(performance.now()); };
-  $("bn-pause").onclick = () => {
-    bn.paused = !bn.paused;
-    $("bn-pause").textContent = bn.paused ? "Spin" : "Pause"; $("bn-pause").setAttribute("aria-pressed", bn.paused);
-  };
-  $("bn-projects").onclick = async () => {
-    $("bn-projects").disabled = true;
+    e.preventDefault();
+    const m = Array.from(mb.matches).sort((a, b) => a - b);
+    if (m.length) mbFocus(m.find((i) => i > mb.sel) == null ? m[0] : m.find((i) => i > mb.sel));
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && tab === "brain" && mb.sel >= 0 && !document.querySelector("dialog[open]")) mbSelect(-1); });
+})();
+function mbPause() {
+  mb.paused = !mb.paused;
+  const b = $("mb-pause");
+  b.setAttribute("aria-pressed", String(mb.paused));
+  b.title = mb.paused ? "Resume the spin (Space)" : "Pause the spin (Space)";
+  b.querySelector("svg").innerHTML = mb.paused ? '<path d="M7 5l12 7-12 7z"/>' : '<path d="M9 5v14M15 5v14"/>';
+}
+function mbSearch() {
+  const q = $("mb-search").value.trim().toLowerCase(), g = mb.g;
+  mb.matches = new Set();
+  if (q && g) g.items.forEach((s, i) => { if ((s.title + " " + s.text + " " + (s.meta || "")).toLowerCase().indexOf(q) >= 0) mb.matches.add(i); });
+  $("mb-found").textContent = !q ? "" : mb.matches.size ? `${mb.matches.size} found · Enter to jump` : "Nothing found";
+}
+
+/* ---------------------------------------------------------------- the info card (bottom-left) */
+function mbSelect(i) {
+  mb.sel = i;
+  const box = $("mb-info");
+  if (i < 0 || !mb.g) { box.hidden = true; box.innerHTML = ""; return; }
+  const g = mb.g, s = g.items[i], cl = g.clusters[g.cl[i]], links = g.adj[i].size, isMe = s.c === "me";
+  box.style.setProperty("--c", g.tints[i]);
+  box.innerHTML = `<div class="mb-kind"><span>${esc(cl.title.toUpperCase())}${isMe ? " · " + esc(s.meta) : ""}</span>`
+    + `<button class="mb-x" type="button" data-a="close" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`
+    + (isMe ? `<input id="mb-e-title" dir="auto" maxlength="80" value="${esc(s.title === s.text.slice(0, 60) ? "" : s.title)}" placeholder="Name (optional)" aria-label="Name">`
+        + `<textarea id="mb-e-text" dir="auto" maxlength="1500" aria-label="What Jarvis knows">${esc(s.text)}</textarea>`
+      : `<h3>${esc(s.title)}</h3><p class="mb-body" dir="auto">${esc(s.text || "—")}</p>`)
+    + `<p class="mb-meta">${isMe ? "" : esc(s.meta || "")}${isMe ? "" : " · "}${links} connection${links === 1 ? "" : "s"}${s.path ? " · " + esc(s.path) : ""}</p>`
+    + `<pre class="mb-file" id="mb-file" hidden></pre>`
+    + `<div class="mb-acts">`
+    + (isMe ? `<button class="b sm primary" type="button" data-a="save">Save</button><button class="b sm danger" type="button" data-a="forget">Forget</button>` : "")
+    + (s.file ? `<button class="b sm primary" type="button" data-a="read">Read it</button>` : "")
+    + `<button class="b sm" type="button" data-a="copy">Copy for an agent</button>`
+    + (s.path ? `<button class="b sm" type="button" data-a="folder">${MB_OPEN[s.c] || "Open folder"}</button><button class="b sm" type="button" data-a="code">VS Code</button>` : "")
+    + `</div>`
+    + (s.c === "skills" ? `<div class="mb-give"><select id="mb-give" aria-label="Give a copy of this skill to"><option value="">Give a copy to…</option></select><button class="b sm" type="button" data-a="give">Copy</button></div>` : "");
+  box.setAttribute("aria-label", cl.title + ": " + s.title);
+  box.hidden = false;
+  if (s.c === "skills") mbTargets();
+}
+$("mb-info").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-a]");
+  if (!b || mb.sel < 0 || !mb.g) return;
+  const s = mb.g.items[mb.sel], a = b.dataset.a;
+  if (a === "close") { mbSelect(-1); $("mb-canvas").focus({ preventScroll: true }); return; }
+  if (a === "copy") { mbCopy(mbAgentText(s)); return; }
+  if (a === "folder" || a === "code") { mbOpen(s.path, a); return; }
+  if (a === "read") {
+    const pre = $("mb-file");
+    if (!pre.hidden) { pre.hidden = true; b.textContent = "Read it"; return; }
+    b.disabled = true;
+    try { const r = await api("GET", "/api/admin/me/file?path=" + encodeURIComponent(s.file)); pre.textContent = r.text; pre.hidden = false; b.textContent = "Hide"; }
+    catch (err) { toast(err.message, "err"); } finally { b.disabled = false; }
+    return;
+  }
+  if (a === "give") {
+    const target = $("mb-give").value;
+    if (!target) { toast("Pick where to copy it first."); return; }
+    b.disabled = true;
     try {
-      const r = await api("PATCH", "/api/admin/memory", { find_projects: true });
-      bn.facts = r.facts || []; bn.show = "project"; bnRebuild();
-      toast(r.added && r.added.length ? "Added: " + r.added.join(", ") : "No new project folders.", "ok");
-    } catch (e) { toast(e.message, "err"); } finally { $("bn-projects").disabled = false; }
+      const r = await api("POST", "/api/admin/aiskills/" + encodeURIComponent(s.id.slice(2)) + "/install", { target });
+      toast(r.text || (r.ok ? "Copied" : "Not copied"), r.ok ? "ok" : "err");
+      if (r.ok) loadBrain();
+    } catch (err) { toast(err.message, "err"); } finally { b.disabled = false; }
+    return;
+  }
+  if (a === "save") {
+    const text = $("mb-e-text").value.trim(), title = $("mb-e-title").value.trim();
+    if (!text) { toast("Write something first, or press Forget.", "err"); return; }
+    await mbSend(api("POST", "/api/admin/me/entry", { id: s.eid, text, title }), "Saved", (r) => "m:" + r.entry.id);
+    return;
+  }
+  if (a === "forget") {
+    armed(b, "Sure?", () => mbSend(api("DELETE", "/api/admin/me/entry/" + encodeURIComponent(s.eid)), "Forgotten", () => ""));
+  }
+});
+async function mbTargets() {
+  try {
+    if (!mb.targets) mb.targets = (await api("GET", "/api/admin/aiskills")).targets || [];
+    const sel = $("mb-give");
+    if (sel && sel.options.length < 2) sel.insertAdjacentHTML("beforeend", mb.targets.map((t) => `<option value="${esc(t.id)}">${esc(t.label)}</option>`).join(""));
+  } catch (e) { /* the card still works without the copy list */ }
+}
+function mbAgentText(s) {
+  const folder = (mb.data || {}).folder || "sanad\\me";
+  if (s.c === "projects") return `My project "${s.title}" is in ${s.path}. `
+    + (s.g === "map" ? `Read "${s.path}\\Folder structure.md" first.` : "It has no Folder structure.md yet: read its README first.")
+    + ` About me: "${folder}\\Folder structure.md".`;
+  if (s.c === "skills") return `/${s.title}` + (s.file ? ` (its instructions: ${s.file})` : "");
+  return s.text;
+}
+function mbCopy(text) {
+  logCopy(text).then(() => toast("Copied for an agent", "ok"), () => toast("Couldn't copy here. Select the text instead.", "err"));
+}
+function mbOpen(path, how) {
+  api("POST", "/api/admin/me/open", { path, how: how === "code" ? "code" : "folder" })
+    .then((r) => toast(r.text || "Opened", "ok"), (e) => toast(e.message, "err"));
+}
+async function mbSend(promise, done, keep) {
+  if (mb.busy) return;
+  mb.busy = true;
+  try {
+    const r = await promise;
+    toast(done, "ok");
+    const id = keep(r);
+    mbApply(r);
+    const i = id && mb.g ? mb.g.items.findIndex((x) => x.id === id) : -1;
+    mbSelect(i);
+  } catch (e) { toast(e.message, "err"); }
+  finally { mb.busy = false; }
+}
+
+/* ---------------------------------------------------------------- data + the cards under the sky */
+async function loadBrain() {
+  mbStart();
+  try { mbApply(await api("GET", "/api/admin/me")); }
+  catch (e) { $("mb-counts").textContent = "Couldn't load the Brain: " + e.message; }
+}
+function mbApply(d) {
+  if (!d || !d.stars) return;
+  const selId = mb.sel >= 0 && mb.g ? mb.g.items[mb.sel].id : "";
+  mb.data = d; mb.all = d.stars;
+  mbBuild();
+  const g = mb.g;
+  mb.sel = -1;
+  if (selId) { const i = g.items.findIndex((s) => s.id === selId); if (i >= 0) mbSelect(i); else mbSelect(-1); }
+  $("mb-counts").textContent = `${g.items.length} ideas · ${g.edges.length / 2} links · ${g.clusters.length} constellations`;
+  mbSearch();
+  /* the constellation chips */
+  $("mb-legend").innerHTML = MB_CL.map((c) => {
+    const n = mb.all.filter((s) => s.c === c[0]).length;
+    return n ? `<button type="button" data-c="${c[0]}" aria-pressed="${!mb.off.has(c[0])}" style="--c:${mbTint(c[0])}"><i></i>${esc(c[1])} <span>${n}</span></button>` : "";
+  }).join("");
+  /* the Me folder card */
+  const ct = d.counts || {};
+  $("mb-path").textContent = d.folder || "sanad\\me";
+  $("mb-scanned").textContent = d.scanned ? `${ct.projects || 0} projects (${ct.mapped || 0} with a map) · ${ct.skills || 0} AI skills · scanned ${ago(d.scanned)}` : "Not scanned yet";
+  const kinds = d.categories || [], kind = $("mb-kind"), cur = kind.value;
+  kind.innerHTML = kinds.map((c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join("");
+  if (cur && kinds.some((c) => c.id === cur)) kind.value = cur;
+  mbKindHint();
+  /* learning, copies, diary */
+  mb.learnMode = (d.learn || {}).mode || "ask";
+  learnedItems = (d.learn || {}).items || [];
+  renderLearned();
+  $("mb-backups").innerHTML = (d.backups || []).length
+    ? d.backups.map((b) => `<option value="${esc(b.name)}">${esc(new Date(b.ts * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))} · ${b.entries} things · before ${esc(b.reason.replace(/-/g, " "))}</option>`).join("")
+    : '<option value="">No copies yet</option>';
+  $("mb-restore").disabled = !(d.backups || []).length;
+  $("mb-journal").checked = d.journal !== false;
+}
+function mbKindHint() {
+  const c = ((mb.data || {}).categories || []).find((x) => x.id === $("mb-kind").value) || {};
+  $("mb-title").placeholder = c.id === "skill" ? "Skill name, e.g. Movie night" : c.titled ? "Name, e.g. Sara" : "Name (optional)";
+  $("mb-text").placeholder = c.id === "skill" ? "The steps, one per line:\n1. Dim the PC screen\n2. Open Netflix"
+    : c.id === "rule" ? "e.g. Always answer in two sentences." : c.id === "person" ? "e.g. My sister, a graphic designer."
+    : c.id === "work" ? "e.g. Network engineer at STC, 2019-2022." : "e.g. My name is Sam. I live in Riyadh.";
+}
+function renderLearned() {
+  seg("mb-learn", mb.learnMode, (v) => { mb.learnMode = v; saveSettings({ memory: { learn: v } }, true); });
+  const el = $("mb-learned");
+  el.innerHTML = learnedItems.length ? `<div class="row mb-acts"><span class="muted">Jarvis learned ${learnedItems.length} new thing${learnedItems.length === 1 ? "" : "s"}</span>`
+      + (learnedItems.length > 1 ? '<button class="b sm" type="button" data-lall="skip">Skip all</button><button class="b sm primary" type="button" data-lall="keep">Keep all</button>' : "") + "</div>"
+    + learnedItems.map((f) => `<div class="mem-row learned"><span dir="auto">${esc(f.text)}</span><span class="row mb-acts">`
+      + `<button class="b sm" type="button" data-lid="${esc(f.id)}" data-d="skip">Skip</button><button class="b sm primary" type="button" data-lid="${esc(f.id)}" data-d="keep">Keep</button></span></div>`).join("") : "";
+}
+$("mb-learned").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-lid], [data-lall]");
+  if (!b) return;
+  const id = b.dataset.lid || "all", d = b.dataset.d || b.dataset.lall;
+  b.disabled = true;
+  try {
+    const r = await api("POST", `/api/learned/${encodeURIComponent(id)}/${d}`);
+    toast(!r.count ? "Already reviewed" : (d === "keep" ? "Kept " : "Skipped ") + r.count + (r.count === 1 ? " fact" : " facts"), "ok");
+  } catch (err) { toast("Couldn't save: " + err.message, "err"); }
+  loadBrain();
+});
+(function mbCards() {
+  $("mb-legend").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-c]");
+    if (!b) return;
+    const k = b.dataset.c;
+    if (mb.off.has(k)) mb.off.delete(k);
+    else if (MB_CL.filter((c) => !mb.off.has(c[0]) && mb.all.some((s) => s.c === c[0])).length > 1) mb.off.add(k);
+    else { toast("At least one constellation stays on."); return; }
+    mbSelect(-1);
+    if (mb.data) mbApply(mb.data);
+  });
+  $("mb-kind").onchange = mbKindHint;
+  $("mb-add").onclick = async () => {
+    const text = $("mb-text").value.trim();
+    if (!text) { toast("Write what Jarvis should know first.", "err"); $("mb-text").focus(); return; }
+    const btn = $("mb-add");
+    btn.disabled = true;
+    try {
+      const r = await api("POST", "/api/admin/me/entry", { kind: $("mb-kind").value, title: $("mb-title").value.trim(), text });
+      $("mb-text").value = ""; $("mb-title").value = "";
+      toast("Jarvis knows it now", "ok");
+      mbApply(r);
+      const i = mb.g.items.findIndex((s) => s.id === "m:" + r.entry.id);
+      if (i >= 0) mbFocus(i);
+    } catch (e) { toast(e.message, "err"); } finally { btn.disabled = false; }
   };
-  $("bn-text").onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) bnSave(); };
-  $("bn-newcat").onclick = () => bnCatEdit(null);
-  $("bn-cat-save").onclick = bnCatSave;
-  $("bn-cat-cancel").onclick = () => { $("bn-catedit").hidden = true; };
-  $("bn-cat-del").onclick = bnCatDelete;
-  $("bn-cat-label").onkeydown = (e) => { if (e.key === "Enter") bnCatSave(); };
-  /* the Box */
-  $("bx-go").onclick = bxSendText;
-  $("bx-text").onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) bxSendText(); };
-  $("bx-file").onchange = () => bxSendFiles($("bx-file").files);
-  $("bx-tidy").onclick = async () => {
-    if (!await confirmDialog("Jarvis will move misfiled things, merge duplicates and fix names. You can undo it in the Box.", { title: "Tidy up the Brain?", ok: "Tidy up" })) return;
-    try { bxApply(await api("POST", "/api/admin/brain-box/tidy")); toast("Jarvis is tidying up the Brain.", "ok"); }
+  $("mb-text").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("mb-add").click(); });
+  $("mb-scan").onclick = async () => {
+    const b = $("mb-scan");
+    b.disabled = true; b.textContent = "Scanning…";
+    try { mbApply(await api("POST", "/api/admin/me/scan")); toast("Scanned your projects and AI skills", "ok"); }
+    catch (e) { toast(e.message, "err"); } finally { b.disabled = false; b.textContent = "Scan again"; }
+  };
+  $("mb-open").onclick = () => mbOpen((mb.data || {}).folder, "folder");
+  $("mb-code").onclick = () => mbOpen((mb.data || {}).folder, "code");
+  $("mb-copy").onclick = () => {
+    const f = (mb.data || {}).folder || "sanad\\me";
+    mbCopy(`Before you start, read "${f}\\Folder structure.md": it says who I am, my rules for AIs, and where my projects (projects.md) and AI skills (skills.md) are.`);
+  };
+  $("mb-restore").onclick = async () => {
+    const name = $("mb-backups").value;
+    if (!name || !await confirmDialog("What Jarvis knows about you goes back to this copy. The current one is kept as a copy too.", { title: "Restore this copy?", ok: "Restore" })) return;
+    try { const r = await api("POST", "/api/admin/me/restore", { name }); toast(r.text, r.ok ? "ok" : "err"); mbApply(r); }
     catch (e) { toast(e.message, "err"); }
   };
-  $$("#bx-engine button").forEach((b) => b.onclick = () => { bx.engine = b.dataset.v; bxRender(); saveSettings({ memory: { organizer: b.dataset.v } }, true); });
-  const card = $("bx-card");
-  let depth = 0;
-  card.addEventListener("dragenter", (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files")) { e.preventDefault(); depth++; card.classList.add("drag"); } });
-  card.addEventListener("dragover", (e) => { if (card.classList.contains("drag")) e.preventDefault(); });
-  card.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; card.classList.remove("drag"); } });
-  card.addEventListener("drop", (e) => {
-    if (!card.classList.contains("drag")) return;
-    e.preventDefault(); depth = 0; card.classList.remove("drag");
-    bxSendFiles(e.dataTransfer.files);
-  });
+  $("mb-journal").onchange = (e) => saveSettings({ memory: { journal: e.target.checked } }, true);
+  $("mb-journal-clear").onclick = async () => {
+    if (!await confirmDialog("Every past conversation in Jarvis's diary is deleted. This can't be undone.", { title: "Clear the diary?", ok: "Clear", danger: true })) return;
+    try { const r = await api("DELETE", "/api/admin/brain/journal"); toast(r.text, "ok"); loadBrain(); }
+    catch (e) { toast(e.message, "err"); }
+  };
 })();

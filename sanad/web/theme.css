@@ -35,7 +35,7 @@
   --t-brand: "Baloo Bhaijaan 2", "Reddit Sans", "Segoe UI", system-ui, sans-serif;
   /* Spacing scale (4-based): gaps inside a control, between controls, around a card, between sections. */
   --t-space-xs: 4px; --t-space-sm: 8px; --t-space-md: 12px; --t-space-lg: 20px; --t-space-xl: 32px;
-  /* Type scale (2026-12-04 design system, update-all/DESIGN_SYSTEM.md): one step per role, used by every page. */
+  /* Type scale (2026-12-04 design system, docs/DESIGN_SYSTEM.md): one step per role, used by every page. */
   --t-fs-xs: 12px; --t-fs-sm: 13px; --t-fs-md: 15px; --t-fs-lg: 18px; --t-fs-xl: 24px; --t-fs-2xl: 32px;
   /* Glance sizes for the desk panel, read from ~60 cm (740×360 CSS px on the J6): nothing a user must read is
      smaller than --g-fs-min; every touch target is at least --g-touch. */

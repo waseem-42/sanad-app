@@ -17,7 +17,7 @@ const deckLive = { vars: {}, states: {} };          /* last `vars` / `button_sta
 const pvStates = new Map();                         /* _k → forced on/off for the preview only */
 ACTION_INFO.folder = { label: "Folder", icon: "folder", desc: "Opens a page of more buttons on the phone (a Back tile takes you out). Open the folder here to fill it; drag a tile onto it to move it in.", args: [] };
 ACTION_INFO.steps = { label: "Several steps", icon: "bolt", desc: "Runs a list of steps in order, e.g. a shortcut, a short wait, then type text. Stops at the first step that fails.", args: [{ k: "steps", type: "steps" }] };
-/* extra step kinds for "Several steps" (the hub runs them like My commands) */
+/* extra step kinds for "Several steps" (the hub runs them: routes_phone.run_command) */
 const STEP_EXTRA = {
   wait: { label: "Wait", args: [{ k: "seconds", type: "num", label: "Seconds", ph: "1" }] },
   say: { label: "Jarvis says", args: [{ k: "text", label: "Text", ph: "Done!" }] },
@@ -584,7 +584,7 @@ function renderInspector() {
       <div class="tile" id="i-tile"></div>
       <div class="tt"><b id="i-title"></b><small id="i-where"></small>
         <div class="itools">
-          <button class="b sm primary" data-do="test"><svg class="i" viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg><span id="i-run-label"></span></button>
+          <button class="b sm primary" data-do="test"><svg class="i" viewBox="0 0 24 24">${ICONS.play}</svg><span id="i-run-label"></span></button>
           <span class="inudge">
           <button class="b sm icon" data-do="left" aria-label="Move earlier" title="Move earlier (Alt+←)"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
           <button class="b sm icon" data-do="right" aria-label="Move later" title="Move later (Alt+→)"><svg class="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></span>
@@ -691,7 +691,7 @@ function renderSteps(box, b, group = "") {
   };
   box.innerHTML = `<div class="bsteps">${steps.map((_, i) => `<div class="bstep"><span class="n">${i + 1}</span><div class="ma-box" data-i="${i}"></div>
       <span class="sb"><button class="b sm icon" data-mv="${i},-1" aria-label="Move step up" title="Move up"${i === 0 ? " disabled" : ""}>↑</button><button class="b sm icon" data-mv="${i},1" aria-label="Move step down" title="Move down"${i === steps.length - 1 ? " disabled" : ""}>↓</button><button class="b sm icon" data-rm="${i}" aria-label="Remove step" title="Remove step">✕</button></span></div>`).join("")}</div>
-    <div class="row b-step-tools"><button class="b sm" data-add-step${group ? "" : ' id="i-step-add"'}${full ? " disabled" : ""}><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add step</button>
+    <div class="row b-step-tools"><button class="b sm" data-add-step${group ? "" : ' id="i-step-add"'}${full ? " disabled" : ""}><svg class="i" viewBox="0 0 24 24">${ICONS.plus}</svg>Add step</button>
       <button class="b sm" data-add-wait${group ? "" : ' id="i-step-wait"'}${full ? " disabled" : ""} title="Add a 0.5 s pause">+ Wait</button>
       <span class="dim">${steps.length} / ${max} steps</span></div>
     <div class="sub">${steps.length ? "Runs in order and stops at the first failure." : "Add a step to choose the first action."}</div>`;
@@ -753,7 +753,7 @@ function renderHold() {
   sec.hidden = b.action === "folder";
   if (sec.hidden) return;
   box.innerHTML = `<label class="row"><input type="checkbox" id="i-hold-on"${b.hold ? " checked" : ""}> Hold the tile (half a second) to run another action</label>
-    ${b.hold ? `<div id="i-hold-ma"></div><div class="row"><button class="b sm" id="i-hold-run"><svg class="i" viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg>Run the long press now</button></div>` : ""}
+    ${b.hold ? `<div id="i-hold-ma"></div><div class="row"><button class="b sm" id="i-hold-run"><svg class="i" viewBox="0 0 24 24">${ICONS.play}</svg>Run the long press now</button></div>` : ""}
     <div class="sub">A corner dot marks tiles with a long-press action.</div>`;
   $("i-hold-on").onchange = (e) => { if (e.target.checked) b.hold = fillDefaults({ action: "media", args: { key: "mute", times: 1 } }); else delete b.hold; renderHold(); changed(); };
   if (!b.hold) return;
@@ -999,7 +999,7 @@ $("b-file").onchange = async (e) => {
       const args = obj(v.args) || {};
       if (v.action === "steps") {
         if (!Array.isArray(args.steps)) throw new Error("Several steps needs a list of steps");
-        args.steps = args.steps.map((s) => act(s, [...PC_KINDS(), ...Object.keys(STEP_EXTRA), "command"]));
+        args.steps = args.steps.map((s) => act(s, [...PC_KINDS(), ...Object.keys(STEP_EXTRA)]));
       }
       for (const k of ["name", "path", "url", "query", "keys", "text"]) {
         if (args[k] != null) args[k] = str(args[k]);

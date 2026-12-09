@@ -1,5 +1,6 @@
 package app.sanad.pocket;
 
+import android.Manifest;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
@@ -19,6 +20,9 @@ import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.Uri;
@@ -28,6 +32,7 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Parcelable;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.InputType;
 import android.util.TypedValue;
@@ -55,15 +60,22 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.json.JSONObject;
 
 /** Sanad Pocket (the S22 app, 2026-12-04 rework). Native screens for everything that isn't the shelf: the first-run
  *  welcome that finds the PC on the Wi-Fi, connecting, and a branded "can't reach your PC" screen that retries by
@@ -73,20 +85,24 @@ import java.util.regex.Pattern;
  *
  *  Security: the WebView only loads the chosen PC's origin (private LAN / Tailscale IPv4, see Hub.validate), has no
  *  file or content access and no JavaScript bridge; the page reaches the app only through two tapped links:
- *  "sanad-pocket:menu" (this menu) and "sanad-pocket:drive?u=" (a Drive /d/ or /u/ page in the in-app Drive screen,
- *  see openDrive). Downloads are accepted only from /api/share/file/ on that origin, or from the open Drive page's. */
+ *  "sanad-pocket:menu" (this menu), "sanad-pocket:drive?u=" (a Drive /d/ or /u/ page in the in-app Drive screen,
+ *  see openDrive) and "sanad-pocket:mic?start|stop" (the Jarvis tab's mic button, see mic(): it records only after
+ *  that tap, and the words come back through evaluateJavascript, not a bridge). "sanad-pocket:edge?on|off" needs no
+ *  tap: it only moves where Android's Back swipe starts while the Jarvis tab shows (see edge()). Downloads are accepted only from /api/share/file/ on that origin, or from the open Drive page's. */
 public final class PocketActivity extends Activity {
-    private static final int PICK = 41, ASK_NOTIFY = 42, ASK_NOTIFY_UPDATE = 43;
+    private static final int PICK = 41, ASK_NOTIFY = 42, ASK_NOTIFY_UPDATE = 43, ASK_MIC = 44;
     private static final int BLUE = 0xff4c9aff, INK = 0xff06101f, TEXT = 0xffe9ebf1, MUTED = 0xffa4a9b6,
         CARD = 0xff0e0f12, CARD2 = 0xff17181c, LINE = 0xff1f2126, BAD = 0xffff8a80;
     private static final long CHECK_EVERY_MS = 15000;
+    private static final long PAGE_TIMEOUT_MS = 25000;
+    private static final int WRONG_PC = -1;
     private static final int[] RETRY_S = {5, 10, 20, 30};
     private static final Pattern UTF8_FILENAME = Pattern.compile("(?i)(?:^|;)\\s*filename\\*\\s*=\\s*UTF-8''([^;]+)");
 
     private enum State { WELCOME, SCANNING, FOUND, NOT_FOUND, CONNECTING, OFFLINE, WEB }
 
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final ExecutorService net = Executors.newCachedThreadPool();
+    private final ExecutorService net = Executors.newFixedThreadPool(4);
     private FrameLayout root;
     private WebView web;
     private ScrollView screen;
@@ -94,9 +110,14 @@ public final class PocketActivity extends Activity {
     private State state = State.WELCOME;
     private String origin = "";
     private int generation, failures, retries;
-    private boolean resumed, pageShown, pageFailed;
-    private long retryAt;
+    private boolean resumed, pageShown, pageFailed, connecting, checking, wifiAtConnect;
+    private String loadingUrl;
     private AtomicBoolean scanCancel;
+    // a stale home address (the router gave the PC a new one): a quiet Wi-Fi scan for the same PC, at most every 2 min
+    private static final long RESCAN_EVERY_MS = 120000;
+    private long rescanAt = -RESCAN_EVERY_MS;
+    private final AtomicBoolean rescanCancel = new AtomicBoolean();
+    private Hub.Hello foundAgain;                           // the same PC at a new address, waiting for a tap
     private ValueCallback<Uri[]> filePicker;
     private Intent pendingShare;
     private ConnectivityManager.NetworkCallback netWatch;
@@ -112,6 +133,7 @@ public final class PocketActivity extends Activity {
 
     // ================================================================== lifecycle
 
+    @SuppressWarnings("deprecation")   // the API 26 forms; the replacements need Android 13+
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         wantsTab(getIntent());
@@ -126,6 +148,7 @@ public final class PocketActivity extends Activity {
         screen.setBackgroundColor(0xff000000);
         root.addView(screen, new FrameLayout.LayoutParams(-1, -1));
         menuAnchor = new View(this);
+        menuAnchor.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);   // only where the menu pops up
         FrameLayout.LayoutParams anchor = new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.END);
         anchor.topMargin = dp(64);
         anchor.rightMargin = dp(16);
@@ -147,7 +170,9 @@ public final class PocketActivity extends Activity {
     private String openTab = "";
 
     private boolean wantsTab(Intent intent) {
-        String tab = intent == null ? null : intent.getStringExtra("tab");
+        String tab;
+        try { tab = intent == null ? null : intent.getStringExtra("tab"); }
+        catch (RuntimeException e) { tab = null; }          // another app's Share intent with extras that don't unpack
         if (tab == null || !tab.matches("[a-z]{1,16}")) return false;
         openTab = tab;
         return true;
@@ -177,8 +202,16 @@ public final class PocketActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        web.onResume();
+        if (driveWeb != null && !driveOrigin.isEmpty()) driveWeb.onResume();
+        if (cloudAnim != null && cloudAnim.isPaused()) cloudAnim.resume();
         if (state == State.OFFLINE) connect(false);
-        else if (state == State.WEB) { check(true); checkUpdate(false); }
+        else if (state == State.WEB) { networkReady(); checkUpdate(false); offerHideNote(); }
+        else if (state == State.CONNECTING && loadingUrl != null) ui.postDelayed(pageTimeout, PAGE_TIMEOUT_MS);
+        if (driveRetryPending) retryDrive.run();
+        else if (!driveUrl.isEmpty() && driveStatus.getVisibility() == View.VISIBLE)
+            ui.postDelayed(driveTimeout, PAGE_TIMEOUT_MS);
+        AlertService.start(this);
         if (waitingAllow != null) {                         // back from "Allow from this source"
             Updater.Latest l = waitingAllow;
             waitingAllow = null;
@@ -189,11 +222,20 @@ public final class PocketActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        stopMic(false);                                     // never records once the app leaves the screen
         ui.removeCallbacks(checkTick);
-        ui.removeCallbacks(retryTick);
+        ui.removeCallbacks(retryTick);                      // no retries in the background; onResume tries at once
+        ui.removeCallbacks(networkReady);
+        ui.removeCallbacks(retryDrive);
+        ui.removeCallbacks(driveTimeout);
+        ui.removeCallbacks(pageTimeout);
+        web.onPause();
+        if (driveWeb != null) driveWeb.onPause();
+        if (cloudAnim != null && cloudAnim.isRunning()) cloudAnim.pause();
         super.onPause();
     }
 
+    @SuppressWarnings("deprecation")   // the API 26 forms; the replacements need Android 13+
     @Override public void onBackPressed() {
         if (fullView != null) { hideFull(); return; }
         if (driveBox != null && driveBox.getVisibility() == View.VISIBLE && state == State.WEB) {
@@ -210,6 +252,7 @@ public final class PocketActivity extends Activity {
     @Override protected void onDestroy() {
         generation++;
         if (scanCancel != null) scanCancel.set(true);
+        rescanCancel.set(true);
         ui.removeCallbacksAndMessages(null);
         if (netWatch != null) {
             try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netWatch); }
@@ -217,9 +260,12 @@ public final class PocketActivity extends Activity {
         }
         try { unregisterReceiver(updateStatus); } catch (RuntimeException ignored) { /* not registered */ }
         net.shutdownNow();
-        if (filePicker != null) filePicker.onReceiveValue(null);
+        stopCloud();
+        cancelPicker();
+        hideFull();
+        root.removeView(web);
         web.destroy();
-        if (driveWeb != null) driveWeb.destroy();
+        if (driveWeb != null) { driveContent.removeView(driveWeb); driveWeb.destroy(); }
         super.onDestroy();
     }
 
@@ -229,64 +275,134 @@ public final class PocketActivity extends Activity {
 
     private int dp(float number) { return Math.round(number * getResources().getDisplayMetrics().density); }
 
+    /** Still on screen (a network answer that comes back after the app closed must not touch dialogs or views). */
+    private boolean alive() { return !isFinishing() && !isDestroyed(); }
+
+    /** Network work off the main thread; after onDestroy the pool is shut down, so a late call is dropped, not a crash. */
+    private void background(Runnable work) {
+        try { net.execute(work); } catch (RejectedExecutionException e) { /* closing */ }
+    }
+
     // ================================================================== connection
 
     /** Find the PC: the remembered addresses in order (home first on Wi-Fi). quiet = keep the page on screen while
      *  trying (a health check failed), only show the offline screen when nothing answers. */
     private void connect(boolean quiet) {
+        if (!alive() || connecting) return;
         int gen = ++generation;
+        checking = false;
         ui.removeCallbacks(retryTick);
+        ui.removeCallbacks(checkTick);
+        ui.removeCallbacks(pageTimeout);
         List<String> candidates = Hub.candidates(this);
         if (candidates.isEmpty()) { showWelcome(); return; }
+        connecting = true;
+        wifiAtConnect = Hub.onWifi(this);
+        boolean onWifi = wifiAtConnect;
         if (quiet && state == State.OFFLINE) { if (retryLine != null) retryLine.setText("Trying now…"); }
         else if (!quiet || state != State.WEB) showConnecting(candidates.get(0));
-        net.execute(() -> {
+        // after one round of "can't reach" on Wi-Fi, also look for the PC at a new address (see Hub.findAgain)
+        long now = SystemClock.elapsedRealtime();
+        boolean mayRescan = onWifi && retries >= 1 && now - rescanAt >= RESCAN_EVERY_MS;
+        String expected = Hub.pcName(this);
+        background(() -> {
             int httpCode = 0;
             for (String c : candidates) {
                 try {
                     Hub.Hello h = Hub.hello(c, Hub.isTailscale(c) ? 4000 : 2500, 5000);
-                    ui.post(() -> { if (gen == generation) connected(h, true); });
+                    if (!Hub.matches(expected, h)) { httpCode = WRONG_PC; continue; }
+                    String lan = Hub.validOrNull(h.lan);
+                    if (onWifi && Hub.isTailscale(c) && lan != null && !Hub.isTailscale(lan) && !candidates.contains(lan)) {
+                        try {
+                            Hub.Hello home = Hub.hello(lan, 1500, 2500);
+                            if (!h.pc.isEmpty() && h.pc.equalsIgnoreCase(home.pc)) h = home;
+                        } catch (IOException | RuntimeException ignored) { /* keep the working Tailscale connection */ }
+                    }
+                    Hub.Hello found = h;
+                    ui.post(() -> { if (gen == generation && alive()) connected(found, true); });
                     return;
                 } catch (Hub.HttpError e) {
                     httpCode = e.code;
                 } catch (IOException | RuntimeException e) { /* next address */ }
             }
             int code = httpCode;
-            ui.post(() -> { if (gen == generation) showOffline(candidates, code); });
+            if (mayRescan && Hub.onWifi(this)) {
+                ui.post(() -> {
+                    if (gen == generation) {
+                        rescanAt = SystemClock.elapsedRealtime();
+                        if (state == State.OFFLINE && retryLine != null) retryLine.setText("Looking for your PC on this Wi-Fi…");
+                    }
+                });
+                Hub.Hello again = null;
+                try { again = Hub.findAgain(this, rescanCancel); } catch (RuntimeException ignored) { /* no luck */ }
+                    if (again != null && !candidates.contains(again.origin)) {
+                    Hub.Hello h = again;
+                    boolean sure = Hub.trusted(this, h);
+                    ui.post(() -> {
+                        if (gen != generation || !alive()) return;
+                        if (sure) connected(h, true);       // same PC (same Tailscale address): switch by itself
+                        else { foundAgain = h; showOffline(candidates, 0); }    // ask with one tap
+                    });
+                    return;
+                }
+            }
+            ui.post(() -> { if (gen == generation && alive()) showOffline(candidates, code); });
         });
     }
 
     private void connected(Hub.Hello h, boolean learn) {
         generation++;                                       // any older connect / check still running is now stale
+        connecting = false;
+        checking = false;
+        wifiAtConnect = Hub.onWifi(this);
         if (learn) Hub.learn(this, h);
         failures = 0;
-        retries = 0;
+        foundAgain = null;
+        // the retry wait goes back to 5 s only once the page has loaded (onPageFinished): a PC that answers the
+        // check but can't serve the page must not be asked again every 5 s forever
         boolean moved = !h.origin.equals(origin);
         origin = h.origin;
         if (moved || !pageShown || pageFailed || state != State.WEB) {
-            if (state != State.WEB || pageFailed) showConnecting(origin);
+            showConnecting(origin);
             pageShown = false;
             pageFailed = false;
-            web.loadUrl(origin + "/pocket" + (openTab.isEmpty() ? "" : "#" + openTab));
+            loadingUrl = origin + "/pocket" + (openTab.isEmpty() ? "" : "#" + openTab);
+            web.loadUrl(loadingUrl);
+            ui.removeCallbacks(pageTimeout);
+            if (resumed) ui.postDelayed(pageTimeout, PAGE_TIMEOUT_MS);
             openTab = "";
         }
         scheduleCheck();
+        if (resumed && wifiAtConnect != Hub.onWifi(this)) {
+            ui.removeCallbacks(networkReady);
+            ui.postDelayed(networkReady, 1000);
+        }
         confirmShare();
         checkUpdate(false);
     }
 
     /** Health check of the address in use. urgent (back from the background): one miss tries the other address. */
     private void check(boolean urgent) {
-        if (origin.isEmpty() || state != State.WEB) return;
+        if (origin.isEmpty() || state != State.WEB || connecting || checking) return;
+        checking = true;
+        ui.removeCallbacks(checkTick);
         int gen = generation;
         String now = origin;
-        net.execute(() -> {
-            boolean ok;
-            try { Hub.hello(now, 3000, 5000); ok = true; } catch (IOException | RuntimeException e) { ok = false; }
-            boolean alive = ok;
+        String expected = Hub.pcName(this);
+        background(() -> {
+            Hub.Hello hello = null;
+            try { hello = Hub.hello(now, 3000, 5000); } catch (IOException | RuntimeException ignored) { /* retry below */ }
+            Hub.Hello found = hello;
             ui.post(() -> {
                 if (gen != generation || state != State.WEB) return;
-                if (alive) { failures = 0; scheduleCheck(); return; }
+                checking = false;
+                if (!resumed) return;
+                if (found != null && Hub.matches(expected, found)) {
+                    Hub.learn(this, found);
+                    failures = 0;
+                    scheduleCheck();
+                    return;
+                }
                 failures++;
                 if (urgent || failures >= 2) connect(true); else scheduleCheck();
             });
@@ -294,6 +410,21 @@ public final class PocketActivity extends Activity {
     }
 
     private final Runnable checkTick = () -> check(false);
+    private final Runnable pageTimeout = () -> {
+        if (state == State.CONNECTING && loadingUrl != null) showOffline(Hub.candidates(this), 0);
+    };
+
+    private void networkReady() {
+        if (!resumed || !alive()) return;
+        if (state == State.OFFLINE) connect(true);
+        else if (state == State.WEB) {
+            if (wifiAtConnect != Hub.onWifi(this)) connect(true);
+            else check(true);
+        } else if (state == State.NOT_FOUND && waitingForWifi && Hub.onWifi(this)) scan();
+        if (driveRetryPending) retryDrive.run();
+    }
+
+    private final Runnable networkReady = this::networkReady;
 
     private void scheduleCheck() {
         ui.removeCallbacks(checkTick);
@@ -305,11 +436,8 @@ public final class PocketActivity extends Activity {
         if (cm == null) return;
         netWatch = new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(Network network) {
-                ui.postDelayed(() -> {
-                    if (!resumed) return;
-                    if (state == State.OFFLINE) connect(false);
-                    else if (state == State.WEB) check(true);
-                }, 1500);
+                ui.removeCallbacks(networkReady);
+                ui.postDelayed(networkReady, 1000);
             }
         };
         try { cm.registerDefaultNetworkCallback(netWatch); } catch (RuntimeException e) { netWatch = null; }
@@ -317,8 +445,34 @@ public final class PocketActivity extends Activity {
 
     // ================================================================== the web page
 
+    // The Jarvis chat list opens with a swipe from the left (1.10, 2026-12-08, user: "when I swipe from left to right I
+    // can see my old chats"). With gesture navigation a swipe from the very left edge is Android's Back, which would
+    // leave the app; while the Jarvis tab is showing the page sends "sanad-pocket:edge?on" (a hidden frame, no tap
+    // needed: it only changes where Back's swipe starts) and the middle 200 dp of the left edge is kept for the page,
+    // like Android's own side drawers do. "edge?off" on the other tabs. Back still works from the right edge and the
+    // rest of the left edge, and with the buttons.
+    private boolean edgeOn;
+
+    private void edge(boolean on) {
+        edgeOn = on;
+        applyEdge();
+    }
+
+    private void applyEdge() {
+        if (Build.VERSION.SDK_INT < 29 || web == null) return;
+        if (!edgeOn || web.getHeight() == 0) {
+            web.setSystemGestureExclusionRects(java.util.Collections.<android.graphics.Rect>emptyList());
+            return;
+        }
+        float dp = getResources().getDisplayMetrics().density;
+        int h = web.getHeight(), band = Math.min(h, (int) (200 * dp)), top = (h - band) / 2;
+        web.setSystemGestureExclusionRects(java.util.Collections.singletonList(
+            new android.graphics.Rect(0, top, (int) (32 * dp), top + band)));
+    }
+
     private void makeWeb() {
         web = new WebView(this);
+        web.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (b - t != ob - ot) applyEdge(); });
         web.setBackgroundColor(0xff000000);
         web.setVisibility(View.INVISIBLE);
         WebSettings s = web.getSettings();
@@ -338,46 +492,66 @@ public final class PocketActivity extends Activity {
                     if (request.hasGesture() && "menu".equals(what)) showMenu();
                     else if (request.hasGesture() && what != null && what.startsWith("drive?u="))
                         openDrive(Uri.decode(what.substring(8)));
+                    else if (request.hasGesture() && view == web && ("mic?start".equals(what) || "mic?stop".equals(what)))
+                        mic(what.substring(4));
+                    else if (view == web && what != null && what.startsWith("edge?"))   // no gesture needed: harmless
+                        edge(what.startsWith("edge?on"));
                     return true;
                 }
                 if (sameOrigin(uri)) return false;
                 if (request.isForMainFrame() && request.hasGesture()) openExternal(uri);
                 return true;
             }
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                if (view == web && url != null && sameOrigin(Uri.parse(url)) && (state == State.CONNECTING || state == State.WEB))
+                    loadingUrl = url;
+            }
             @Override public void onPageFinished(WebView view, String url) {
-                if (pageFailed || url == null || !url.startsWith(origin)) return;
+                if (view != web || pageFailed || url == null || !sameOrigin(Uri.parse(url))
+                    || loadingUrl == null || !Uri.parse(loadingUrl).buildUpon().fragment(null).build()
+                        .equals(Uri.parse(url).buildUpon().fragment(null).build())) return;
                 pageShown = true;
-                if (state == State.CONNECTING || state == State.WEB) showWeb();
+                loadingUrl = null;
+                ui.removeCallbacks(pageTimeout);
+                retries = 0;
+                if (state == State.CONNECTING || state == State.WEB) {
+                    showWeb();
+                    if (!openTab.isEmpty()) showTab(openTab);
+                    if (resumed) offerHideNote();
+                }
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (!isThePage(request)) return;
-                pageFailed = true;
-                pageShown = false;
-                if (state == State.WEB) connect(true);
-                else showOffline(Hub.candidates(PocketActivity.this), 0);
+                // the PC's page itself didn't load (/pocket, or /remote from the PC tab): a network error, never
+                // Chrome's grey "Webpage not available" page. The native screen asks the PC again (home, then
+                // Tailscale) and turns into "Can't reach" with Retry and its own retries when nothing answers.
+                if (view != web || !request.isForMainFrame() || !sameOrigin(request.getUrl())
+                    || !(state == State.WEB || state == State.CONNECTING)) return;
+                showOffline(Hub.candidates(PocketActivity.this), 0);
             }
             @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
-                if (!isThePage(request)) return;
-                pageFailed = true;
+                if (view != web || !request.isForMainFrame() || !sameOrigin(request.getUrl())
+                    || !(state == State.WEB || state == State.CONNECTING)) return;
+                String path = request.getUrl().getPath();
+                if (!"/pocket".equals(path) && (response.getStatusCode() < 500 || !"/remote".equals(path))) return;
                 showOffline(Hub.candidates(PocketActivity.this), response.getStatusCode());
             }
             @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 // the page's renderer crashed or was killed for memory: start a fresh WebView instead of the app dying
-                root.removeView(web);
-                web.destroy();
+                root.removeView(view);
+                view.destroy();
+                if (view != web || !alive()) return true;
+                filePicker = null;
                 makeWeb();
                 pageShown = false;
-                if (!origin.isEmpty()) connect(false);
+                loadingUrl = null;
+                if (state == State.WEB || state == State.CONNECTING)
+                    showOffline(Hub.candidates(PocketActivity.this), 0);
                 return true;
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
-                if (filePicker != null) filePicker.onReceiveValue(null);
-                filePicker = callback;
-                try { startActivityForResult(params.createIntent(), PICK); }
-                catch (ActivityNotFoundException e) { filePicker.onReceiveValue(null); filePicker = null; }
-                return true;
+                return pickFile(callback, params);
             }
             @Override public boolean onCreateWindow(WebView view, boolean dialog, boolean userGesture, android.os.Message result) {
                 if (!userGesture) return false;
@@ -388,11 +562,6 @@ public final class PocketActivity extends Activity {
         });
         web.setDownloadListener((url, agent, disposition, mime, length) -> saveDownload(url, disposition, mime));
         root.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
-    }
-
-    /** The main-frame load of /pocket (not an in-page navigation to a file that may be gone). */
-    private boolean isThePage(WebResourceRequest request) {
-        return request.isForMainFrame() && "/pocket".equals(request.getUrl().getPath());
     }
 
     private boolean sameOrigin(Uri uri) {
@@ -409,6 +578,113 @@ public final class PocketActivity extends Activity {
         catch (ActivityNotFoundException e) { toast("No browser on this phone"); }
     }
 
+    // ================================================================== the mic button (2026-12-08)
+    // The Jarvis tab's mic (user's choice: "PC's Whisper"): the page's "sanad-pocket:mic?start" / "mic?stop" links (a
+    // real tap only). The page itself can't record: getUserMedia needs https and the hub is plain http on the LAN. This
+    // records 16 kHz mono PCM, at most 60 s, only between those taps and only while the app is on screen; then it sends
+    // it to the same PC (POST /api/pocket/chat/hear, its Whisper) and hands the words to the page with
+    // SanadChat.mic(state, text): recording / working / text / empty / error / idle. Nothing is saved on the phone.
+    private static final int MIC_RATE = 16000, MIC_MAX_BYTES = MIC_RATE * 2 * 60;
+    private volatile boolean recording, sendHeard;
+    private boolean micAsked;
+
+    private void mic(String what) {
+        if ("stop".equals(what)) { stopMic(true); return; }
+        if (recording) return;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            micAsked = true;
+            requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, ASK_MIC);
+            return;
+        }
+        startMic();
+    }
+
+    private void startMic() {
+        if (recording || !alive()) return;
+        final AudioRecord rec;
+        try {
+            int min = AudioRecord.getMinBufferSize(MIC_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            rec = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, MIC_RATE, AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT, Math.max(min, MIC_RATE));
+            if (rec.getState() != AudioRecord.STATE_INITIALIZED) {
+                rec.release();
+                micPage("error", "The microphone is busy. Try again.");
+                return;
+            }
+            rec.startRecording();
+        } catch (RuntimeException e) {                      // no permission after all, or the mic is taken
+            micPage("error", "The microphone couldn't start. Try again.");
+            return;
+        }
+        recording = true;
+        sendHeard = false;
+        final String to = origin;
+        Thread t = new Thread(() -> {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[3200];
+            while (recording && out.size() < MIC_MAX_BYTES) {
+                int n = rec.read(buf, 0, buf.length);
+                if (n > 0) out.write(buf, 0, n);
+                else if (n < 0) break;
+            }
+            if (recording) {                                // 60 s or a mic error: send what was said
+                recording = false;
+                sendHeard = true;
+                ui.post(() -> micPage("working", ""));
+            }
+            try { rec.stop(); } catch (RuntimeException ignored) { /* already stopped */ }
+            rec.release();
+            if (sendHeard && !to.isEmpty()) hear(out.toByteArray(), to);
+        }, "sanad-mic");
+        t.start();
+        micPage("recording", "");
+    }
+
+    private void stopMic(boolean send) {
+        if (!recording) return;
+        sendHeard = send;
+        recording = false;
+        micPage(send ? "working" : "idle", "");
+    }
+
+    /** Background thread: the recording to the PC's Whisper, the words to the page. */
+    private void hear(byte[] pcm, String to) {
+        String state = "error", text = "Couldn't reach the PC. Try again.";
+        HttpURLConnection http = null;
+        try {
+            http = (HttpURLConnection)new URL(to + "/api/pocket/chat/hear").openConnection();
+            http.setInstanceFollowRedirects(false);
+            http.setConnectTimeout(8000);
+            http.setReadTimeout(60000);
+            http.setUseCaches(false);
+            http.setDoOutput(true);
+            http.setRequestMethod("POST");
+            http.setRequestProperty("Content-Type", "application/octet-stream");
+            http.setRequestProperty("User-Agent", "SanadPocket/" + version);
+            http.setFixedLengthStreamingMode(pcm.length);
+            try (OutputStream o = http.getOutputStream()) { o.write(pcm); }
+            int code = http.getResponseCode();
+            InputStream in = code < 400 ? http.getInputStream() : http.getErrorStream();
+            JSONObject j = new JSONObject(in == null ? "{}" : Hub.read(in));
+            if (code == 200 && j.optBoolean("ok")) {
+                text = j.optString("text", "").trim();
+                state = text.isEmpty() ? "empty" : "text";
+            } else text = j.optString("text", "The PC couldn't write it down (HTTP " + code + ").");
+        } catch (IOException | org.json.JSONException e) {
+            /* the text above says so */
+        } finally {
+            if (http != null) http.disconnect();
+        }
+        final String s = state, words = text;
+        ui.post(() -> micPage(s, words));
+    }
+
+    private void micPage(String state, String text) {
+        if (web == null || !alive()) return;
+        web.evaluateJavascript("window.SanadChat&&window.SanadChat.mic(" + JSONObject.quote(state) + ","
+            + JSONObject.quote(text) + ")", null);
+    }
+
     // ================================================================== Drive inside the app (2026-12-04)
     // User: "when I open the drive he put me in Chrome, it has to be in the same app". The page's Drive tab asks with
     // "sanad-pocket:drive?u=<link>" (on a tap only). The link must be a Drive page (/d/ or /u/, http or https); it
@@ -418,7 +694,13 @@ public final class PocketActivity extends Activity {
     private LinearLayout driveBox;
     private WebView driveWeb;
     private TextView driveTitle;
+    private FrameLayout driveContent;
+    private ScrollView driveStatusScroll;
+    private LinearLayout driveStatus;
     private String driveOrigin = "";
+    private String driveUrl = "";
+    private int driveRetries;
+    private boolean driveRetryPending;
     private View fullView;
     private WebChromeClient.CustomViewCallback fullDone;
 
@@ -436,21 +718,71 @@ public final class PocketActivity extends Activity {
     private void openDrive(String link) {
         Uri uri = Uri.parse(link);
         if (!isDriveLink(uri)) return;
+        driveRetries = 0;
+        loadDrive(link);
+    }
+
+    private void loadDrive(String link) {
         if (driveWeb == null) makeDrive();
+        ui.removeCallbacks(retryDrive);
+        driveRetryPending = false;
+        driveUrl = link;
+        Uri uri = Uri.parse(link);
         driveOrigin = originOf(uri);
         driveTitle.setText("Drive");
-        driveWeb.clearHistory();
-        driveWeb.loadUrl(link);
         driveBox.setVisibility(View.VISIBLE);
+        driveWeb.onResume();
+        driveWeb.clearHistory();
+        showDriveStatus("Opening Drive…", null, false);
+        driveWeb.loadUrl(link);
+        ui.removeCallbacks(driveTimeout);
+        if (resumed) ui.postDelayed(driveTimeout, PAGE_TIMEOUT_MS);
     }
 
     private void closeDrive() {
-        if (driveBox == null || driveBox.getVisibility() != View.VISIBLE) return;
+        ui.removeCallbacks(retryDrive);
+        ui.removeCallbacks(driveTimeout);
+        driveRetryPending = false;
+        driveUrl = "";
+        driveOrigin = "";
         hideFull();
+        if (driveBox == null || driveBox.getVisibility() != View.VISIBLE) return;
         driveBox.setVisibility(View.GONE);
         driveWeb.stopLoading();
         driveWeb.loadUrl("about:blank");
-        driveOrigin = "";
+        driveWeb.onPause();
+    }
+
+    private final Runnable retryDrive = () -> {
+        if (resumed && driveRetryPending && !driveUrl.isEmpty()) loadDrive(driveUrl);
+    };
+
+    private final Runnable driveTimeout = () -> {
+        if (!driveUrl.isEmpty() && !driveRetryPending) driveFailed("The link timed out. Check your connection and try again.");
+    };
+
+    private void driveFailed(String message) {
+        if (driveUrl.isEmpty() || driveRetryPending) return;
+        hideFull();
+        ui.removeCallbacks(driveTimeout);
+        driveRetryPending = true;
+        if (driveWeb == null) makeDrive();
+        else driveWeb.stopLoading();
+        driveBox.setVisibility(View.VISIBLE);
+        showDriveStatus("Can't open Drive", message, true);
+        int wait = RETRY_S[Math.min(driveRetries, RETRY_S.length - 1)];
+        if (driveRetries < RETRY_S.length) driveRetries++;
+        if (resumed) ui.postDelayed(retryDrive, wait * 1000L);
+    }
+
+    private void showDriveStatus(String heading, String detail, boolean retry) {
+        driveWeb.setVisibility(View.INVISIBLE);
+        driveStatus.removeAllViews();
+        title(driveStatus, heading);
+        if (detail != null) body(driveStatus, detail, MUTED, 16, 10);
+        if (retry) button(driveStatus, "Try again", 0, retryDrive);
+        else spinner(driveStatus).setContentDescription("Opening Drive");
+        driveStatusScroll.setVisibility(View.VISIBLE);
     }
 
     private void hideFull() {
@@ -498,7 +830,7 @@ public final class PocketActivity extends Activity {
         driveTitle.setGravity(Gravity.CENTER);
         bar.addView(driveTitle, new LinearLayout.LayoutParams(0, -2, 1f));
         bar.addView(barButton("Browser", "Open in the browser", () -> {
-            String now = driveWeb.getUrl();
+            String now = driveRetryPending ? driveUrl : driveWeb.getUrl();
             if (now != null && now.startsWith("http")) openExternal(Uri.parse(now));
         }), new LinearLayout.LayoutParams(-2, dp(56)));
         driveBox.addView(bar, new LinearLayout.LayoutParams(-1, dp(56)));
@@ -527,21 +859,45 @@ public final class PocketActivity extends Activity {
                 return true;
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (!request.isForMainFrame() || driveBox.getVisibility() != View.VISIBLE) return;
-                toast("Drive didn't answer. Check that Sanad is running on the PC.");
-                closeDrive();
+                if (view != driveWeb || !request.isForMainFrame() || !driveOrigin.equals(originOf(request.getUrl()))) return;
+                driveFailed("Check that the PC is on, Sanad is running and this phone is connected.");
+            }
+            @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                if (view != driveWeb || !request.isForMainFrame() || !driveOrigin.equals(originOf(request.getUrl()))) return;
+                int code = response.getStatusCode();
+                if (code >= 500) driveFailed("Drive returned an error (" + code + "). It will try again.");
+                // Drive's own 4xx pages provide link-specific messages and password entry.
+            }
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                if (view == driveWeb && !driveRetryPending && url != null && isDriveLink(Uri.parse(url))) driveUrl = url;
+            }
+            @Override public void onPageFinished(WebView view, String url) {
+                if (view != driveWeb || driveRetryPending || driveUrl.isEmpty()
+                    || url == null || !driveOrigin.equals(originOf(Uri.parse(url)))) return;
+                ui.removeCallbacks(driveTimeout);
+                driveRetries = 0;
+                driveStatusScroll.setVisibility(View.GONE);
+                driveWeb.setVisibility(View.VISIBLE);
+            }
+            @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (view != driveWeb || !alive()) return true;
+                root.removeView(driveBox);
+                driveContent.removeView(view);
+                filePicker = null;
+                view.destroy();
+                driveWeb = null;
+                driveBox = null;
+                driveRetryPending = false;
+                if (!driveUrl.isEmpty()) driveFailed("Drive stopped responding. It will try again.");
+                return true;
             }
         });
         driveWeb.setWebChromeClient(new WebChromeClient() {
             @Override public void onReceivedTitle(WebView view, String title) {
-                if (title != null && !title.isEmpty() && !title.startsWith("http")) driveTitle.setText(title);
+                if (view == driveWeb && title != null && !title.isEmpty() && !title.startsWith("http")) driveTitle.setText(title);
             }
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
-                if (filePicker != null) filePicker.onReceiveValue(null);
-                filePicker = callback;
-                try { startActivityForResult(params.createIntent(), PICK); }
-                catch (ActivityNotFoundException e) { filePicker.onReceiveValue(null); filePicker = null; }
-                return true;
+                return pickFile(callback, params);
             }
             @Override public boolean onCreateWindow(WebView view, boolean dialog, boolean userGesture, android.os.Message result) {
                 if (!userGesture) return false;
@@ -564,16 +920,44 @@ public final class PocketActivity extends Activity {
             if (!driveOrigin.equals(originOf(uri))) return;
             enqueueDownload(uri, disposition, mime, android.webkit.CookieManager.getInstance().getCookie(url), agent);
         });
-        driveBox.addView(driveWeb, new LinearLayout.LayoutParams(-1, 0, 1f));
-        // above the Pocket page, under the native screens (an offline or update screen still shows over it)
-        root.addView(driveBox, 1, new FrameLayout.LayoutParams(-1, -1));
+        driveContent = new FrameLayout(this);
+        driveContent.addView(driveWeb, new FrameLayout.LayoutParams(-1, -1));
+        driveStatusScroll = new ScrollView(this);
+        driveStatusScroll.setFillViewport(true);
+        driveStatus = new LinearLayout(this);
+        driveStatus.setGravity(Gravity.CENTER);
+        driveStatus.setOrientation(LinearLayout.VERTICAL);
+        driveStatus.setPadding(dp(28), dp(24), dp(28), dp(24));
+        driveStatusScroll.addView(driveStatus, new ScrollView.LayoutParams(-1, -2));
+        driveContent.addView(driveStatusScroll, new FrameLayout.LayoutParams(-1, -1));
+        driveStatusScroll.setVisibility(View.GONE);
+        driveBox.addView(driveContent, new LinearLayout.LayoutParams(-1, 0, 1f));
+        root.addView(driveBox, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private boolean pickFile(ValueCallback<Uri[]> callback, WebChromeClient.FileChooserParams params) {
+        cancelPicker();
+        filePicker = callback;
+        try { startActivityForResult(params.createIntent(), PICK); }
+        catch (RuntimeException e) { cancelPicker(); toast("Couldn't open the file picker"); }
+        return true;
+    }
+
+    private void cancelPicker() {
+        ValueCallback<Uri[]> pending = filePicker;
+        filePicker = null;
+        if (pending != null) pending.onReceiveValue(null);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == PICK && filePicker != null) {
-            filePicker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+            ValueCallback<Uri[]> pending = filePicker;
             filePicker = null;
+            Uri[] picked = null;
+            try { picked = WebChromeClient.FileChooserParams.parseResult(result, data); }
+            catch (RuntimeException e) { toast("Couldn't read the selected files"); }
+            pending.onReceiveValue(picked);
         }
     }
 
@@ -645,6 +1029,7 @@ public final class PocketActivity extends Activity {
         cloudAnim.setRepeatMode(ValueAnimator.REVERSE);
         cloudAnim.setInterpolator(new AccelerateDecelerateInterpolator());
         cloudAnim.start();
+        if (!resumed) cloudAnim.pause();
         return col;
     }
 
@@ -661,6 +1046,7 @@ public final class PocketActivity extends Activity {
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
         t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         t.setGravity(Gravity.CENTER);
+        if (Build.VERSION.SDK_INT >= 28) t.setAccessibilityHeading(true);   // TalkBack: jump between screens' titles
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.topMargin = dp(4);
         col.addView(t, lp);
@@ -714,6 +1100,7 @@ public final class PocketActivity extends Activity {
     private ProgressBar spinner(LinearLayout col) {
         ProgressBar p = new ProgressBar(this);
         p.setIndeterminateTintList(ColorStateList.valueOf(BLUE));
+        p.setContentDescription("Connecting");
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(30), dp(30));
         lp.topMargin = dp(28);
         col.addView(p, lp);
@@ -723,6 +1110,9 @@ public final class PocketActivity extends Activity {
     private void showWelcome() {
         state = State.WELCOME;
         generation++;
+        connecting = false;
+        checking = false;
+        foundAgain = null;
         ui.removeCallbacks(retryTick);
         web.setVisibility(View.INVISIBLE);
         LinearLayout col = page(false);
@@ -746,20 +1136,18 @@ public final class PocketActivity extends Activity {
     }
 
     private TextView retryLine;
-    private final Runnable retryTick = new Runnable() {
-        @Override public void run() {
-            if (state != State.OFFLINE) return;
-            long left = (retryAt - System.currentTimeMillis() + 999) / 1000;
-            if (left <= 0) { connect(true); return; }       // stays on this screen while it tries
-            if (retryLine != null) retryLine.setText("Trying again in " + left + " s");
-            ui.postDelayed(this, 1000);
-        }
-    };
+    private final Runnable retryTick = () -> { if (state == State.OFFLINE && resumed) connect(true); };
 
     private void showOffline(List<String> tried, int httpCode) {
         if (scanCancel != null) scanCancel.set(true);
+        generation++;
+        connecting = false;
+        checking = false;
         state = State.OFFLINE;
         ui.removeCallbacks(checkTick);
+        ui.removeCallbacks(pageTimeout);
+        loadingUrl = null;
+        pageFailed = true;
         web.setVisibility(View.INVISIBLE);
         web.stopLoading();
         pageShown = false;
@@ -767,7 +1155,8 @@ public final class PocketActivity extends Activity {
         LinearLayout col = page(true);
         title(col, "Can't reach " + (pc.isEmpty() ? "your PC" : pc));
         StringBuilder why = new StringBuilder();
-        if (httpCode == 403) why.append("The PC turned this phone away. Away from home, open Tailscale on this phone and sign in to the same account as the PC.");
+        if (httpCode == WRONG_PC) why.append("A saved address now belongs to a different Sanad PC. Search over Wi-Fi or enter the correct address.");
+        else if (httpCode == 403) why.append("The PC turned this phone away. Away from home, open Tailscale on this phone and sign in to the same account as the PC.");
         else if (httpCode == 404) why.append("The PC answered, but its Sanad is too old for this app. Update Sanad on the PC.");
         else if (httpCode > 0) why.append("The PC answered with an error (").append(httpCode).append("). Restart Sanad on the PC.");
         else {
@@ -782,17 +1171,26 @@ public final class PocketActivity extends Activity {
             where.append(Hub.label(tried.get(i))).append(" (").append(Hub.hostOf(tried.get(i))).append(")");
         }
         if (!tried.isEmpty()) body(col, where.toString(), 0xff6f7580, 13, 12);
-        button(col, "Try again", 0, () -> connect(false));
+        Hub.Hello again = foundAgain;
+        if (again != null && !tried.contains(again.origin)) {
+            // the same PC answered at a new address on this Wi-Fi (Hub.findAgain): one tap to use it
+            String name = again.pc.isEmpty() ? "your PC" : again.pc;
+            body(col, "Found " + name + " at a new address on this Wi-Fi: " + Hub.hostOf(again.origin) + ".", TEXT, 15, 14);
+            button(col, "Use the new address", 0, () -> { Hub.save(this, again.origin, again.pc, again); connected(again, false); });
+            button(col, "Try again", 1, () -> connect(false));
+        } else button(col, "Try again", 0, () -> connect(false));
         button(col, "Change PC", 1, this::askAddress);
         retryLine = body(col, "", 0xff6f7580, 13, 18);
         int wait = RETRY_S[Math.min(retries, RETRY_S.length - 1)];
-        retries++;
-        retryAt = System.currentTimeMillis() + wait * 1000L;
+        if (retries < RETRY_S.length) retries++;
         ui.removeCallbacks(retryTick);
-        retryTick.run();
+        retryLine.setText(resumed ? "Trying again in " + wait + " s" : "Tries again when you come back");
+        if (resumed) ui.postDelayed(retryTick, wait * 1000L);
     }
 
     // ================================================================== finding the PC
+
+    private boolean waitingForWifi;
 
     private void scan() {
         if (scanCancel != null) scanCancel.set(true);
@@ -800,31 +1198,38 @@ public final class PocketActivity extends Activity {
         scanCancel = cancel;
         state = State.SCANNING;
         generation++;
+        connecting = false;
+        checking = false;
         ui.removeCallbacks(retryTick);
         web.setVisibility(View.INVISIBLE);
         LinearLayout col = page(false);
         title(col, "Looking for your PC");
-        TextView line = body(col, "Asking every device on this Wi-Fi for Sanad…", MUTED, 15, 8);
+        body(col, "Looking for Sanad on this Wi-Fi…", MUTED, 15, 8);
         ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);
+        bar.setContentDescription("Search progress");
         bar.setProgressTintList(ColorStateList.valueOf(BLUE));
         bar.setProgressBackgroundTintList(ColorStateList.valueOf(LINE));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Math.min(dp(280), getResources().getDisplayMetrics().widthPixels - dp(56)), dp(6));
         lp.topMargin = dp(28);
         col.addView(bar, lp);
-        button(col, "Cancel", 2, () -> { cancel.set(true); showWelcome(); });
-        net.execute(() -> {
-            List<Hub.Hello> found = Hub.scan(this, (done, total) -> ui.post(() -> {
-                if (!cancel.get()) bar.setProgress(done * 1000 / Math.max(1, total));
-            }), cancel);
+        // Cancel goes back to the page when a PC is known (onBackPressed does the same), else to the welcome
+        button(col, "Cancel", 2, () -> { cancel.set(true); if (Hub.configured(this)) connect(false); else showWelcome(); });
+        background(() -> {
+            List<Hub.Hello> result;
+            try {
+                result = Hub.scan(this, (done, total) -> ui.post(() -> {
+                    if (!cancel.get()) bar.setProgress(Math.max(bar.getProgress(), done * 1000 / Math.max(1, total)));
+                }), cancel);
+            } catch (RuntimeException e) { result = java.util.Collections.emptyList(); }
+            List<Hub.Hello> found = result;
             ui.post(() -> {
-                if (cancel.get() || state != State.SCANNING) return;
+                if (cancel.get() || state != State.SCANNING || !alive()) return;
                 if (found == null) showNotFound(true);
                 else if (found.isEmpty()) showNotFound(false);
                 else showFound(found);
             });
         });
-        if (Hub.wifiAddress(this) == null) line.setText("This phone isn't on Wi-Fi.");
     }
 
     private void showFound(List<Hub.Hello> found) {
@@ -847,6 +1252,7 @@ public final class PocketActivity extends Activity {
             card.setBackground(new RippleDrawable(ColorStateList.valueOf(0x26ffffff), bg, mask));
             card.setClickable(true);
             card.setFocusable(true);
+            card.setMinimumHeight(dp(64));
             LinearLayout words = new LinearLayout(this);
             words.setOrientation(LinearLayout.VERTICAL);
             TextView name = new TextView(this);
@@ -878,6 +1284,7 @@ public final class PocketActivity extends Activity {
     }
 
     private void showNotFound(boolean noWifi) {
+        waitingForWifi = noWifi;
         state = State.NOT_FOUND;
         LinearLayout col = page(true);
         title(col, noWifi ? "Not on Wi-Fi" : "No PC found");
@@ -943,7 +1350,7 @@ public final class PocketActivity extends Activity {
             error.setTextColor(MUTED);
             error.setText("Checking…");
             error.setVisibility(View.VISIBLE);
-            net.execute(() -> {
+            background(() -> {
                 Hub.Hello h = null;
                 int code = 0;
                 try { h = Hub.hello(chosen, 4000, 5000); }
@@ -952,7 +1359,7 @@ public final class PocketActivity extends Activity {
                 Hub.Hello found = h;
                 int http = code;
                 ui.post(() -> {
-                    if (!dialog.isShowing()) return;
+                    if (!alive() || !dialog.isShowing()) return;
                     ok.setEnabled(true);
                     if (found != null) {
                         Hub.save(this, chosen, found.pc, found);
@@ -996,7 +1403,8 @@ public final class PocketActivity extends Activity {
         menu.getMenu().add(0, 3, 2, "Find PC on Wi-Fi");
         menu.getMenu().add(0, 5, 3, "Check for update");
         menu.getMenu().add(0, 6, 4, "AI notifications").setCheckable(true).setChecked(AlertService.enabled(this));
-        menu.getMenu().add(0, 4, 5, "About Sanad");
+        if (AlertService.enabled(this) && AlertService.noteShown(this)) menu.getMenu().add(0, 7, 5, "Hide the \"Connected\" note");
+        menu.getMenu().add(0, 4, 6, "About Sanad");
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1: web.reload(); break;
@@ -1011,11 +1419,29 @@ public final class PocketActivity extends Activity {
                              : "No more AI notifications on this phone");
                     break;
                 }
+                case 7: openHideNote(); break;
                 default: about();
             }
             return true;
         });
         menu.show();
+    }
+
+    /** The "Sanad is connected" note (AlertService): Android only lets the user switch it off, so ask once, with the
+     *  switch one tap away (2026-12-07, user: "I don't need any unnecessary notifications on my phone"). */
+    private void offerHideNote() {
+        android.content.SharedPreferences p = getSharedPreferences("pocket", MODE_PRIVATE);
+        if (p.getBoolean("offered_hide_note", false) || !AlertService.enabled(this) || !AlertService.noteShown(this)) return;
+        p.edit().putBoolean("offered_hide_note", true).apply();
+        new AlertDialog.Builder(this).setTitle("Hide the \"Connected\" note?")
+            .setMessage("Android shows a note for anything that keeps running, so Sanad can tell you when Claude or Codex "
+                + "asks you something. On the next screen, switch it off and it's gone for good. AI alerts keep working.")
+            .setNegativeButton("Not now", null).setPositiveButton("Hide it", (d, w) -> openHideNote()).show();
+    }
+
+    private void openHideNote() {
+        try { startActivity(AlertService.hideNote(this)); }
+        catch (ActivityNotFoundException e) { toast("Long-press the note, then turn off Background connection"); }
     }
 
     private void about() {
@@ -1040,15 +1466,15 @@ public final class PocketActivity extends Activity {
         if (!asked && (updating.get() || now - updateCheckedAt < 60000)) return;
         updateCheckedAt = now;
         String from = origin;
-        net.execute(() -> {
+        background(() -> {
             Updater.Latest found;
             try { found = Updater.latest(from); }
             catch (IOException | RuntimeException e) {
-                if (asked) ui.post(() -> toast("Couldn't ask the PC. Try again."));
+                if (asked) ui.post(() -> { if (alive()) toast("Couldn't ask the PC. Try again."); });
                 return;
             }
             ui.post(() -> {
-                if (isFinishing() || !from.equals(origin)) return;
+                if (!alive() || !from.equals(origin)) return;
                 long mine = Updater.installedCode(this);
                 if (found != null && found.code > mine) {
                     if (asked || found.code != laterCode) offerUpdate(found);
@@ -1093,6 +1519,7 @@ public final class PocketActivity extends Activity {
         AtomicBoolean cancel = new AtomicBoolean();
         ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);
+        bar.setContentDescription("Update progress");
         TextView line = new TextView(this);
         line.setText("Getting it from the PC…");
         line.setTextColor(0xffc9ced6);
@@ -1103,16 +1530,23 @@ public final class PocketActivity extends Activity {
         box.addView(bar);
         AlertDialog progress = new AlertDialog.Builder(this).setTitle("Updating Sanad").setView(box).setCancelable(false)
             .setNegativeButton("Cancel", (d, w) -> cancel.set(true)).show();
-        net.execute(() -> {
+        long[] shownAt = {0};
+        Runnable work = () -> {
             String error = null;
             try {
-                Updater.install(this, from, l, (done, total) -> ui.post(() -> {
-                    bar.setProgress((int)(done * 1000 / Math.max(1, total)));
-                    line.setText((done * 100 / Math.max(1, total)) + "% of " + Math.max(1, total / 1024) + " KB");
-                }), cancel);
-            } catch (IOException e) { error = e.getMessage(); }
+                Updater.install(this, from, l, (done, total) -> {
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    if (done < total && now - shownAt[0] < 200) return;     // ~5 repaints a second, not one per 64 KB
+                    shownAt[0] = now;
+                    ui.post(() -> {
+                        bar.setProgress((int)(done * 1000 / Math.max(1, total)));
+                        line.setText((done * 100 / Math.max(1, total)) + "% of " + Math.max(1, total / 1024) + " KB");
+                    });
+                }, cancel);
+            } catch (IOException e) { error = e.getMessage() == null ? "The connection to the PC dropped. Try again." : e.getMessage(); }
             String why = error;
             ui.post(() -> {
+                if (!alive()) { updating.set(false); return; }
                 if (why != null) {
                     updating.set(false);
                     progress.dismiss();
@@ -1121,19 +1555,28 @@ public final class PocketActivity extends Activity {
                 } else {
                     line.setText("Android is installing it…");
                     bar.setProgress(1000);
-                    ui.postDelayed(progress::dismiss, 1500);
+                    ui.postDelayed(() -> { if (alive() && progress.isShowing()) progress.dismiss(); }, 1500);
                 }
             });
-        });
+        };
+        try { net.execute(work); }
+        catch (RejectedExecutionException e) { updating.set(false); progress.dismiss(); }
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
         if (request == ASK_NOTIFY_UPDATE && waitingNotify != null) startUpdate(waitingNotify);   // allowed or not: update
+        if (request == ASK_MIC && micAsked) {
+            micAsked = false;
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) startMic();
+            else micPage("error", "Sanad needs the microphone for this. Allow it in Settings → Apps → Sanad → Permissions.");
+        }
     }
 
     /** Android's answer to the install session: ask the user (its own prompt), or the outcome. */
+    @SuppressWarnings("deprecation")   // the API 26 forms; the replacements need Android 13+
     private void updateResult(Intent intent) {
+        if (intent == null || !alive()) { updating.set(false); return; }
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
@@ -1154,11 +1597,13 @@ public final class PocketActivity extends Activity {
 
     // ================================================================== Android Share
 
+    @SuppressWarnings("deprecation")   // the API 26 forms; the replacements need Android 13+
     private void confirmShare() {
         Intent shared = pendingShare;
-        if (shared == null || !Hub.configured(this)) return;
+        if (shared == null || !Hub.configured(this) || !alive()) return;
         pendingShare = null;
         LinkedHashSet<Uri> found = new LinkedHashSet<>();
+        String text;
         try {
             if (Intent.ACTION_SEND_MULTIPLE.equals(shared.getAction())) {
                 ArrayList<Parcelable> streams = shared.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
@@ -1167,15 +1612,15 @@ public final class PocketActivity extends Activity {
                 Parcelable stream = shared.getParcelableExtra(Intent.EXTRA_STREAM);
                 if (stream instanceof Uri) found.add((Uri)stream);
             }
+            ClipData clip = shared.getClipData();
+            if (clip != null) for (int i = 0; i < clip.getItemCount(); i++) {
+                Uri uri = clip.getItemAt(i).getUri();
+                if (uri != null) found.add(uri);
+            }
+            CharSequence note = shared.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            text = note == null ? "" : note.toString().trim();
         } catch (RuntimeException e) { toast("Couldn't read what was shared"); return; }
-        ClipData clip = shared.getClipData();
-        if (clip != null) for (int i = 0; i < clip.getItemCount(); i++) {
-            Uri uri = clip.getItemAt(i).getUri();
-            if (uri != null) found.add(uri);
-        }
-        found.removeIf(uri -> !"content".equals(uri.getScheme()));
-        CharSequence note = shared.getCharSequenceExtra(Intent.EXTRA_TEXT);
-        String text = note == null ? "" : note.toString().trim();
+        found.removeIf(uri -> uri.getScheme() == null || !"content".equals(uri.getScheme()));
         if (found.isEmpty() && text.isEmpty()) { toast("Nothing to send"); return; }
         List<Uri> files = new ArrayList<>(found);
         String pc = Hub.pcName(this);

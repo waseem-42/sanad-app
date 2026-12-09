@@ -48,8 +48,16 @@ NO_RULE_TOOLS = {"ExitPlanMode", "AskUserQuestion"}
 SENSITIVE = re.compile(r"(^|[\\/])(\.git|\.claude)([\\/]|$)|(^|[\\/])\.env(\.[^\\/]*)?$|[\\/]\.ssh[\\/]", re.I)
 
 
+LONG_CMD = 160     # an exact command longer than this (or multi-line) gets no "Always" button
+LABEL_CMD = 48     # the command as shown in the "Always" label (desk phone button, hint, Pocket, /admin)
+
+
 def _norm_cmd(cmd: str) -> str:
     return re.sub(r"[ \t]+", " ", (cmd or "").strip())
+
+
+def _clip(text: str, n: int) -> str:
+    return text if len(text) <= n else text[:n - 1].rstrip() + "…"
 
 
 def command_prefix(cmd: str) -> str:
@@ -97,8 +105,10 @@ def suggest_rule(tool: str, ti: dict, cwd: str) -> dict | None:
             return None
         pre = command_prefix(cmd)
         exact = pre == cmd
+        if exact and ("\n" in cmd or len(cmd) > LONG_CMD):
+            return None                      # a one-off script: a rule for it would never match again
         return {"kind": "command", "value": pre, "project": project,
-                "label": f"“{pre}”" + ("" if exact else " commands") + f" in {project}"}
+                "label": f"“{_clip(pre, LABEL_CMD)}”" + ("" if exact else " commands") + f" in {project}"}
     if tool in EDIT_TOOLS or tool == "Read":
         path = ti.get("file_path") or ti.get("notebook_path") or ""
         if not cwd or not _inside(path, cwd) or SENSITIVE.search(path):
@@ -250,6 +260,29 @@ def _questions(ti: dict) -> list[dict]:
     return aialerts.questions_of(ti)
 
 
+def _fingerprint(tool: str, ti) -> str:
+    """What a request is about, to recognise its PostToolUse: the command / file / URL, else the whole input."""
+    ti = ti if isinstance(ti, dict) else {}
+    for k in ("command", "file_path", "notebook_path", "url", "query"):
+        if ti.get(k):
+            return f"{tool}\n{k}\n{_norm_cmd(str(ti[k])) if k == 'command' else ti[k]}"
+    return f"{tool}\n" + json.dumps(ti, sort_keys=True, ensure_ascii=False, default=str)
+
+
+def origin_of(src: str, payload: dict) -> dict:
+    """Which Claude session (and subagent) a hook payload comes from, and the tool call it is about."""
+    payload = payload if isinstance(payload, dict) else {}
+    sid = str(payload.get("session_id") or payload.get("sessionId") or "?")
+    return {"key": f"{src}:{sid}", "agent": str(payload.get("agent_id") or ""),
+            "fp": _fingerprint(str(payload.get("tool_name") or ""), payload.get("tool_input"))}
+
+
+# Later hook events of the same session that mean a waiting request was answered somewhere else (the PC terminal,
+# Claude on the S22). Claude Code doesn't always end the blocking hook's curl when that happens, so the hub would
+# keep the card on the desk phone until the timeout (2026-12-07: approved from the S22, the J6 kept "Run a command").
+MOVED_ON = ("UserPromptSubmit", "Stop", "SessionEnd")
+
+
 class Approvals:
     def __init__(self, notify):
         self.notify = notify                 # async callback(list) -> phone + admin
@@ -276,11 +309,12 @@ class Approvals:
                 "questions": _questions(ti) if tool == "AskUserQuestion" else [],
                 "created": now, "expires": now + timeout}
 
-    async def ask(self, info: dict, gone, rule: dict | None = None) -> str | None:
+    async def ask(self, info: dict, gone, rule: dict | None = None, origin: dict | None = None) -> str | None:
         """Shows the request and waits for "allow" / "deny". gone(): async, True once the hook went away
-        (the user answered in the terminal). Returns None for "no decision". rule: saved on "always"."""
+        (the user answered in the terminal). Returns None for "no decision". rule: saved on "always".
+        origin (origin_of): lets agent_event() drop the request once the session shows it was answered elsewhere."""
         fut = asyncio.get_running_loop().create_future()
-        self._pending[info["id"]] = {"info": info, "fut": fut, "rule": rule}
+        self._pending[info["id"]] = {"info": info, "fut": fut, "rule": rule, "origin": origin}
         log.info("approval %s: %s in %s (%s) sent to the phone", info["id"], info["title"], info["project"], info["profile"])
         await self.notify(self.snapshot(), info)
         try:
@@ -318,6 +352,33 @@ class Approvals:
         log.info("approval %s: %s", aid, decision)
         p["fut"].set_result(None if decision == "skip" else decision)
         return True
+
+    def agent_event(self, src: str, payload: dict) -> int:
+        """A hook event (/api/agent-event) arrived: drop the requests it shows were answered somewhere else.
+        - PostToolUse of the same tool call (same command / file / URL): it was allowed elsewhere and ran;
+        - UserPromptSubmit / Stop / SessionEnd of the same session and agent: the turn moved on (denied, Esc).
+        Other PostToolUse (a parallel tool or subagent of the session) and Notification events change nothing.
+        Returns how many were dropped. Their hook gets "no decision"; Claude Code already has its answer."""
+        if not isinstance(payload, dict) or not self._pending:
+            return 0
+        event = payload.get("hook_event_name") or payload.get("hookEventName") or payload.get("event") or ""
+        if event != "PostToolUse" and event not in MOVED_ON:
+            return 0
+        o = origin_of(src, payload)
+        n = 0
+        for aid, p in list(self._pending.items()):
+            po = p.get("origin")
+            if not po or p["fut"].done() or po["key"] != o["key"]:
+                continue
+            if event == "PostToolUse":
+                if po["fp"] != o["fp"]:
+                    continue
+            elif event != "SessionEnd" and po["agent"] != o["agent"]:
+                continue                     # the main turn ended while a background subagent still waits
+            log.info("approval %s: answered elsewhere (%s)", aid, event)
+            p["fut"].set_result(None)
+            n += 1
+        return n
 
     def waiting(self) -> list[dict]:
         """Everything waiting for the user, questions too (Sanad Pocket → Control → Claude & Codex)."""

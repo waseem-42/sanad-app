@@ -16,6 +16,16 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 /* touch screen: no focus ring. Chrome 81 (J6) left an orange box on a button after a tap until the next tap */
 button:focus, [tabindex]:focus, a:focus { outline: none; }
+/* every tappable control is a real <button> (2026-12-06): no browser look; each one's own rule below sets its
+   background, colour and size (this block comes first so those win) */
+.md-btn, .panel-close, .cam-stop, .ap-btn, .ln-btn, .pbtn, .off-btn, .btn, .snd, .file, .wake-target {
+  font: inherit; color: inherit; background: none; border: 0; margin: 0; cursor: pointer;
+  -webkit-appearance: none; appearance: none; text-align: center; touch-action: manipulation; }
+button[disabled] { cursor: default; }
+button:focus-visible { outline: 2px solid var(--working); outline-offset: -2px; }
+/* All control icons use the shared 24 px box and stroke. */
+svg.ico { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
 html, body {
   margin: 0; height: 100%;
   background: var(--bg); color: var(--text);
@@ -151,6 +161,7 @@ header {
   grid-template-columns: repeat(4, 1fr);   /* replaced by renderPage (SANAD_LAYOUT) */
   grid-gap: 7px;
   min-height: 0;
+  overflow: auto;
   transition: opacity .18s, transform .18s;
 }
 #tiles.out-l { opacity: 0; transform: translateX(-24px); }
@@ -167,7 +178,8 @@ header {
   min-height: 0; min-width: 0; overflow: hidden; padding: 4px;
 }
 .btn span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.btn svg { width: 24px; height: 24px; width: var(--ico, 24px); height: var(--ico, 24px); margin-bottom: 5px; margin-bottom: calc(var(--ico, 24px) * .22); flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+/* same icon set and stroke as every other icon; only the box grows with the tile (--ico, SANAD_TILE_METRICS) */
+.btn svg.ico { width: var(--ico, 24px); height: var(--ico, 24px); margin-bottom: 5px; margin-bottom: calc(var(--ico, 24px) * .22); opacity: .85; }
 .btn:active, .btn.pressed { background: var(--card-hi); transform: scale(.95); }
 .btn.ok { background: #0c1a12; }
 .btn.fail { background: #1f0d0d; }
@@ -247,12 +259,24 @@ header {
 .pbtn + .pbtn { margin-left: 8px; }
 .pbtn.yes { background: #123321; color: var(--done); }
 .pbtn.no { background: #2a1414; color: var(--error); }
-.file { min-height: 48px; padding: 9px 0; border-bottom: 1px solid var(--line); white-space: normal; }
+.file { width: 100%; min-height: 48px; text-align: start; padding: 9px 0; border-bottom: 1px solid var(--line); white-space: normal; }
 .file:last-child { border-bottom: 0; }
 .file b { display: block; font-weight: 500; color: var(--text); }
 .file span { font-size: 11px; color: var(--muted); word-break: break-all; }
 .voice-text { flex: 1; min-width: 0; }
 /* clamped so a long question / answer never grows the bar (the full answer is on the big overlay) */
+/* a live call with Gemini (2026-12-09, user: "when I go live with Gemini the J6 shows live in the Jarvis box"):
+   a red LIVE tag in front of the words for the whole call (the heard line changes with every sentence) */
+.heard-row { display: flex; align-items: center; min-width: 0; }
+.heard-row .heard { flex: 1; min-width: 0; }
+.live-tag { display: none; flex: 0 0 auto; margin-right: 6px; padding: 1px 7px 1px 15px; border-radius: 999px;
+  position: relative; background: var(--s-bad); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .06em; }
+.live-tag::before { content: ""; position: absolute; left: 6px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px;
+  border-radius: 50%; background: #fff; animation: live-blink 1.6s ease-in-out infinite; }
+@keyframes live-blink { 50% { opacity: .25; } }
+[dir="rtl"] .live-tag { margin-right: 0; margin-left: 6px; }
+#voice.call .live-tag { display: inline-block; }
+.jv.call::before { opacity: 1; background: radial-gradient(circle, rgba(242,84,91,.28), rgba(242,84,91,0) 68%); }
 .heard { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .reply { font-size: 13.5px; color: var(--text); margin-top: 2px; line-height: 1.3;
          display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -374,7 +398,7 @@ header {
        opacity: 0; pointer-events: none; transition: opacity .25s; }
 .big.on { opacity: 1; pointer-events: auto; }
 .big-q { color: #6b717b; font-size: 22px; margin-bottom: 16px; max-height: 30%; overflow: hidden; }
-.big-a { color: #e2e5e9; font-size: 60px; line-height: 1.22; overflow: hidden; word-wrap: break-word; }
+.big-a { color: #e2e5e9; font-size: 60px; line-height: 1.22; min-height: 0; overflow: auto; word-wrap: break-word; }
 .big-a.wait { color: var(--working); letter-spacing: 6px; }
 .big-a.problem { color: var(--error); }
 .big-bar { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: #2a5ea8;
@@ -408,25 +432,26 @@ header {
 /* Discord mic (from its tray icon): green "Mic on" / red "Muted" pill in the header */
 .dmic { display: none; margin-left: 14px; font-size: 12px; font-weight: 600; letter-spacing: .3px; white-space: nowrap;
         padding: 1px 9px 1px 6px; border-radius: 10px; vertical-align: 1px; }
-.dmic svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round;
-            stroke-linejoin: round; vertical-align: -2px; margin-right: 4px; }
+.dmic svg.ico { vertical-align: -6px; margin-right: 4px; }
 .dmic.live { display: inline-block; color: #3ddc84; background: rgba(61,220,132,.12); }
 .dmic.muted { display: inline-block; color: #ff5c5c; background: rgba(255,92,92,.14); }
 
-/* Claude usage per profile (5-hour / weekly) */
+/* Claude usage per profile (5-hour / weekly). 2026-12-07 (user: "make the text more clear"): bigger, brighter text;
+   the % is amber from 50 % and red from 75 % (app.js renderQuota) */
 #quota { margin-top: 6px; }
-.q { display: flex; align-items: center; background: var(--card); border-radius: 8px; padding: 5px 8px; margin-top: 4px; font-size: 11px; color: var(--muted); }
-.q .qn { width: 52px; flex: 0 0 52px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q { display: flex; align-items: center; background: var(--card); border-radius: 8px; padding: 6px 8px; margin-top: 4px; font-size: 12.5px; color: #b9c0ca; }
+.q .qn { width: 56px; flex: 0 0 56px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); font-weight: 500; }
 .q .ql { flex: 1; display: flex; align-items: center; min-width: 0; margin-left: 6px; }
 .q .ql + .ql { margin-left: 10px; }
-.q .qb { flex: 1; height: 4px; background: #181b20; border-radius: 2px; overflow: hidden; margin: 0 6px; min-width: 20px; }
+.q .qb { flex: 1; height: 5px; background: #1f232a; border-radius: 2px; overflow: hidden; margin: 0 6px; min-width: 20px; }
 .q .qb b { display: block; height: 100%; background: #2f5f9e; border-radius: 2px; }
 .q .ql.warm .qb b { background: #a8741c; }
 .q .ql.hot .qb b { background: #b23b3b; }
-.q .ql.hot .qv { color: #e07a7a; }
-.q .qv { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.q .qr { color: #4a5059; margin-left: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.q.err .qe { flex: 1; color: #6b5a3a; margin-left: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q .qv { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.q .ql.warm .qv { color: #f0b54a; }
+.q .ql.hot .qv { color: #ff6b6b; }
+.q .qr { color: #8a929d; margin-left: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.q.err .qe { flex: 1; color: #b39a68; margin-left: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Now playing on the PC */
 .media { display: flex; align-items: center; background: var(--card); border-radius: 12px; padding: 6px 6px 6px 12px; margin-bottom: 8px; }
@@ -439,22 +464,27 @@ header {
 .md-btn.main { color: var(--text); }
 .md-btn:active { background: var(--card-hi); }
 .md-btn.off { opacity: .25; }
-.md-btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.md-btn[disabled] { pointer-events: none; }
 
 /* Claude Code permission prompt: full screen, Allow / Deny */
 .appr { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 30; background: #000;
         display: none; flex-direction: column; padding: 18px 26px 22px; }
 .appr.on { display: flex; }
+/* Only the command box stretches; everything else keeps its size, so a long command or "Always" label can't push
+   Allow off the screen or squash the command to one line (2026-12-07). */
+.ap-head, .ap-title, .ap-desc, .ap-actions, .ap-hint { -webkit-flex: none; flex: none; }
 .ap-head { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); }
-.ap-more { color: var(--waiting); }
-.ap-title { font-size: 30px; color: var(--waiting); margin-top: 6px; }
+.ap-head > span:first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ap-more { color: var(--waiting); margin-left: 10px; white-space: nowrap; }
+.ap-title { font-size: 30px; color: var(--waiting); margin-top: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ap-desc, .ap-hint { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .ap-desc { font-size: 14px; color: #9aa0a8; margin-top: 4px; }
 .ap-desc:empty { display: none; }
-.ap-detail { flex: 1; min-height: 0; overflow: auto; margin: 10px 0 12px; padding: 10px 12px; background: #0b0d10; border: 1px solid var(--line);
+.ap-detail { flex: 1; min-height: 96px; overflow: auto; margin: 10px 0 12px; padding: 10px 12px; background: #0b0d10; border: 1px solid var(--line);
              border-radius: 10px; color: #c9ccd1; font: 13px/1.4 "Roboto Mono", "Droid Sans Mono", monospace; white-space: pre-wrap; word-wrap: break-word;
              -webkit-user-select: text; user-select: text; }
 .ap-actions { display: flex; }
-.ap-btn { flex: 1; min-height: 48px; text-align: center; padding: 18px 0; border-radius: 14px; font-size: 20px; letter-spacing: .5px; }
+.ap-btn { flex: 1 1 0; min-width: 0; min-height: 48px; text-align: center; padding: 18px 0; border-radius: 14px; font-size: 20px; letter-spacing: .5px; }
 .ap-btn + .ap-btn { margin-left: 14px; }
 .ap-btn.allow { background: #123321; color: var(--done); }
 .ap-btn.deny { background: #2a1414; color: var(--error); }
@@ -509,8 +539,8 @@ body.offline .jv::before { opacity: 0; animation: none; }   /* no voice without 
   background: var(--card-hi); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .snd.press { background: #1c2230; }
 .snd.on { border-color: #2a5a3a; background: #0f1e15; }
-.snd-n { font-size: 15px; color: var(--text); line-height: 1.25; max-height: 2.5em; overflow: hidden; }
-.snd-t { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.snd-n { display: block; font-size: 15px; color: var(--text); line-height: 1.25; max-height: 2.5em; overflow: hidden; }
+.snd-t { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; }
 .snd-no { position: absolute; right: 8px; bottom: 9px; min-width: 22px; height: 22px; line-height: 22px; padding: 0 5px;
   border-radius: 11px; background: #232a36; color: #9fb4d6; font-size: 13px; font-weight: 600; text-align: center; }
 .snd.on .snd-no { background: #173524; color: var(--done); }
@@ -593,18 +623,27 @@ html, body { font-family: var(--t-font, -apple-system, "Roboto", "Segoe UI", san
 #tiles .btn { border-radius: 16px; }
 header { border-bottom-color: var(--line); }
 
-/* Drift one tile per cycle to keep the pattern subtle on the AMOLED panel. */
-body::before { content: ""; position: fixed; left: -260px; top: -260px; right: -260px; bottom: -260px; z-index: 0;
-  pointer-events: none; background: url("brand/cloud-pattern.svg") 0 0 / 260px 260px repeat;
-  animation: bg-drift 240s linear infinite; will-change: transform; }
-@keyframes bg-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(260px, 260px, 0); } }
+/* The sky (2026-12-05, user: "make the same Cloud in the background ... to the phone J6"): the Windows app's
+   identity-board Cloud pattern (admin/mila.css) instead of the old tiled cloud-pattern.svg. Faint Sky clouds with
+   eyes, a Sanad Blue one with happy eyes here and there (app.js skyPattern fills the track); the track is two
+   copies side by side sliding one screen left, so it loops without a jump and keeps moving (AMOLED burn-in). */
+.sky { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.sky-track { position: absolute; top: 0; left: 0; width: 200vw; height: 100%; will-change: transform;
+  animation: sky-slide 160s linear infinite; }
+.sky-c { position: absolute; display: block; overflow: visible; animation: sky-float 7s ease-in-out infinite; }
+.sky-c .bl { fill: var(--sanad-sky, #a9cdff); }
+.sky-c .ey { fill: var(--bg, #0a0c0f); }
+.sky-c.pop .bl { fill: var(--sanad-blue, #4c9aff); }
+.sky-c.pop .hp { stroke: var(--sanad-night, #16243a); }
+@keyframes sky-slide { from { transform: translateX(0); } to { transform: translateX(-100vw); } }
+@keyframes sky-float { 0%,100% { transform: translateY(0) scale(1,1); } 50% { transform: translateY(-8px) scale(1.03,.97); } }
 #shift { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) {
-  body::before, .jv::before, .jv .cloud *, .session.waiting::before, .session.working .dot { animation: none; }
+  .sky-track, .sky-c, .jv::before, .jv .cloud *, .live-tag::before, .session.waiting::before, .session.working .dot { animation: none; }
   .sclock, .dclock, .nclock { transition: none; }
 }
 
-/* ================================================================ glance (2026-12-04, update-all/DESIGN_SYSTEM.md)
+/* ================================================================ glance (2026-12-04, docs/DESIGN_SYSTEM.md)
    Read from ~60 cm: the panel is 740×360 CSS px on the J6, so the old 11-14 px text was ~2 mm tall. Sizes come
    from theme.css (--g-*); colours stay the panel's own (only the near-invisible hints move to the muted token).
    Layout, burn-in drift, dim / night / saver and every id are unchanged. */
@@ -637,7 +676,6 @@ header { height: 40px; }
 
 .md-title { font-size: var(--t-fs-md, 15px); }
 .md-sub { font-size: var(--g-fs-min, 13px); }
-.md-btn svg { width: 22px; height: 22px; }
 
 .heard { font-size: var(--g-fs-body, 16px); }
 .reply { font-size: var(--g-fs-body, 16px); line-height: 1.25; }
@@ -657,7 +695,8 @@ header { height: 40px; }
 .ln-k { font-size: var(--g-fs-min, 13px); }
 .ln-text { font-size: var(--g-fs-body, 16px); }
 .cam-bar { font-size: var(--g-fs-min, 13px); }
-.cam-stop { min-height: 40px; line-height: 40px; padding: 0 12px; }
+.cam-stop { min-height: 48px; min-width: 64px; line-height: 48px; padding: 0 14px; font-weight: 600; border-radius: var(--t-r-btn, 8px); }
+.cam-stop:active { background: var(--card-hi); }
 .snd-t { font-size: var(--g-fs-min, 13px); }
 .sb-status { font-size: var(--g-fs-label, 14px); }
 
@@ -667,8 +706,8 @@ header { height: 40px; }
 .ap-head { font-size: var(--t-fs-md, 15px); }
 .ap-al { font-size: var(--t-fs-xs, 12px); }
 
-/* the moving Cloud pattern pauses while an overlay covers the whole panel (less work for the J6's GPU) */
-body.rest::before { animation-play-state: paused; }
+/* the moving sky pauses while an overlay covers the whole panel (less work for the J6's GPU) */
+body.rest .sky-track, body.rest .sky-c { animation-play-state: paused; }
 /* tight left column (app.js fitSessions): only the most urgent card keeps its prompt line */
 #sessions.tight .session + .session .sub { display: none; }
 
@@ -687,3 +726,104 @@ body.rest::before { animation-play-state: paused; }
 #saver-burst.on::after { animation: dvd-ring .9s .25s ease-out both; }
 @keyframes dvd-sparks { 0% { transform: translate(-50%,-50%) scale(.2); } 60% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%,-50%) scale(3); } }
 @keyframes dvd-ring { 0% { opacity: 0; transform: scale(.3); } 30% { opacity: 1; } 100% { opacity: 0; transform: scale(3.4); } }
+
+/* an empty or broken picture never shows Chrome's broken-image icon (2026-12-05: top-left of the clock-only saver) */
+.saver.no-media img, .saver.no-media video, #saver-img:not([src]), #saver-vid:not([src]) { display: none !important; }
+
+/* ================================================================ panel states + link (2026-12-06, docs/reports/update-all, task 10)
+   Colours are the panel's own tokens; nothing here re-themes. */
+/* the button grid's own states (app.js renderGridMsg): loading / couldn't load / no buttons yet */
+.grid-msg { grid-column: 1 / -1; grid-row: 1 / -1; display: flex; align-items: center; justify-content: center;
+  text-align: center; padding: 16px; font-size: var(--g-fs-body, 16px); color: var(--muted);
+  border: 1px dashed var(--line); border-radius: var(--t-r-md, 12px); }
+.grid-msg.problem { color: var(--error); }
+
+/* Keep the single status visible through overlays, above their main controls. */
+.offline { position: fixed; left: 12px; right: 12px; top: 8px; z-index: 39; margin: 0 auto; max-width: 560px;
+  display: flex; align-items: center; padding: 8px 8px 8px 14px; background: #1f0d0d; color: var(--text);
+  border: 1px solid var(--error); border-radius: var(--t-r-md, 12px); box-shadow: 0 6px 24px rgba(0,0,0,.6); }
+.offline[hidden] { display: none; }
+.off-ico { color: var(--error); margin-right: 12px; display: flex; flex: none; }
+.off-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.off-body b { font-size: var(--g-fs-body, 16px); font-weight: 600; color: var(--error); }
+.off-sub { font-size: var(--g-fs-label, 14px); color: var(--text); font-variant-numeric: tabular-nums; }
+.off-btn { flex: none; min-height: 48px; min-width: 48px; padding: 0 16px; margin-left: 10px; font-weight: 600;
+  background: var(--card-hi); color: var(--text); border-radius: var(--t-r-btn, 8px); }
+.off-btn:active { transform: translateY(1px); opacity: .8; }
+body.offline .appr.on { padding-top: 78px; }
+body.offline .panel.on { padding-top: 76px; }
+.ap-hint.problem { color: var(--error); }
+
+/* icons inside text (header timer / reminder, Discord pill, Stop / Close) */
+.event-next svg.ico { margin-right: 5px; vertical-align: -5px; }
+.pbtn svg.ico { margin-right: 6px; vertical-align: -6px; }
+.panel-close { display: flex; align-items: center; justify-content: center; }
+
+/* nothing on the panel moves while an overlay covers it or the screen is off (body.rest, app.js setRest):
+   the Cloud, the glow, the waiting pulse and the blinking dots pause with the sky */
+body.rest #shift *, body.rest #shift *::before, body.rest #shift *::after { animation-play-state: paused; }
+.wake-target { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; min-height: 48px; }
+#big-close { position: absolute; top: 6px; right: 12px; }
+/* the prayer overlay's Dismiss button: its own size, not .pbtn's flex: 1 (the overlay is a column) */
+.prayer .pbtn { flex: none; min-width: 200px; padding: 12px 28px; }
+#dots.on { overflow-x: auto; justify-content: flex-start; justify-content: safe center; }
+#dots button { flex: none; }
+
+/* ---------------------------------------------------------------- buttons off (phone_ui.buttons = false, 2026-12-07)
+   No grid: the space goes to everything else. app.js setButtonsShown moves the app chips, Claude usage, now playing
+   and PC load into #side. Landscape: AI sessions + Jarvis on the left, #side is the whole right column.
+   Portrait: AI sessions grow, #side and Jarvis stack under them. */
+#side { display: none; }
+body.nobtn #grid { display: none; }
+body.nobtn #side { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; margin-bottom: 8px; }
+body.nobtn #side > * { flex: none; }
+body.nobtn #side #quota { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 0 0 8px; }
+body.nobtn #side #quota::-webkit-scrollbar { width: 0; height: 0; }
+body.nobtn #side #quota:not(:empty)::before { content: "Claude usage"; display: block; font-size: 13px; letter-spacing: 1px;
+  text-transform: uppercase; color: var(--muted); margin: 0 2px 2px; padding-left: 6px; border-left: 2px solid #355f94; }
+body.nobtn #side #apps { margin: 0 0 8px; }
+body.nobtn #side #media { margin-top: auto; }
+body.nobtn #side #pc { margin-bottom: 0; }
+body.nobtn #side #media.hidden + #pc { margin-top: auto; }
+body.nobtn #ai { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+body.nobtn #sessions { max-height: none; }
+/* bigger, one limit per line (2026-12-07, user: "make it bigger so I can read"): name on the left, 5h and Week
+   stacked on the right, so the text can grow without running out of width */
+body.nobtn .q { display: flex; flex-wrap: wrap; align-items: center; padding: 5px 12px; margin-top: 5px;
+  font-size: 16px; line-height: 1.25; color: #c9d0d9; }
+body.nobtn .q .qn { width: 76px; flex: 0 0 76px; font-size: 17px; font-weight: 600; }
+body.nobtn .q .ql { flex: 1 1 calc(100% - 76px); margin-left: 0; padding: 1px 0; }
+body.nobtn .q .ql + .ql { margin-left: 76px; }
+body.nobtn .q .qk { width: 48px; flex: none; }
+body.nobtn .q .qb { height: 6px; border-radius: 3px; margin: 0 10px; }
+body.nobtn .q .qv { font-size: 17px; min-width: 44px; text-align: right; }
+body.nobtn .q .qr { font-size: 14px; margin-left: 8px; min-width: 60px; }
+body.nobtn .q.err { padding: 7px 12px; }
+body.nobtn .q.err .qe { font-size: 15px; margin-left: 0; }
+body.nobtn #side .app { font-size: 14px; padding: 6px 10px; }
+/* when they don't all fit (app.js fitQuota): q-m = smaller two-line rows, q-s = one line per profile, q-xs = smallest */
+body.nobtn #quota.q-m .q { font-size: 14px; padding: 3px 10px; margin-top: 4px; }
+body.nobtn #quota.q-m .q .qn { font-size: 15px; width: 66px; flex-basis: 66px; }
+body.nobtn #quota.q-m .q .ql { flex-basis: calc(100% - 66px); padding: 0; }
+body.nobtn #quota.q-m .q .ql + .ql { margin-left: 66px; }
+body.nobtn #quota.q-m .q .qv { font-size: 15px; }
+body.nobtn #quota.q-m .q .qr { font-size: 13px; }
+body.nobtn #quota.q-s .q { flex-wrap: nowrap; font-size: 13.5px; padding: 5px 10px; margin-top: 4px; }
+body.nobtn #quota.q-s .q .qn { font-size: 14px; width: 58px; flex-basis: 58px; }
+body.nobtn #quota.q-s .q .ql { flex: 1; padding: 0; min-width: 0; }
+body.nobtn #quota.q-s .q .ql + .ql { margin-left: 10px; }
+body.nobtn #quota.q-s .q .qk { width: auto; }
+body.nobtn #quota.q-s .q .qb { margin: 0 6px; min-width: 16px; height: 5px; }
+body.nobtn #quota.q-s .q .qv { font-size: 14px; min-width: 0; }
+body.nobtn #quota.q-s .q .qr { font-size: 12px; margin-left: 4px; min-width: 0; }
+body.nobtn #quota.q-s .q.err .qe { font-size: 13.5px; }
+body.nobtn #quota.q-xs .q { font-size: 12px; padding: 3px 8px; margin-top: 3px; }
+body.nobtn #quota.q-xs .q .qv { font-size: 12.5px; }
+body.nobtn #quota.q-xs .q .qr { display: none; }
+body.nobtn .reply { -webkit-line-clamp: 3; }
+@media (orientation: landscape) {
+  body.nobtn #shift { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  body.nobtn #ai { grid-column: 1; grid-row: 2; margin-bottom: 8px; }
+  body.nobtn #voice { grid-column: 1; grid-row: 3; min-height: 72px; padding: 10px 12px; }
+  body.nobtn #side { grid-column: 2; grid-row: 2 / 4; margin-bottom: 0; }
+}

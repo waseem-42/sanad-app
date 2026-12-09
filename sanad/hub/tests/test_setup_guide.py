@@ -20,19 +20,53 @@ def by_id(items):
 def test_new_pc_has_every_step_and_nothing_done():
     items = setup_guide.steps({"adb": True}, {"prayer": {"enabled": True, "city": "Riyadh"}})
     ids = [s["id"] for s in items]
-    assert ids[:7] == ["phone", "panel", "brain", "mic", "voices", "ffmpeg", "autostart"]
+    assert ids[:8] == ["phone", "panel", "try_button", "brain", "mic", "voices", "ffmpeg", "autostart"]
     assert {"prayer", "pocket", "remote", "tailscale", "hooks", "webcam"} <= set(ids)
     assert all(not s["done"] for s in items if s["required"])
     assert not setup_guide.summary(items)["complete"]
-    assert "left" in setup_guide.describe(items)
+    assert setup_guide.describe(items).startswith("Next: Plug in the desk phone")
+    assert [s["id"] for s in items if s["required"]] == ["phone", "panel", "try_button"]
+    assert {s["id"] for s in items if s["group"] == setup_guide.VOICE_GROUP} == {"brain", "mic", "voices", "ffmpeg"}
 
 
 def test_all_required_done_is_complete():
-    items = setup_guide.steps(ALL_DONE, {"setup": {"skipped": ["webcam"]}})
+    items = setup_guide.steps(ALL_DONE, {"setup": {"skipped": ["webcam"], "button_tried": True}})
     s = setup_guide.summary(items)
     assert s["complete"] and s["required_done"] == s["required"]
     assert "Webcam" not in " ".join(s["optional_left"]) and by_id(items)["webcam"]["skipped"]
-    assert setup_guide.describe(items).startswith("Sanad is fully set up")
+    assert setup_guide.describe(items).startswith("Your phone panel is ready")
+    assert s["next"] is None
+
+
+def test_next_is_required_first_then_optional_voice_and_never_extras():
+    items = setup_guide.steps(ALL_DONE, {"setup": {"skipped": ["try_button"]}})
+    assert setup_guide.summary(items)["next"]["id"] == "try_button"
+    facts = {**ALL_DONE, "groq_ready": False, "missing_voices": ["voice"]}
+    settings = {"setup": {"button_tried": True}}
+    state = setup_guide.summary(setup_guide.steps(facts, settings))
+    assert state["complete"] and state["next"]["id"] == "brain"
+    assert state["group"] == setup_guide.VOICE_GROUP
+    settings["setup"]["skipped"] = ["brain"]
+    assert setup_guide.summary(setup_guide.steps(facts, settings))["next"]["id"] == "voices"
+
+
+def test_panel_press_is_saved_once_and_voice_does_not_count():
+    settings, saved = {}, []
+    setup_guide.record_button_press(settings, saved.append, via="voice")
+    assert settings == {} and saved == []
+    setup_guide.record_button_press(settings, saved.append)
+    setup_guide.record_button_press(settings, saved.append)
+    assert settings == {"setup": {"button_tried": True}} and len(saved) == 1
+    assert by_id(setup_guide.steps({}, settings))["try_button"]["done"]
+
+
+def test_phone_help_and_provider_privacy():
+    items = by_id(setup_guide.steps({}, {}))
+    for sid in ("phone", "panel"):
+        for hint in ("allow", "other phones" if sid == "phone" else "several", "unknown", "replug", "reconnects", "no restart"):
+            assert hint in items[sid]["text"].lower()
+    how = " ".join(items["brain"]["how"])
+    assert "Local model" in how and "cloud" in how and "depending on the URL" in how
 
 
 def test_phone_warnings():
@@ -92,3 +126,13 @@ def test_update_refuses_a_bad_checksum(tmp_path, monkeypatch):
                                        ("", "1.0.0", False)])
 def test_version_compare(a, b, newer):
     assert updates.newer(a, b) is newer
+
+
+def test_a_panel_press_ticks_try_a_button():
+    saved = []
+    settings = {}
+    setup_guide.record_button_press(settings, saved.append, "voice")     # voice doesn't count
+    assert not saved
+    setup_guide.record_button_press(settings, saved.append, "phone")
+    setup_guide.record_button_press(settings, saved.append, "phone")     # latched: saved once
+    assert settings["setup"]["button_tried"] is True and len(saved) == 1

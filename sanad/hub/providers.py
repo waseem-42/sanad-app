@@ -23,7 +23,7 @@ def read(pid):
     try:
         return json.loads(_path(pid).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        raise ValueError("This provider is unavailable. Open Jarvis → Brain to configure it.") from None
+        raise ValueError("This provider is unavailable. Open Jarvis → Settings → Brain to add it again.") from None
 
 
 def summary(row):

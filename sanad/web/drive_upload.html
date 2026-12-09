@@ -126,7 +126,7 @@ body.over .drop, body.over .browse { border-color: var(--accent); background: rg
 .vb pre { width: 100%; height: 100%; margin: 0; overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; font: 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; direction: ltr; text-align: left; }
 .vb .none { text-align: center; color: var(--muted); }
 .vb .none .thumb { width: 72px; height: 72px; margin: 0 auto 12px; font-size: 14px; }
-.nav { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .08); color: var(--text); display: grid; place-items: center; cursor: pointer; }
+.nav { position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 48px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .08); color: var(--text); display: grid; place-items: center; cursor: pointer; }
 .nav:hover { background: rgba(255, 255, 255, .16); }
 .nav.p { left: 6px; } .nav.n { right: 6px; }
 [dir=rtl] .nav svg { transform: scaleX(-1); }
@@ -183,7 +183,7 @@ main { padding-top:clamp(18px,5vw,56px); }
 .head { padding-bottom:18px; margin-bottom:18px; }
 .head h1 { font:500 clamp(23px,4vw,38px)/1.2 Georgia,Tahoma,serif; }
 .logo { border-radius:50% 50% 50% 18%; }
-.btn,.ib { min-height:44px; }
+.btn,.ib { min-height:48px; }
 .drop { padding:clamp(24px,6vw,64px) 16px; }
 .drop .big { font-size:20px; }
 .fold,.file { border-radius:8px; }
@@ -439,6 +439,13 @@ body { font-family: var(--t-font, system-ui, -apple-system, "Segoe UI", Tahoma, 
 .chip { background: rgba(23, 24, 28, .8); border-color: rgba(255, 255, 255, .07); }
 .fold, .file { border-color: rgba(255, 255, 255, .055); border-radius: 16px; }
 .zipb, .sortw, .find .q, .ib { border-radius: 999px; }
+.ib, .seg button, .find .qx, .crumbs a, .sw button, .sh .sw button,
+.f .x, .mres button { min-width: 48px; min-height: 48px; }
+.crumbs a { display: inline-grid; align-items: center; }
+.sortw, .sortw select, .find .q, .find input, .zipb, .trashlink, .dlg input { min-height: 48px; }
+.sh .sw { flex-wrap: wrap; justify-content: flex-start; }
+.pt { display: block; width: 100%; border: 0; min-height: 48px; }
+html.is-hidden * { animation-play-state: paused !important; }
 .drop { border-color: rgba(76, 154, 255, .3); background: #08090b; }
 .seg, .seg button { border-radius: 999px; }
 </style>
@@ -451,6 +458,7 @@ body { font-family: var(--t-font, system-ui, -apple-system, "Segoe UI", Tahoma, 
     <span class="chip" id="t-limit" hidden></span>
     <div class="seg" id="seg" hidden><button type="button" id="v-files" class="on"><svg class="i" viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2h9A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg><span id="v-files-t"></span></button><button type="button" id="v-photos"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg><span id="v-photos-t"></span></button></div>
   </div>
+  <p class="closed" id="link-status" role="status" hidden></p>
   <div class="closed" id="closed" hidden></div>
   <div class="resume" id="resume" hidden></div>
 
@@ -531,11 +539,11 @@ var T = AR ? {
   hintIos: "تقدر تحدد أكثر من صورة أو مقطع مرة وحدة. إذا علق Add: اختر مقاطع أقل كل مرة، وتأكد إن فيه مساحة فاضية في الآيفون.",
   hintMouse: "تقدر تحدد أكثر من ملف مرة وحدة (Ctrl أو Shift)، وتضيف غيرها وهي ترسل.",
   hintTouch: "تقدر تحدد أكثر من صورة أو مقطع مرة وحدة. في «ملفات» اضغط مطول على أول ملف عشان تحدد أكثر من واحد.",
-  limit: " متبقي", waiting: "بالانتظار", saving: "يحفظ…", done: "وصل ✓", cancelled: "ألغي",
+  limit: " متبقي", waiting: "بالانتظار", saving: "يحفظ…", done: "وصل ✓", cancelled: "انلغى",
   retry: "انقطع الاتصال، يحاول من جديد…", full: "المساحة خلصت، بانتظار صاحب الرابط يزيدها…",
   waitSpace: "المساحة المسموحة لهذا الرابط خلصت. اطلب من صاحب الرابط يزيدها، والملفات بتكمل لحالها (خل الصفحة مفتوحة).",
-  disk: "ما فيه مساحة كافية عند المستلم", gone: "الرابط مقفل أو انتهى", failed: "فشل الإرسال",
-  of: " من ", nfiles: " ملفات", file: " ملف", allDone: "تم! وصلت كل الملفات ✓", someFailed: " ما وصلت", leave: "فيه ملفات للحين ترسل",
+  disk: "ما فيه مساحة كافية عند المستلم", gone: "الرابط مقفل أو انتهى", failed: "ما انرسل",
+  of: " من ", nfiles: " ملفات", file: " ملف", allDone: "خلاص! وصلت كل الملفات ✓", someFailed: " ما وصلت", leave: "فيه ملفات للحين ترسل",
   note: "لا تسكر الصفحة لين تخلص الملفات.", left: " متبقي", stop: "إلغاء", sent: "أرسلت ", uploading: "يرفع ",
   closed: "هذا الرابط ما يستقبل ملفات جديدة الحين، بس تقدر تتصفح وتحمل اللي فيه.",
   offline: "الملفات مو متاحة الحين، جرب بعد شوي.", nofolder: "هذا المجلد مو موجود (يمكن انحذف).",
@@ -546,12 +554,12 @@ var T = AR ? {
   noPicture: "الصوت يشتغل بس الصورة ما تطلع في هذا المتصفح. حمل الملف وشغله في VLC.", resumeAt: "كملنا من", startOver: "من البداية",
   speed: "السرعة", pip: "صورة داخل صورة", netDrop: "انقطع الاتصال، نكمل…",
   del: "حذف", sure: "متأكد؟", deleted: "انحذف", delFail: "ما قدرت أحذفه",
-  folderDel: "حذف المجلد وكل اللي فيه؟", newName: "اسم المجلد", create: "إنشاء", cancel: "إلغاء", made: "تم إنشاء المجلد",
+  folderDel: "حذف المجلد وكل اللي فيه؟", newName: "اسم المجلد", create: "إنشاء", cancel: "إلغاء", made: "سويت المجلد",
   noPreview: "ما فيه معاينة لهذا النوع من الملفات", close: "إغلاق", prev: "السابق", next: "التالي", min: "تصغير",
   unreadable: "المتصفح ما قدر يقرأ الملف. إذا كان في OneDrive أو iCloud أو Google Drive نزله على الجهاز أول، أو اضغطه ZIP وأرسله.",
   changed: "الملف تغير وهو يرسل (مفتوح في برنامج؟). سكره وأرسله من جديد.",
   locked: "صاحب الرابط غير الرقم السري. حدث الصفحة واكتبه من جديد.", empty0: "الملف فاضي (0 بايت)",
-  add: "إضافة", more: "خيارات", open: "فتح", openFolder: "فتح المجلد", tapAgain: "اضغط مرة ثانية عشان تحذف",
+  add: "إضافة", more: "خيارات", open: "افتح", openFolder: "فتح المجلد", tapAgain: "اضغط مرة ثانية عشان تحذف",
   back: "رجوع", emptyTouch: "اضغط + عشان تضيف ملفات أو مجلد.", mediaS: "من معرض الصور", filesS: "أي نوع من الملفات",
   folderS: "داخل هذا المجلد",
   resumeT: "فيه ملفات ما كمل رفعها", resumeS: "اختر نفس الملفات مرة ثانية وتكمل من حيث وقفت، مو من البداية.",
@@ -565,6 +573,8 @@ var T = AR ? {
   sortNew: "الأحدث", sortOld: "الأقدم", sortName: "الاسم", sortSize: "الحجم",
   noNet: "ما فيه إنترنت، بيكمل لحاله لما يرجع…", offlineMe: "جهازك مو متصل بالإنترنت. الصفحة بتتحدث لحالها لما يرجع.",
   stalled: "الاتصال وقف، يحاول من جديد…",
+  loading: "لحظة، نحمّل الملفات…", linkGone: "الرابط هذا ما عاد يشتغل. اطلب رابط جديد من راعيه.",
+  linkOffline: "ما قدرنا نوصل للملفات الحين. بنحاول مرة ثانية.",
   colors: { "": "الافتراضي", blue: "أزرق", green: "أخضر", teal: "فيروزي", purple: "بنفسجي", pink: "وردي", red: "أحمر", orange: "برتقالي", gray: "رمادي" },
   nPhotos: function (n) { return n === 1 ? "صورة وحدة" : n === 2 ? "صورتين" : n + (n <= 10 ? " صور" : " صورة"); },
   nVideos: function (n) { return n === 1 ? "مقطع واحد" : n === 2 ? "مقطعين" : n + (n <= 10 ? " مقاطع" : " مقطع"); },
@@ -613,6 +623,8 @@ var T = AR ? {
   sortNew: "Newest", sortOld: "Oldest", sortName: "Name", sortSize: "Size",
   noNet: "No internet, it carries on by itself when it's back…", offlineMe: "Your device is offline. This page updates by itself when it's back.",
   stalled: "The connection stalled, retrying…",
+  loading: "Loading files…", linkGone: "This link no longer works. Ask the owner for a new one.",
+  linkOffline: "The files are temporarily unavailable. Retrying automatically.",
   colors: { "": "Default", blue: "Blue", green: "Green", teal: "Teal", purple: "Purple", pink: "Pink", red: "Red", orange: "Orange", gray: "Gray" },
   nPhotos: function (n) { return n + (n === 1 ? " photo" : " photos"); },
   nVideos: function (n) { return n + (n === 1 ? " video" : " videos"); },
@@ -660,10 +672,10 @@ if (MANAGE) {
   $("mgr").hidden = false;
   $("b-media").textContent = T.media; $("b-files").textContent = T.files; $("b-up").textContent = T.upload;
   $("b-dir").textContent = T.dir; $("b-newt").textContent = T.newFolder;
-  if (!OPEN) { $("tools").style.display = "none"; $("closed").hidden = false; $("closed").textContent = T.closed; }
-  $("fab").hidden = !OPEN; $("fab").title = T.add; $("fab").setAttribute("aria-label", T.add);
+  $("fab").title = T.add; $("fab").setAttribute("aria-label", T.add);
   $("seg").hidden = false; $("v-files-t").textContent = T.viewFiles; $("v-photos-t").textContent = T.viewPhotos;
   $("v-files").title = T.viewFiles; $("v-photos").title = T.viewPhotos;
+  $("v-files").setAttribute("aria-label", T.viewFiles); $("v-photos").setAttribute("aria-label", T.viewPhotos);
 } else {
   $("simple").hidden = false;
   $("lead").textContent = T.lead;
@@ -671,11 +683,39 @@ if (MANAGE) {
   $("s-pick").textContent = T.pick; $("s-media").textContent = T.media; $("s-files").textContent = T.files; $("s-dir").textContent = T.dir;
   $("hint").textContent = IOS && !hover ? T.hintIos : hover ? T.hintMouse : T.hintTouch;
   $("note").textContent = T.note;
-  if (!OPEN) { $("drop").style.display = "none"; $("note").style.display = "none"; }
 }
 var left = CFG.left;
 function showLimit() { $("t-limit").hidden = !OPEN || !CFG.limited || left < 0; $("t-limit").textContent = size(Math.max(0, left)) + T.limit; }
-showLimit();
+function setOpen(open) {
+  OPEN = open;
+  $("tools").style.display = $("drop").style.display = $("note").style.display = OPEN ? "" : "none";
+  $("fab").hidden = !MANAGE || !OPEN;
+  $("closed").hidden = !MANAGE || OPEN;
+  $("closed").textContent = MANAGE && !OPEN ? T.closed : "";
+  if (!OPEN) $("resume").hidden = true;
+  showLimit();
+}
+setOpen(OPEN);
+function linkStatus(message) {
+  var notice = $("link-status");
+  notice.textContent = message;
+  notice.hidden = !message;
+}
+function listingError(status, err) {
+  if (status === 401) {
+    if (!jobs.some(function (j) { return !j.done; })) location.reload();
+    else linkStatus(T.locked);
+    return false;
+  }
+  if (err === "nofolder") { linkStatus(T.nofolder); return false; }
+  if (status === 404 || status === 410) {
+    setOpen(false); $("closed").hidden = true;
+    linkStatus(T.linkGone);
+    return false;
+  }
+  linkStatus(navigator.onLine === false ? T.offlineMe : T.linkOffline);
+  return true;
+}
 
 /* ================================================================ folder view */
 var cur = "", view = { folders: [], files: [] }, loadT = 0;
@@ -708,6 +748,7 @@ function look(n) {      // colour only (no preview): 3D / design project files a
 }
 function ext(n) { var m = /\.([A-Za-z0-9]{1,6})$/.exec(n); return m ? m[1].toUpperCase().slice(0, 5) : "FILE"; }
 var ICON = {
+  close: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   folder: '<svg class="i fi" viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2h9A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>',
   dl: '<svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4 17v1.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V17"/></svg>',
   del: '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
@@ -740,7 +781,8 @@ function thumb(f, path) {
 }
 /* Folder listings seen before are kept (cache) and shown at once when going back to them; the server's answer
    then replaces them only if something changed. A folder seen for the first time dims the old one meanwhile. */
-var cache = {}, prefetching = {};
+var cache = Object.create(null), prefetching = Object.create(null);
+var listingRequest = null;
 function sameList(a, b) { return JSON.stringify(a.folders) + JSON.stringify(a.files) === JSON.stringify(b.folders) + JSON.stringify(b.files); }
 function skeleton() {
   var h = "";
@@ -749,6 +791,9 @@ function skeleton() {
 }
 function load(quiet) {
   if (!MANAGE) return;
+  clearTimeout(loadT);
+  clearTimeout(photoT);
+  if (listingRequest) { listingRequest.abort(); listingRequest = null; }
   setMode();
   if (PHOTOS) return loadPhotos(quiet);
   var want = pathFromHash(), moved = cur !== want || !$("browse").innerHTML;
@@ -759,29 +804,30 @@ function load(quiet) {
     } else if (!$("browse").innerHTML || $("browse").querySelector(".skel")) $("browse").innerHTML = skeleton();
     else $("browse").className = "browse wait";
   }
-  var x = new XMLHttpRequest();
+  if (moved) linkStatus(T.loading);
+  var x = listingRequest = new XMLHttpRequest();
   x.open("GET", BASE + "/files?path=" + encodeURIComponent(want));
   x.timeout = 25000;                                   // never leave the page dimmed on a request that hangs
-  lastLoad = Date.now();
   x.onload = function () {
     var r = {}; try { r = JSON.parse(x.responseText); } catch (e) {}
-    if (want !== pathFromHash()) return;               // moved on meanwhile
+    if (x !== listingRequest || isPhotos() || want !== pathFromHash()) return;
+    listingRequest = null;
     $("browse").className = "browse";
-    if (x.status === 401 && !jobs.some(function (j) { return !j.done; })) { location.reload(); return; }
     if (!quiet && cur !== want) window.scrollTo(0, 0);
     cur = want;
     renderCrumbs();
-    if (x.status !== 200 || !r.ok) {
-      view = { folders: [], files: [] }; delete cache[want];
-      $("browse").innerHTML = '<div class="empty">' + ICON.empty + "<b>" + esc(r.err === "nofolder" ? T.nofolder : x.status === 404 ? T.gone : T.offline) + "</b></div>";
-      if (r.err === "offline") schedule(15000);
+    if (x.status !== 200 || !r.ok || !Array.isArray(r.files) || !Array.isArray(r.folders)) {
+      if (listingError(x.status, r.err)) schedule(15000);
+      clearListing(want);
       return;
     }
-    OPEN = r.open;
+    var openChanged = OPEN !== r.open;
+    setOpen(r.open);
     if (r.left >= 0 && !jobs.some(function (j) { return !j.done; })) { left = r.left; showLimit(); }
     var got = { folders: r.folders, files: r.files };
     cache[want] = got;
-    if (quiet && sameList(got, view)) {
+    linkStatus("");
+    if (quiet && !openChanged && lastDrawn.path === want && sameList(got, view)) {
       schedule(r.files.some(function (f) { return f.busy; }) ? 3000 : 30000);
       return;
     }
@@ -790,20 +836,30 @@ function load(quiet) {
     schedule(r.files.some(function (f) { return f.busy; }) ? 3000 : 30000);
   };
   x.onerror = x.ontimeout = function () {
-    if (want !== pathFromHash()) return;
+    if (x !== listingRequest || isPhotos() || want !== pathFromHash()) return;
+    listingRequest = null;
     $("browse").className = "browse";
-    if (cur !== want || !$("browse").innerHTML || $("browse").querySelector(".skel")) {     // nothing to show for this folder
-      cur = want; renderCrumbs(); view = { folders: [], files: [] };
-      $("browse").innerHTML = '<div class="empty">' + ICON.empty + "<b>" + esc(navigator.onLine === false ? T.offlineMe : T.offline) + "</b></div>";
-    }
+    listingError(0);
+    if (lastDrawn.path !== want) clearListing(want);
     schedule(navigator.onLine === false ? 60000 : 12000);
   };
   x.send();
 }
-var lastLoad = 0;
-window.addEventListener("online", function () { if (MANAGE) { load(true); loadTrash(); } });
+function clearListing(path) {
+  cur = path; renderCrumbs();
+  view = { folders: [], files: [] }; delete cache[path];
+  lastDrawn.path = null;
+  $("browse").innerHTML = "";
+  $("find").hidden = true;
+  $("meta").textContent = "";
+}
+window.addEventListener("online", function () { if (MANAGE) { load(true); loadTrash(); } else loadPartial(); });
+window.addEventListener("offline", function () { linkStatus(T.offlineMe); });
 document.addEventListener("visibilitychange", function () {        // back on the tab: show what changed meanwhile
-  if (!document.hidden && MANAGE && Date.now() - lastLoad > 10000) load(true);
+  document.documentElement.classList.toggle("is-hidden", document.hidden);
+  if (document.hidden) { clearTimeout(loadT); clearTimeout(photoT); clearTimeout(partialTimer); }
+  else if (MANAGE && !listingRequest) load(true);
+  else if (!MANAGE) loadPartial();
 });
 function prefetch(path) {      // computers: a folder's listing is fetched while the mouse is on it, so the click is instant
   if (cache[path] || prefetching[path]) return;
@@ -820,7 +876,7 @@ function prefetch(path) {      // computers: a folder's listing is fetched while
   x.onerror = function () { delete prefetching[path]; };
   x.send();
 }
-function schedule(ms) { clearTimeout(loadT); loadT = setTimeout(function () { load(true); }, ms); }
+function schedule(ms) { clearTimeout(loadT); if (!document.hidden) loadT = setTimeout(function () { load(true); }, ms); }
 function renderCrumbs() {
   var parts = cur ? cur.split("/") : [], h = '<a href="#/" class="' + (parts.length ? "" : "cur") + '" dir="auto">' + esc(T.home) + "</a>";
   parts.forEach(function (p, i) {
@@ -880,8 +936,8 @@ function render(anim, force) {
       return '<div class="file' + (f.busy ? " busy" : "") + fresh("f:" + f.name) + '" data-f="' + i + '"' + delay(n++) + '>' + thumb(f) +
         '<div class="i2"><div class="n" dir="auto" title="' + esc(f.name) + '">' + hl(f.name) + '</div><div class="s">' + size(f.size) + " · " + (f.busy ? T.busy : day(f.mtime)) + "</div></div>" +
         (f.busy ? "" : !hover ? '<button class="ib more" type="button" data-mf="' + i + '" title="' + T.more + '" aria-label="' + T.more + '">' + ICON.more + "</button>"
-          : '<a class="ib dl" href="' + esc(fileUrl(f.name)) + '" download="' + esc(f.name) + '" title="' + T.dl + '">' + ICON.dl + "</a>" +
-          (OPEN ? '<button class="ib del" type="button" data-del="' + i + '" title="' + T.del + '">' + ICON.del + "</button>" : "")) + "</div>";
+          : '<a class="ib dl" href="' + esc(fileUrl(f.name)) + '" download="' + esc(f.name) + '" title="' + T.dl + '" aria-label="' + T.dl + '">' + ICON.dl + "</a>" +
+          (OPEN ? '<button class="ib del" type="button" data-del="' + i + '" title="' + T.del + '" aria-label="' + T.del + '">' + ICON.del + "</button>" : "")) + "</div>";
     }).join("") + "</div>";
   }
   if (!h && Q.trim()) h = '<div class="nomatch">' + esc(T.noMatch) + "</div>";
@@ -907,8 +963,13 @@ function post(url, done) {
   var x = new XMLHttpRequest();
   x.open("POST", url);
   x.setRequestHeader("X-Sanad", "1");
-  x.onload = function () { var r = {}; try { r = JSON.parse(x.responseText); } catch (e) {} done(x.status === 200 && r.ok, r); };
-  x.onerror = function () { done(false, {}); };
+  x.timeout = 25000;
+  x.onload = function () {
+    var r = {}; try { r = JSON.parse(x.responseText); } catch (e) {}
+    if (x.status === 401 || x.status === 404 || x.status === 410) load(true);
+    done(x.status === 200 && r.ok, r);
+  };
+  x.onerror = x.ontimeout = function () { linkStatus(navigator.onLine === false ? T.offlineMe : T.offline); done(false, {}); };
   x.send();
 }
 function indexOfName(list, key, v) { for (var i = 0; i < list.length; i++) if (list[i][key] === v) return i; return -1; }
@@ -1407,6 +1468,9 @@ $("vdel").onclick = function () {
   arm($("vdel"), function () { closeView(); remove(f.path); });
 };
 
+var controlLabels = { vdl: T.dl, vdel: T.del, vx: T.close, vp: T.prev, vn: T.next,
+  vpip: T.pip, vrate: T.speed, umin: T.min, uclose: T.close, sort: AR ? "ترتيب الملفات" : "Sort files" };
+Object.keys(controlLabels).forEach(function (id) { $(id).setAttribute("aria-label", controlLabels[id]); });
 $("zipbt").textContent = T.dlAll; $("zipb").title = T.dlAllT; $("zipb").setAttribute("aria-label", T.dlAllT);
 $("zipb").onclick = function () { toast(T.zipGo); };
 $("q").placeholder = T.search; $("q").setAttribute("aria-label", T.search); $("qx").title = T.clear; $("qx").setAttribute("aria-label", T.clear);
@@ -1432,22 +1496,33 @@ function setMode() {
 $("v-files").onclick = function () { if (PHOTOS) location.hash = filesHash; };
 $("v-photos").onclick = function () { if (!PHOTOS) { filesHash = location.hash || "#/"; photoTries = 0; location.hash = "#~photos"; } };
 function loadPhotos(quiet) {
-  var x = new XMLHttpRequest();
+  var x = listingRequest = new XMLHttpRequest();
   x.open("GET", BASE + "/photos");
+  x.timeout = 25000;
+  function retryPhotos(ms) {
+    if (!document.hidden) photoT = setTimeout(function () { if (isPhotos()) load(true); }, ms);
+  }
+  if (!photoSig) linkStatus(T.loading);
   x.onload = function () {
-    if (!isPhotos()) return;
+    if (x !== listingRequest || !isPhotos()) return;
+    listingRequest = null;
     var r = {}; try { r = JSON.parse(x.responseText); } catch (e) {}
-    if (x.status === 401 && !jobs.some(function (j) { return !j.done; })) { location.reload(); return; }
-    clearTimeout(photoT);
-    if (x.status !== 200 || !r.ok) {
-      $("photos").innerHTML = '<div class="empty">' + ICON.empty + "<b>" + esc(x.status === 404 ? T.gone : T.offline) + "</b></div>";
+    if (x.status !== 200 || !r.ok || !Array.isArray(r.items)) {
+      $("photos").innerHTML = ""; $("meta").textContent = ""; photoSig = "";
+      if (listingError(x.status, r.err)) retryPhotos(15000);
       return;
     }
+    linkStatus("");
     var sig = JSON.stringify(r.items);
     if (!quiet || sig !== photoSig) { photoSig = sig; photoItems = r.items; renderPhotos(); }
-    if (r.pending && photoTries++ < 30) photoT = setTimeout(function () { if (isPhotos()) loadPhotos(true); }, 4000);   // dates still being read
+    retryPhotos(r.pending && photoTries++ < 30 ? 4000 : 30000);
   };
-  x.onerror = function () { photoT = setTimeout(function () { if (isPhotos()) loadPhotos(true); }, 15000); };
+  x.onerror = x.ontimeout = function () {
+    if (x !== listingRequest || !isPhotos()) return;
+    listingRequest = null;
+    listingError(0);
+    retryPhotos(15000);
+  };
   x.send();
 }
 function dateText(d, opts) {
@@ -1464,8 +1539,8 @@ function renderPhotos() {
       h += '<div class="pday">' + esc(dateText(d, { weekday: "short", day: "numeric", month: "short" })) + '</div><div class="pgrid">';   // the month header has the year
       lastD = dk;
     }
-    h += '<div class="pt" data-p="' + i + '" title="' + esc(p.path) + '">' + imgTag(thumbUrl(p.path, p)) +
-      ' onerror="this.parentNode.innerHTML=\'&lt;span class=e&gt;' + esc(ext(p.name)) + '&lt;/span&gt;\'">' + (p.kind === "vid" ? '<span class="pv">' + ICON.play + "</span>" : "") + "</div>";
+    h += '<button type="button" class="pt" data-p="' + i + '" title="' + esc(p.path) + '" aria-label="' + esc(p.path) + '">' + imgTag(thumbUrl(p.path, p)) +
+      ' onerror="this.parentNode.innerHTML=\'&lt;span class=e&gt;' + esc(ext(p.name)) + '&lt;/span&gt;\'">' + (p.kind === "vid" ? '<span class="pv">' + ICON.play + "</span>" : "") + "</button>";
   });
   if (lastD) h += "</div>";
   $("photos").innerHTML = h || '<div class="empty">' + ICON.empty + "<b>" + esc(T.noPhotos) + "</b></div>";
@@ -1526,6 +1601,7 @@ function fid(file, path) {
 }
 /* unfinished uploads the server still has (from this or an earlier visit) */
 var PARTS = [];
+var partialTimer = 0, partialLoading = false;
 function partMatch(file, path) {
   var best = null;
   PARTS.forEach(function (p) {
@@ -1534,13 +1610,23 @@ function partMatch(file, path) {
   return best;
 }
 function loadPartial() {
-  if (!OPEN) return;
+  if (!OPEN || partialLoading) return;
+  clearTimeout(partialTimer);
+  partialLoading = true;
   var x = new XMLHttpRequest();
   x.open("GET", BASE + "/partial");
+  x.timeout = 25000;
+  function onFailure(status, err) {
+    if (MANAGE) return;
+    if (listingError(status, err) && !document.hidden) partialTimer = setTimeout(loadPartial, 15000);
+  }
   x.onload = function () {
     var r = {}; try { r = JSON.parse(x.responseText); } catch (e) {}
-    if (x.status === 200 && r.ok) { PARTS = r.items || []; renderResume(); }
+    if (x.status === 200 && r.ok) { if (!MANAGE) linkStatus(""); PARTS = r.items || []; renderResume(); }
+    else onFailure(x.status, r.err);
   };
+  x.onerror = x.ontimeout = function () { onFailure(0); };
+  x.onloadend = function () { partialLoading = false; };
   x.send();
 }
 function renderResume() {
@@ -1551,7 +1637,7 @@ function renderResume() {
       var pct = p.total ? Math.floor(p.have / p.total * 100) : 0;
       return '<div class="f"><div class="top"><span class="n" dir="auto" title="' + esc(p.name) + '">' + esc((p.path ? p.path + "/" : "") + p.name) +
         '</span><span class="s">' + pct + "% · " + size(p.have) + " / " + size(p.total) + '</span><button class="x" type="button" data-forget="' + esc(p.id) +
-        '" title="' + esc(T.forget) + '">×</button></div><div class="pbar"><b style="width:' + pct + '%"></b></div></div>';
+        '" title="' + esc(T.forget) + '" aria-label="' + esc(T.forget) + '">' + ICON.close + '</button></div><div class="pbar"><b style="width:' + pct + '%"></b></div></div>';
     }).join("") +
     '<div class="btns"><label class="btn touch" for="media" role="button">' + ICON.media + "<span>" + esc(T.media) + "</span></label>" +
     '<label class="btn touch alt" for="file" role="button">' + ICON.up + "<span>" + esc(T.files) + "</span></label>" +
@@ -1564,7 +1650,7 @@ $("resume").addEventListener("click", function (e) {
   if (!b) return;
   if (!b.classList.contains("arm")) {                     // two taps: the part on the server is thrown away
     b.classList.add("arm"); b.textContent = T.sure;
-    setTimeout(function () { if (b.classList.contains("arm")) { b.classList.remove("arm"); b.textContent = "×"; } }, 4000);
+    setTimeout(function () { if (b.classList.contains("arm")) { b.classList.remove("arm"); b.innerHTML = ICON.close; } }, 4000);
     return;
   }
   post(BASE + "/partial?id=" + encodeURIComponent(b.getAttribute("data-forget")), function () { loadPartial(); });
@@ -1582,7 +1668,7 @@ function add(files, dirs) {
     if (jobs.some(function (k) { return k.id === id && !k.done; })) { dupes++; continue; }
     var row = document.createElement("div");
     row.className = "f";
-    row.innerHTML = '<div class="top"><span class="n" dir="auto"></span><span class="s"></span><button class="x" type="button" title="' + esc(T.stop) + '">×</button></div><div class="pbar"><b></b></div>';
+    row.innerHTML = '<div class="top"><span class="n" dir="auto"></span><span class="s"></span><button class="x" type="button" title="' + esc(T.stop) + '" aria-label="' + esc(T.stop) + '">' + ICON.close + '</button></div><div class="pbar"><b></b></div>';
     row.querySelector(".n").textContent = (pm && pm.path ? pm.path + "/" : dirs && dirs[i] ? dirs[i] + "/" : "") + file.name;
     row.querySelector(".n").title = file.name;
     var j = { file: file, row: row, id: id, sent: pm ? pm.have : 0, done: false, x: null, stop: false, path: sub };
@@ -1756,7 +1842,10 @@ function chunk(j) {
     if (x.status === 429 || x.status >= 500 && r.err !== "disk") return retry(j);    // busy / the server hiccuped
     if (r.err === "quota" && typeof r.left === "number") { left = r.left; showLimit(); }
     if (r.err === "quota" || r.err === "disk") return full(j, r.err === "disk" ? T.disk : T.full);
-    if (r.err === "gone") return end(j, "bad", T.gone);
+    if (x.status === 404 || x.status === 410) {
+      if (MANAGE) load(true); else listingError(x.status, r.err);
+      return end(j, "bad", MANAGE ? T.gone : T.linkGone);
+    }
     fail(j, T.failed, "server said " + x.status + " " + (r.err || ""));
   };
   x.onerror = x.ontimeout = function () { retry(j); };
@@ -1814,11 +1903,17 @@ function watchLeft() {
   if (leftT) return;
   leftT = setInterval(function () {
     if (!jobs.some(function (j) { return j.full && !j.done; })) { clearInterval(leftT); leftT = 0; return; }
+    if (navigator.onLine === false) return;
     var x = new XMLHttpRequest();
     x.open("GET", BASE + "/left");
+    x.timeout = 9000;
     x.onload = function () {
       var r = {}; try { r = JSON.parse(x.responseText); } catch (e) {}
-      if (x.status === 404) { jobs.forEach(function (j) { if (j.full) end(j, "bad", T.gone); }); return; }
+      if (x.status === 401 || x.status === 404 || x.status === 410) {
+        jobs.forEach(function (j) { if (j.full) end(j, "bad", x.status === 401 ? T.locked : MANAGE ? T.gone : T.linkGone); });
+        if (MANAGE) load(true); else if (x.status !== 401) listingError(x.status, r.err);
+        return;
+      }
       if (typeof r.left !== "number") return;
       left = r.left; showLimit();
       var any = false;

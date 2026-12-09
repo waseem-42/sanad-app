@@ -17,7 +17,7 @@ anything, including commercial use. Just keep the copyright notice. See [Make it
 
 ### **[⬇ Download Sanad for Windows (Sanad-Setup.exe)](https://github.com/waseem-42/sanad-app/releases/latest/download/Sanad-Setup.exe)**
 
-Open it and press **Install**: that's all. It sets up everything by itself (no admin rights, no Python or other
+Open it, choose whether to download Jarvis's voices and start with Windows, then press **Install**. It sets up Sanad (no admin rights, no Python or other
 tools to install first), puts **Sanad** on your desktop and Start menu, and opens Sanad on its Setup page.
 
 Everything in the **[latest release](https://github.com/waseem-42/sanad-app/releases/latest)**:
@@ -26,8 +26,10 @@ Everything in the **[latest release](https://github.com/waseem-42/sanad-app/rele
 |---|---|
 | **Sanad-Setup.exe** | Your Windows 10/11 PC. Installs everything for your account (no admin rights needed). |
 | **Sanad-Pocket.apk** | Your *main* Android phone (optional): share files with the PC, remote buttons, ask Jarvis, control the PC. |
+| **SHA256SUMS.txt** | SHA-256 hashes of both release downloads. Compare with `Get-FileHash .\Sanad-Setup.exe -Algorithm SHA256` (or the APK filename). |
 
-Windows SmartScreen may warn about an unknown publisher (the installer isn't code-signed): **More info → Run anyway**.
+Windows builds are unsigned. SmartScreen may warn about an unknown publisher. Check the download source and
+release checksums before choosing **More info → Run anyway**. A checksum verifies bytes, not publisher identity.
 Android asks you to allow installing from your browser or file manager the first time.
 
 ---
@@ -56,14 +58,17 @@ Sanad reads whatever phone is plugged in (model, screen, Android version, storag
 Run **Sanad-Setup.exe** and press **Install**. It:
 - installs into `%LOCALAPPDATA%\Programs\Sanad` (your account only);
 - downloads Python 3.12 and Sanad's packages with [uv](https://docs.astral.sh/uv/) (a few GB the first time,
-  mostly the NVIDIA speech-recognition libraries), Jarvis's voices, and Android's `adb`;
+  mostly the NVIDIA speech-recognition libraries) and Android's `adb`;
+- optionally downloads Jarvis's voices (about 417 MB; off by default and available later in Setup);
 - installs Microsoft Edge WebView2 if the PC doesn't have it yet (Windows 11 already does);
-- adds **Sanad** to the desktop and Start menu, starts the hub at every login, and opens the Sanad window.
+- adds **Sanad** to the desktop and Start menu, optionally starts the hub at every login (visible, on by default), and opens the Sanad window.
 
-When it's done, Sanad opens on its **Setup** page: a checklist of every step below, each with a live
-"Done / To do" and a button that does it (save your Groq key, download voices or ffmpeg, open the panel on the
-phone, start with Windows...) or opens the right page. It ticks itself as you go; ask Jarvis *"what's left to set
-up?"* any time. It's always in **Home → Setup**.
+When it's done, Sanad opens on **Home → Setup**: **Connect → Open → Try**. Plug in the desk phone,
+open the panel, then tap **Volume up** and check the PC's volume. The starter layout also includes media keys,
+Downloads, Screenshot, Lock PC and Show desktop. No AI is needed for buttons.
+
+The page shows one next action. **Voice assistant (Jarvis)** and **Extras** are collapsed optional groups:
+configure them any time. With Jarvis configured, ask *"what's left to set up?"* for the next action.
 
 ![Setup](docs/screenshots/admin-setup.png)
 
@@ -82,16 +87,21 @@ offers its own update. Uninstall from **Settings → Apps → Sanad**.
 *(Optional, Samsung)* `sanad/phone/setup_j6.sh` debloats a phone and sets it up as a panel. It was written for a
 Galaxy J6: read it and edit `j6_debloat.txt` for your phone first.
 
-### 3. Give Jarvis a brain
-Open **Sanad → Jarvis** and pick at least one:
+### 3. Try a button
+Tap **Volume up** on the phone and check the PC volume. Change the layout in **Sanad → Buttons**.
+
+### 4. Give Jarvis a brain *(optional)*
+Open **Sanad → Jarvis** and pick an AI:
 - **Local model** (free, private): an OpenAI-compatible server such as LM Studio on `127.0.0.1:1235` with a small
   model (tested: Qwen 3.5 4B, ~3.5 GB VRAM). For "look at my screen", load the model's vision file too.
 - **Groq** (fast, free cloud tier): paste your key from console.groq.com. What you say goes to Groq when it's picked.
-- **Claude**: install Claude Code and sign in; Jarvis uses `claude -p` as a brain or fallback.
+- **Claude** (cloud): install Claude Code and sign in; Jarvis uses `claude -p` as a brain or fallback.
+- **Custom provider** (local or cloud): enter the provider URL and model under Jarvis → Brain → Custom AI providers.
+  Data goes to the server you choose.
 
 Then say **"Hey Jarvis, what can you do?"**
 
-### 4. Your main phone *(optional)*
+### 5. Your main phone *(optional)*
 Install **Sanad-Pocket.apk** (from the release, or from your PC: `http://<PC's IP>:8765/pocket.apk`). Open it and
 press **Find my PC**.
 
@@ -192,7 +202,7 @@ powershell -ExecutionPolicy Bypass -File dev.ps1 run           # start the hub i
 powershell -ExecutionPolicy Bypass -File dev.ps1 test          # unit tests (they never touch the real PC)
 powershell -ExecutionPolicy Bypass -File dev.ps1 build         # Windows app + Sanad Pocket
 ```
-- From a checkout you also need the voice files in `sanad/models/`: `kokoro-v1.0.onnx` + `voices-v1.0.bin`
+- To enable Jarvis's spoken replies from a checkout, download the voice files through **Home → Setup**, or put them in `sanad/models/`: `kokoro-v1.0.onnx` + `voices-v1.0.bin`
   ([kokoro-onnx releases](https://github.com/thewh1teagle/kokoro-onnx/releases)) and `en_US-lessac-medium.onnx` +
   `.json` ([Piper voices](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium)), and adb at
   `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`.
@@ -219,5 +229,7 @@ Rules worth knowing before you change things:
 
 
 ## License
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development and tests, and [SECURITY.md](SECURITY.md) for private reports.
+
 [MIT](LICENSE): free to use, modify and redistribute, also commercially. Fonts, the WebView2 SDK, Python packages and
 voice files keep their own licenses: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

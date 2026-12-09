@@ -18,10 +18,12 @@ log = logging.getLogger("night")
 GOOD_NIGHT = re.compile(
     r"^\W*(?:(?:hey |ok |okay )?jarvis\W+)?(?:good\s?night|night mode(?: on)?|(?:turn on|start|enable|activate) "
     r"(?:the )?night mode|(?:i'?m|i am) going to (?:sleep|bed)|going to (?:sleep|bed)|time (?:to|for) (?:sleep|bed)|"
-    r"sleep mode|تصبح على خير|تصبحون على خير|بنام|رايح انام|وضع الليل|وضع النوم)(?:\W+jarvis)?\W*$", re.I)
+    r"sleep mode|تصبح على خير|تصبحون على خير|بنام|رايح انام|بروح انام|بروح أنام|ابي انام|أبي أنام|"
+    r"ابغى انام|أبغى أنام|وضع الليل|وضع النوم)(?:\W+jarvis)?\W*$", re.I)
 GOOD_MORNING = re.compile(
     r"^\W*(?:(?:hey |ok |okay )?jarvis\W+)?(?:good\s?morning|morning|night mode off|(?:turn off|stop|end|disable|exit) "
-    r"(?:the )?night mode|(?:i'?m|i am) (?:awake|up)|صباح الخير|صباح النور|صحيت)(?:\W+jarvis)?\W*$", re.I)
+    r"(?:the )?night mode|(?:i'?m|i am) (?:awake|up)|صباح الخير|صباح النور|صحيت|صحيت من النوم|"
+    r"صبحك الله بالخير)(?:\W+jarvis)?\W*$", re.I)
 
 
 def _hhmm(spec: str) -> tuple[int, int] | None:

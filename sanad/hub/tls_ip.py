@@ -21,6 +21,8 @@ import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
+
+import httpssl
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -60,7 +62,7 @@ def _load_or_make_key(path):
 
 class Acme:
     def __init__(self, directory=PROD, account_file="account"):
-        self.http = httpx.Client(timeout=30, headers={"User-Agent": UA})
+        self.http = httpx.Client(verify=httpssl.SSL, timeout=30, headers={"User-Agent": UA})
         self.dir = self.http.get(directory).raise_for_status().json()
         self.key = _load_or_make_key(DIR / f"{account_file}.pem")
         self.acct_file = DIR / f"{account_file}.json"

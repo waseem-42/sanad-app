@@ -29,30 +29,41 @@ public final class AlertActions extends BroadcastReceiver {
     }
 
     @Override public void onReceive(Context c, Intent intent) {
-        if (!ACTION.equals(intent.getAction())) return;
+        if (intent == null || !ACTION.equals(intent.getAction())) return;
         String aid = intent.getStringExtra("aid"), op = intent.getStringExtra("op"), answers = intent.getStringExtra("answers");
         int note = intent.getIntExtra("note", 0);
+        Context app = c.getApplicationContext();
         PendingResult async = goAsync();
         new Thread(() -> {
-            try { finish(c, note, send(c, aid, op, answers)); }
+            // a receiver has ~10 s before Android calls the app stuck: both addresses together get at most 8 s
+            try { finish(app, note, send(app, aid, op, answers, 8000)); }
+            catch (RuntimeException e) { android.util.Log.w("SanadPocket", "Answer failed", e); finish(app, note, false); }
             finally { async.finish(); }
         }, "sanad-answer").start();
     }
 
     /** Sends the choice to the PC; true = the PC took it. Runs off the main thread. */
-    static boolean send(Context c, String aid, String op, String answers) {
-        if (aid == null || aid.isEmpty() || op == null) return false;
+    static boolean send(Context c, String aid, String op, String answers) { return send(c, aid, op, answers, 30000); }
+
+    /** The same, trying the home and Tailscale addresses within budgetMs in all. */
+    static boolean send(Context c, String aid, String op, String answers, long budgetMs) {
+        // the id comes from the PC and goes into the URL path: hex-like ids only (approvals.py: token_hex)
+        if (aid == null || !aid.matches("[A-Za-z0-9_-]{1,64}") || op == null || !op.matches("allow|deny|always|answer")) return false;
         boolean answer = "answer".equals(op);
         String path = "/api/approval/" + aid + "/" + (answer ? "answer" : op);
         byte[] body = (answer ? "{\"answers\":" + (answers == null || answers.isEmpty() ? "{}" : answers) + "}" : "{}")
             .getBytes(StandardCharsets.UTF_8);
+        long end = android.os.SystemClock.elapsedRealtime() + budgetMs;
         for (String origin : Hub.candidates(c)) {
+            long left = end - android.os.SystemClock.elapsedRealtime();
+            if (left < 1000) break;
             HttpURLConnection http = null;
             try {
                 http = (HttpURLConnection)new URL(origin + path).openConnection();
                 http.setInstanceFollowRedirects(false);
-                http.setConnectTimeout(4000);
-                http.setReadTimeout(8000);
+                int connect = (int)Math.min(4000, left / 2);
+                http.setConnectTimeout(connect);
+                http.setReadTimeout((int)Math.max(1000, Math.min(8000, left - connect)));
                 http.setDoOutput(true);
                 http.setRequestMethod("POST");
                 http.setRequestProperty("Content-Type", "application/json");
@@ -60,7 +71,7 @@ public final class AlertActions extends BroadcastReceiver {
                 try (OutputStream out = http.getOutputStream()) { out.write(body); }
                 if (http.getResponseCode() != 200) continue;
                 return new JSONObject(Hub.read(http.getInputStream())).optBoolean("ok");
-            } catch (IOException | org.json.JSONException e) {
+            } catch (IOException | org.json.JSONException | RuntimeException e) {
                 // the other address (home Wi-Fi <-> Tailscale)
             } finally { if (http != null) http.disconnect(); }
         }

@@ -11,6 +11,7 @@ NOT_UNDERSTOOD = brain.NOT_UNDERSTOOD
 
 # (said, tool, args that must be in the tool call)
 TOOLS = [
+    ("How long do you keep our chats?", "old_chats", {"days": None}),
     # media
     ("Play the video.", "media", {"key": "play_pause"}),
     ("pause the video", "media", {"key": "play_pause"}),
@@ -64,6 +65,7 @@ TOOLS = [
     ("Claude stealth", "ai_status", {}),
     ("tell me when claude is done", "tell_when_ai_done", {}),
     ("What does the cloud logo in the Jarvis bar do?", "sanad_help", {}),
+    ("What does the Windows tray icon show during dictation?", "sanad_help", {}),
 ]
 
 
@@ -187,6 +189,9 @@ async def test_hub_call(jarvis, said, method):
 
 # (said, words the reply must contain), no tool
 REPLIES = [
+    ("Bye.", "Goodbye."),
+    ("Can you tell me how to say wish baggy in the English?", "What's left?"),
+    ("How do I say وش باقي لك in English?", "What do you have left?"),
     ("Hi.", "I'm here"),
     ("Speak.", "I'm here"),
     ("hello", "I'm here"),
@@ -283,6 +288,32 @@ async def test_search_follow_up(jarvis):
     await ask(jarvis, "what time is it")                        # anything else in between ends it
     reply, tools, _ = await ask(jarvis, "on youtube")
     assert tools == [] and reply == "What should I search YouTube for?"
+
+
+async def test_open_it_in_the_web(jarvis):
+    # hub.log 2026-12-09: after a lookup, "Open it in the web." opened the app "it in" and Jarvis said the guard's
+    # note to the model out loud. Now it opens the last search; with none, it goes to the AI.
+    reply, tools, _ = await ask(jarvis, "Open it in the web.")
+    assert reply is None and not tools
+    jarvis._last_search = ("Succession TV show", __import__("time").monotonic())   # what web_lookup leaves
+    reply, tools, _ = await ask(jarvis, "Open it in the web.")
+    assert tools == ["web_search"] and jarvis.tools[0][1]["query"] == "Succession TV show"
+    await ask(jarvis, "search for cats")
+    reply, tools, _ = await ask(jarvis, "open that in chrome")
+    assert tools == ["web_search"] and jarvis.tools[0][1]["query"] == "cats"
+
+
+async def test_model_notes_never_spoken(jarvis, monkeypatch):
+    # A tool's note to the model that comes back on the quick path goes to the model, not to the speaker.
+    async def quick(text):
+        return "Skipped: the user did not ask for it in. Don't open or close apps they didn't name."
+
+    async def chain(text, on_sentence=None):
+        return "the model's answer"
+    monkeypatch.setattr(jarvis, "quick", quick)
+    monkeypatch.setattr(jarvis, "_chain_answer", chain)
+    jarvis.voice_turn = False
+    assert await jarvis._handle("Open it in the web.") == "the model's answer"
 
 
 async def test_search_asks_then_takes_the_answer(jarvis):

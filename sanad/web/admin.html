@@ -13,8 +13,14 @@
 <link rel="stylesheet" href="/admin/admin.css">
 <link rel="stylesheet" href="/admin/workspace.css">
 <link rel="stylesheet" href="/admin/mila.css">
+<link rel="stylesheet" href="/admin/home.css">
+<link rel="stylesheet" href="/admin/gadget.css">
+<link rel="stylesheet" href="/admin/brain.css">
+<link rel="stylesheet" href="/admin/models.css">
+<link rel="stylesheet" href="/admin/jarvis.css">
 </head>
 <body>
+<noscript><p style="padding:1rem">Sanad's admin page needs JavaScript. Turn it on for this page and reload.</p></noscript>
 <div class="sky" id="sky" aria-hidden="true"><svg width="0" height="0" style="position:absolute"><defs>
   <filter id="sky-goo" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceGraphic" stdDeviation="2.2" result="b"/><feColorMatrix in="b" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"/></filter>
   <symbol id="sky-blob" viewBox="0 0 64 64" overflow="visible"><g filter="url(#sky-goo)"><circle cx="32" cy="35" r="15"/><circle cx="21" cy="29" r="10.5"/><circle cx="34" cy="22" r="12"/><circle cx="46" cy="32" r="10.5"/><circle cx="41" cy="45" r="10"/><circle cx="23" cy="44" r="10"/></g></symbol>
@@ -27,7 +33,7 @@
         <g class="body"><image href="/brand/cloud-body.png" width="64" height="64"/>
         <g class="eyes"><ellipse cx="27" cy="33" rx="4" ry="5" fill="#0a0c0f"/><ellipse cx="38" cy="33" rx="4" ry="5" fill="#0a0c0f"/><g class="look" fill="#ffffff"><circle cx="27.6" cy="34.2" r="2.1"/><circle cx="38.6" cy="34.2" r="2.1"/></g></g></g></svg>
       <div><span class="word">sanad</span> <span class="ar">سند</span></div></div>
-    <button class="b" id="menubtn" aria-expanded="false"><span id="menulabel">Overview</span><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <button class="b" id="menubtn" type="button" aria-expanded="false" aria-controls="nav"><span id="menulabel">Home</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <nav id="nav" aria-label="Main navigation">
       <a data-tab="overview" data-group="home"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Home</span></a>
       <a data-tab="buttons" data-group="buttons"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg><span>Buttons</span><span class="badge" id="nav-dirty">●</span></a>
@@ -75,9 +81,9 @@
       <div class="ttl"><h1 id="title">Home</h1><p id="subtitle"></p></div>
       <div class="subnav" id="subnav" role="navigation" aria-label="Pages in this section">
         <a data-tab="overview" data-group="home">Overview</a><a data-tab="setup" data-group="home">Setup</a><a data-tab="buttons" data-group="buttons">Controls</a>
-        <a data-tab="voice" data-group="jarvis">Talk &amp; settings</a><a data-tab="apps" data-group="jarvis">Apps &amp; words</a><a data-tab="cmds" data-group="jarvis">My commands</a><a data-tab="skills" data-group="jarvis" data-adv>Skills</a>
+        <a data-tab="voice" data-group="jarvis">Chat</a><a data-tab="jsettings" data-group="jarvis">Settings</a>
         <a data-tab="brain" data-group="brain">Brain</a>
-        <a data-tab="phone" data-group="phone">Phone</a><a data-tab="saver" data-group="phone">Screensaver</a><a data-tab="prayer" data-group="phone">Prayer</a><a data-tab="cam" data-group="phone">Webcam</a>
+        <a data-tab="phone" data-group="phone">Phone</a><a data-tab="cam" data-group="phone">Webcam</a>
         <a data-tab="share" data-group="files">Files</a>
         <a data-tab="system" data-group="pc">System</a><a data-tab="network" data-group="pc">Network</a><a data-tab="remote" data-group="pc">Remote</a><a data-tab="logs" data-group="pc" data-adv>Logs</a>
         <button class="sub-more" id="subnav-more" type="button" aria-expanded="false" title="Tools for developers and fixing problems">More</button>
@@ -87,10 +93,40 @@
     <section class="tab" id="tab-system">
       <div class="workspace-grid" id="system-metrics"></div>
       <p class="muted" id="system-status" role="status">Reading system information…</p>
+      <article class="workspace-card sys-why">
+        <div class="workspace-toolbar"><h2>Is something slowing the PC?</h2>
+          <button class="b primary" id="sys-why" type="button">Why is it slow?</button></div>
+        <div id="sys-why-out" aria-live="polite"><p class="muted">Checks CPU, RAM, GPU, temperatures and free space right now and tells you what to do. No AI model is used, so it costs nothing while you game.</p></div>
+      </article>
       <div class="workspace-split">
-        <article class="workspace-card"><h2>Top processes</h2><div class="workspace-table" id="system-processes"></div></article>
+        <article class="workspace-card"><div class="workspace-toolbar"><h2>Apps</h2>
+          <label class="sys-protected"><input type="checkbox" id="sys-show-protected"> Show Windows processes</label></div>
+          <p class="sub">One row per app. <b>Low priority</b> lets your game get the CPU first; <b>End task</b> force-closes the app (unsaved work is lost). Windows and Sanad are protected.</p>
+          <div class="workspace-table" id="system-processes"></div></article>
         <article class="workspace-card"><h2>Drives</h2><div id="system-drives"></div></article>
       </div>
+      <article class="workspace-card" id="sys-clean-card">
+        <div class="workspace-toolbar"><h2>Free up space</h2><button class="b ghost sm" id="sys-junk-scan" type="button">Check again</button></div>
+        <p class="sub">Sizes first; nothing is deleted until you press Clean. Files in use are skipped.</p>
+        <div id="sys-junk"><p class="muted">Press Check to see what can be cleaned.</p></div>
+      </article>
+      <article class="workspace-card" id="sys-big-card">
+        <div class="workspace-toolbar"><h2>Big files</h2>
+          <select id="sys-big-drive" aria-label="Drive or folder to scan"></select>
+          <button class="b" id="sys-big-scan" type="button">Find big files</button></div>
+        <p class="sub">The biggest folders and files, so you decide what to delete. Sanad never deletes them; <b>Show</b> opens the file in Explorer. Click a folder to look inside it.</p>
+        <div id="sys-big" aria-live="polite"></div>
+      </article>
+      <article class="workspace-card" id="sys-alerts-card">
+        <div class="workspace-toolbar"><h2>Alerts on the phone panel</h2>
+          <label class="switch"><input type="checkbox" id="sys-al-on" aria-label="PC alerts on the phone panel"><span></span></label></div>
+        <p class="sub">The desk phone warns you once when one of these is crossed, and again only after it went back to normal (or 30 minutes later).</p>
+        <div class="row sys-al-fields">
+          <label>CPU / GPU temperature ≥ <input type="number" id="sys-al-temp" min="50" max="110" step="1"> °C</label>
+          <label>RAM ≥ <input type="number" id="sys-al-ram" min="50" max="100" step="1"> % for <input type="number" id="sys-al-ramm" min="1" max="60" step="1"> min</label>
+          <label>A drive under <input type="number" id="sys-al-disk" min="1" max="500" step="1"> GB free</label>
+        </div>
+      </article>
       <article class="card gh-card" id="gh-card">
         <h2>GitHub <span class="pill right" id="gh-pill"><i></i>Checking…</span></h2>
         <p class="muted">Sanad’s code lives in your private repo. Upload sends this PC’s changes there; Get updates brings back a newer version (the phone app is rebuilt, the hub restarts if it has to).</p>
@@ -138,120 +174,58 @@
         </div>
       </div>
     </section>
-    <section class="tab" id="tab-skills">
-      <article class="workspace-card"><h2>AI agents</h2><div id="workspace-agents" role="status">Checking installed agents…</div></article>
-      <input type="search" id="workspace-skill-search" class="detail-search" dir="auto" placeholder="Search tools, skills or MCP servers" aria-label="Search tools, skills or MCP servers">
-      <div class="workspace-split">
-        <article class="workspace-card"><h2>MCP servers</h2><div id="workspace-mcp"></div></article>
-        <article class="workspace-card"><h2>Claude Code skills</h2><div id="workspace-project-skills"></div></article>
-      </div>
-      <article class="workspace-card"><h2>Jarvis tools</h2><div id="workspace-tools" class="workspace-grid"></div></article>
-    </section>
     <section class="tab" id="tab-brain">
-      <article class="workspace-card bn-card">
-        <div class="workspace-toolbar"><h2>Brain</h2><span id="bn-count" class="muted" role="status">Loading…</span></div>
-        <div class="workspace-toolbar graph-controls">
-          <input type="search" id="bn-search" dir="auto" placeholder="Search what Jarvis knows" aria-label="Search the Brain">
-          <button class="b sm primary" id="bn-add" type="button">Add</button>
-          <button class="b sm" id="bn-projects" type="button" title="Add each folder in your projects folder, with the first lines of its README">Find my projects</button>
-          <button class="b sm" id="bn-pause" type="button" aria-pressed="false">Pause</button>
-          <button class="b sm" id="bn-home" type="button">Reset view</button>
+      <!-- Brain (2026-12-08, rebuilt after Mila's brain page, github.com/Faris372/Mila): the user as a galaxy. Data:
+           GET /api/admin/me (hub/me.py). Script: admin/18-brain.js. Styles: admin/brain.css. -->
+      <div class="mb-sky" id="mb-sky">
+        <canvas id="mb-canvas" tabindex="0" aria-label="Everything about you as a galaxy: Me, Projects, AI skills, Conversations and Plans. Drag to turn, right-drag to move, scroll to zoom, click a star. Search above it finds a star by name."></canvas>
+        <div class="mb-head">
+          <h2 class="mb-title">Brain</h2>
+          <p class="mb-counts" id="mb-counts" role="status">Loading…</p>
+          <input type="search" id="mb-search" dir="auto" autocomplete="off" placeholder="Search ideas…" aria-label="Search the Brain (Enter jumps to the next match)">
+          <p class="mb-found" id="mb-found" role="status"></p>
         </div>
-        <div class="bn-sky">
-          <canvas id="bn-canvas" aria-label="Everything Jarvis knows, as a galaxy. Drag to turn, Ctrl + scroll to zoom, click a star. The same entries are listed below."></canvas>
-          <div class="bn-info" id="bn-info" hidden></div>
+        <div class="mb-legend" id="mb-legend" role="group" aria-label="Constellations: click one to hide or show it"></div>
+        <div class="mb-info" id="mb-info" role="region" hidden></div>
+        <div class="mb-ctrls" role="toolbar" aria-label="Galaxy controls">
+          <button type="button" id="mb-out" title="Zoom out (-)" aria-label="Zoom out"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+          <button type="button" id="mb-in" title="Zoom in (+)" aria-label="Zoom in"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button type="button" id="mb-home" title="Back to the start (Home)" aria-label="Back to the start"><svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+          <button type="button" id="mb-pause" title="Pause the spin (Space)" aria-label="Pause the spin" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button>
+          <button type="button" id="mb-full" title="Full screen" aria-label="Full screen"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
         </div>
-        <p class="hint bn-hint">Drag to turn · Ctrl + scroll to zoom · click a star. Each constellation is a category.</p>
-      </article>
-      <article class="workspace-card bx-card" id="bx-card">
-        <div class="workspace-toolbar"><h2>The Box</h2><span id="bx-status" class="muted" role="status"></span></div>
-        <p class="hint bx-lead">Drop anything here: your CV, notes about a project, a list of what you like, a Word or PDF file. Jarvis reads it and files every piece into the right category himself, making new categories when nothing fits.</p>
-        <div class="bx-drop" id="bx-drop">
-          <textarea id="bx-text" dir="auto" rows="4" maxlength="120000" aria-label="Text for Jarvis to file" placeholder="Paste or type anything… e.g. I worked at STC as a network engineer from 2019 to 2022. I know Python, Docker and Blender."></textarea>
-          <div class="row bx-acts">
-            <button class="b primary" id="bx-go" type="button">Give it to Jarvis</button>
-            <label class="b bx-pick">Add files<input type="file" id="bx-file" multiple accept=".pdf,.docx,.txt,.md,.markdown,.csv,.json,.log,.html,.htm,.xml,.yaml,.yml" hidden></label>
-            <span class="hint bx-or">or drop files on this card</span>
-            <span class="grow"></span>
-            <button class="b" id="bx-tidy" type="button" title="Jarvis looks at everything in the Brain and moves misfiled things, merges duplicates and fixes names. You can undo it.">Tidy up the Brain</button>
+        <p class="mb-hint" aria-hidden="true">Drag to turn · right-drag to move · scroll to zoom · click a star</p>
+      </div>
+      <div class="mb-below">
+        <article class="workspace-card" id="mb-folder-card">
+          <div class="workspace-toolbar"><h2>Your Me folder</h2><span class="muted" id="mb-scanned" role="status"></span></div>
+          <p class="hint">Everything here is also plain files in your <b>Folder structure</b> format, so any AI can read you for free:
+            <code id="mb-path">sanad\me</code> holds <b>Folder structure.md</b> (who you are, your rules, where everything is), <b>projects.md</b> and <b>skills.md</b>.</p>
+          <div class="row mb-acts">
+            <button class="b sm primary" id="mb-scan" type="button" title="Read your projects folder and every AI skill again (files only, free)">Scan again</button>
+            <button class="b sm" id="mb-open" type="button">Open folder</button>
+            <button class="b sm" id="mb-code" type="button">Open in VS Code</button>
+            <button class="b sm" id="mb-copy" type="button" title="Copy a line that tells any AI agent where to read about you">Copy for an agent</button>
           </div>
-          <div class="field bx-engine"><label>Who sorts it</label><div class="seg" id="bx-engine"><button data-v="auto" type="button">Best (Claude, else local)</button><button data-v="claude" type="button">Claude Sonnet</button><button data-v="local" type="button">Local model (stays on this PC)</button></div></div>
-        </div>
-        <div class="bx-list" id="bx-list"></div>
-      </article>
-      <article class="workspace-card cn-card" id="cn-card">
-        <div class="workspace-toolbar"><h2>Connections</h2><span id="cn-status" class="muted" role="status"></span></div>
-        <p class="hint">Jarvis reads these by himself and keeps his Brain up to date (once a day). Each sync shows in the Box above with Undo.</p>
-        <div class="cn-row" id="cn-github">
-          <svg class="i cn-ic" viewBox="0 0 24 24"><path d="M9 19c-4 1.4-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.7 4.7 0 0 0-1.3-3.2 4.4 4.4 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.6 11.6 0 0 0-6.2 0C6.6 2.8 5.6 3.1 5.6 3.1a4.4 4.4 0 0 0-.1 3.2A4.7 4.7 0 0 0 4.2 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg>
-          <div class="cn-body"><b>GitHub</b><span class="muted" id="cn-gh-note">Your repos become Projects, the languages you use My skills.</span>
-            <label class="cn-opt"><input type="checkbox" id="cn-gh-private" checked> Include private repos</label></div>
-          <div class="row cn-acts"><button class="b sm primary" id="cn-gh-go" type="button">Connect</button><button class="b sm" id="cn-gh-off" type="button" hidden>Disconnect</button></div>
-        </div>
-        <div id="cn-folders"></div>
-        <div class="row cn-add">
-          <input id="cn-path" dir="ltr" autocomplete="off" placeholder="A folder on this PC, e.g. D:\Documents\CV" aria-label="Folder for Jarvis to read">
-          <button class="b sm" id="cn-add" type="button">Add folder</button>
-        </div>
-        <p class="hint cn-foot">Folder files are filed like Box drops, by “Who sorts it” (Claude, unless you pick the local model). GitHub is read on this PC through your <code>gh</code> sign-in, with no AI.</p>
-      </article>
-      <article class="workspace-card bk-card" id="bk-card">
-        <div class="workspace-toolbar"><h2>Recall &amp; backups</h2><span id="bk-sem" class="muted" role="status"></span></div>
-        <p class="hint">With every question, Jarvis looks in his Brain for what matches it, by words and by meaning, and takes it along to whichever brain answers (local, Groq or Claude). Try a question to see what he would recall.</p>
-        <div class="row bk-ask">
-          <input type="search" id="bk-q" dir="auto" autocomplete="off" placeholder="e.g. tell me about my mic app" aria-label="A question to test what Jarvis recalls">
-          <button class="b sm primary" id="bk-go" type="button">Recall</button>
-        </div>
-        <label class="cn-opt"><input type="checkbox" id="bk-semantic" checked> Search by meaning too (Bionic's embedding model, on this PC)</label>
-        <div class="bk-rows" id="bk-rows" aria-live="polite"></div>
-        <div class="workspace-toolbar bk-head"><h3>Conversations</h3><span id="jr-count" class="muted" role="status"></span></div>
-        <p class="hint">Jarvis keeps a diary of what you asked and what he answered, 60 days, only on this PC. Ask him “what did we talk about yesterday”.</p>
-        <div class="row bk-ask">
-          <input type="search" id="jr-q" dir="auto" autocomplete="off" placeholder="Search past conversations" aria-label="Search past conversations">
-          <button class="b sm" id="jr-go" type="button">Search</button>
-          <button class="b sm danger" id="jr-clear" type="button">Clear</button>
-        </div>
-        <label class="cn-opt"><input type="checkbox" id="jr-on" checked> Keep the diary</label>
-        <div class="bk-list jr-list" id="jr-list"></div>
-        <div class="workspace-toolbar bk-head"><h3>Backups</h3>
-          <div class="row bk-acts">
-            <button class="b sm" id="bk-now" type="button">Back up now</button>
-            <a class="b sm" id="bk-export" href="/api/admin/brain/export" download>Export</a>
-            <label class="b sm bk-pick">Import<input type="file" id="bk-file" accept=".json,application/json" hidden></label>
+          <h3 class="mb-sub">Tell Jarvis something</h3>
+          <div class="mb-add">
+            <select id="mb-kind" aria-label="Section"></select>
+            <input id="mb-title" dir="auto" maxlength="80" autocomplete="off" placeholder="Name (optional), e.g. Sara" aria-label="Name (optional)">
+            <textarea id="mb-text" dir="auto" rows="2" maxlength="1500" placeholder="e.g. My sister, a graphic designer." aria-label="What Jarvis should know"></textarea>
+            <button class="b primary" id="mb-add" type="button">Add</button>
           </div>
-        </div>
-        <p class="hint">A copy is made every day and before big changes (forget everything, a removed category, an import, a restore). Import adds and updates; it never deletes.</p>
-        <div class="bk-list" id="bk-list"></div>
-      </article>
-      <article class="workspace-card">
-        <div class="workspace-toolbar"><h2>Categories</h2><button class="b sm" id="bn-newcat" type="button">New category</button></div>
-        <div class="bn-cats" id="bn-cats"></div>
-        <div class="bn-catedit" id="bn-catedit" hidden>
-          <input id="bn-cat-label" dir="auto" maxlength="40" autocomplete="off" placeholder="Name, e.g. Health" aria-label="Category name">
-          <input id="bn-cat-help" dir="auto" maxlength="200" autocomplete="off" placeholder="What goes in it (helps Jarvis file things)" aria-label="What goes in it">
-          <select id="bn-cat-prompt" aria-label="How much Jarvis keeps in mind">
-            <option value="names">Keep the names in mind</option><option value="summary">Keep names and a short line in mind</option>
-            <option value="always">Keep all of it in mind (small categories only)</option><option value="recent">Keep the newest in mind</option>
-            <option value="recall">Only look it up when needed</option></select>
-          <label class="bn-cat-titled"><input type="checkbox" id="bn-cat-titled" checked> Entries have names</label>
-          <div class="row bn-acts"><button class="b primary" id="bn-cat-save" type="button">Save</button><button class="b" id="bn-cat-cancel" type="button">Cancel</button><button class="b danger" id="bn-cat-del" type="button" hidden>Delete category</button></div>
-        </div>
-      </article>
-      <article class="workspace-card bn-edit" id="bn-edit" hidden>
-        <h2 id="bn-edit-title">Add to the Brain</h2>
-        <div class="field"><label for="bn-kind">Category</label><select id="bn-kind" aria-label="Category"></select></div>
-        <p class="hint" id="bn-kind-hint"></p>
-        <div class="bn-fields">
-          <input id="bn-title" dir="auto" maxlength="80" autocomplete="off" aria-label="Name">
-          <textarea id="bn-text" dir="auto" rows="4" maxlength="1500" aria-label="What Jarvis should know"></textarea>
-          <input id="bn-path" dir="auto" maxlength="260" autocomplete="off" placeholder="Folder (optional), e.g. C:\Projects\MyApp" aria-label="Project folder">
-        </div>
-        <div class="row bn-acts"><button class="b primary" id="bn-save" type="button">Save</button><button class="b" id="bn-cancel" type="button">Cancel</button><button class="b danger" id="bn-forget" type="button" hidden>Forget</button></div>
-      </article>
-      <article class="workspace-card">
-        <div class="workspace-toolbar"><h2 id="bn-list-title">Everything he knows</h2><span id="bn-shown" class="muted"></span></div>
-        <div class="memlist bn-list" id="bn-list"><div class="empty">Loading…</div></div>
-      </article>
+          <p class="hint">Or say “Hey Jarvis, remember that …”. You can also edit <b>Folder structure.md</b> by hand: a <code>## Heading</code> you add becomes a section.</p>
+        </article>
+        <article class="workspace-card" id="mb-learn-card">
+          <div class="workspace-toolbar"><h2>Learning by himself</h2></div>
+          <div class="field"><label>New facts from your talks</label><div class="seg" id="mb-learn"><button type="button" data-v="off">Off</button><button type="button" data-v="ask">Ask me first</button><button type="button" data-v="auto">Keep without asking</button></div></div>
+          <div class="memlist" id="mb-learned"></div>
+          <div class="field"><label for="mb-backups">Copies (one before every change)</label>
+            <div class="row mb-acts"><select id="mb-backups"></select><button class="b sm" id="mb-restore" type="button">Restore</button></div></div>
+          <div class="row mb-acts"><label class="mb-opt"><input type="checkbox" id="mb-journal"> Keep a diary of our conversations (60 days, this PC only)</label>
+            <button class="b sm danger" id="mb-journal-clear" type="button">Clear it</button></div>
+        </article>
+      </div>
     </section>
     <div class="banner" id="dict-banner">
       <svg class="i" viewBox="0 0 24 24" style="color:var(--ok)"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>
@@ -265,108 +239,103 @@
     <section class="tab" id="tab-setup">
       <div class="card setup-head">
         <h2>Set up Sanad <span class="pill right" id="su-pill"><i></i>Checking…</span></h2>
-        <p class="muted" id="su-lead">Each step shows if it's done. Press its button, or follow the steps under it. This page updates by itself.</p>
+        <p class="muted" id="su-lead">Connect the phone, open the panel, then try a button. AI is optional.</p>
+        <ol class="setup-path" id="su-path" aria-label="Your first steps"></ol>
+        <p id="su-next-label" class="setup-next-label">Finding your next step…</p>
+        <button class="b primary setup-next" id="su-next" type="button" hidden>Next</button>
         <div class="setup-bar" aria-hidden="true"><i id="su-bar"></i></div>
         <div class="row" style="margin-top:0.75rem"><button class="b primary" id="su-finish" type="button" hidden>All set: go to Home</button>
           <button class="b sm" id="su-recheck" type="button">Check again</button><span class="muted" id="su-ver"></span>
           <button class="b sm" id="su-update" type="button">Check for updates</button></div>
       </div>
-      <h3 class="setup-h">Needed</h3>
+      <h3 class="setup-h">Your first button</h3>
       <div id="su-required"></div>
       <h3 class="setup-h">Optional</h3>
       <div id="su-optional"></div>
+      <h3 class="setup-h">AI agents</h3>
+      <article class="card workspace-card" id="setup-agents"><div id="workspace-agents" role="status">Checking installed agents…</div></article>
     </section>
     <section class="tab" id="tab-overview">
+      <!-- Home (2026-12-06, user: "recreate the home panel ... with icons ... simple ... put gadgets ... for the PC panel"):
+           an Ask bar, then gadgets (cards with an icon tile). The element ids are the ones 02-overview.js has always
+           filled; the new gadgets live in 22-home.js. 2026-12-07 (user: "so many stuff in my panel ... keep the stuff
+           that matter"): Jarvis, This PC, Activity and the Gadgets picker removed; Jarvis's answer shows under the Ask bar. -->
       <div class="card o-appr" id="o-appr-card" style="display:none">
         <h2><span class="dotc warn"></span>Waiting for your OK <span class="right muted" id="o-appr-n"></span></h2>
         <div id="o-approvals"></div>
       </div>
-      <div class="grid g4">
-        <div class="card stat">
-          <a class="label" href="#phone" title="Open the Phone page"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2"/></svg>Phone battery</a>
-          <div class="val" id="o-batt">—</div>
-          <div class="bar batt" id="o-batt-bar"><b style="width:0"></b></div>
-          <div class="sub" id="o-batt-sub">Loading battery…</div>
+
+      <div class="hm-ask" role="search">
+        <span class="hm-ask-ic" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" data-ic="mic"></svg></span>
+        <label class="sr-only" for="o-ask">Ask Jarvis</label>
+        <input id="o-ask" dir="auto" placeholder="Ask Jarvis anything: open Chrome, timer 5 minutes…" autocomplete="off">
+        <div class="hm-modes" role="radiogroup" aria-label="What to do with the text">
+          <button type="button" class="hm-mode on" data-mode="ask" role="radio" aria-checked="true" title="Jarvis does it and answers">Ask</button>
+          <button type="button" class="hm-mode" data-mode="say" role="radio" aria-checked="false" title="Jarvis says this out loud">Say</button>
+          <button type="button" class="hm-mode" data-mode="show" role="radio" aria-checked="false" title="Show this on the phone screen">Show</button>
         </div>
-        <div class="card stat">
-          <a class="label" href="#voice" title="Open the Jarvis page"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Jarvis</a>
-          <div class="val" id="o-voice">—</div>
-          <div class="sub" id="o-brain">&nbsp;</div>
-          <div class="act"><label class="switch" title="Listen for “Hey Jarvis”"><input type="checkbox" id="o-voice-on" aria-label="Listen for Hey Jarvis" disabled><span></span></label><label class="muted o-switch-label" for="o-voice-on">Listening</label></div>
-        </div>
-        <div class="card stat">
-          <a class="label" href="#cam" title="Open the Webcam page"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>Webcam</a>
-          <div class="val" id="o-cam">—</div>
-          <div class="sub" id="o-cam-sub">&nbsp;</div>
-          <div class="act"><button class="b sm" id="o-cam-btn" disabled>Start</button></div>
-        </div>
-        <div class="card stat">
-          <a class="label" href="#o-sess-card" data-jump="o-sess-card" title="Jump to the session list"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="3"/></svg>AI sessions</a>
-          <div class="val" id="o-ai">—</div>
-          <div class="sub" id="o-ai-sub">&nbsp;</div>
-        </div>
+        <button class="b primary hm-go" id="o-ask-go" type="button" aria-label="Send"><svg class="i hm-send" viewBox="0 0 24 24" data-ic="back"></svg></button>
       </div>
 
-      <div class="card" id="o-schedule">
-        <h2>Upcoming <span class="right"><button class="b sm danger" data-ht="cancel" data-o-action="timers" hidden>Cancel timers</button></span></h2>
-        <div class="o-agenda" id="o-prayer"></div>
-        <div class="o-agenda" id="o-timers" role="list" aria-label="Timers"></div>
-        <div class="o-agenda" id="o-reminders" role="list" aria-label="Reminders"></div>
+      <div class="hm-bar">
+        <span class="muted" id="hm-hint" role="status">Jarvis's answer shows here. Press ↑ for the last one.</span>
+        <a class="b sm" href="#setup">Setup</a>
       </div>
-      <div class="split o-split">
-        <div>
-          <div class="card">
-            <h2>Health <span class="right o-hsum" id="o-health-sum" role="status">Loading…</span></h2>
-            <dl class="health" id="health"></dl>
+      <div class="hm-grid" id="hm-grid">
+        <article class="card gadget g-hello" data-g="hello" data-name="Clock">
+          <div class="hm-greet" id="hm-greet">Hello</div>
+          <div class="hm-clock" id="hm-clock">—</div>
+          <div class="hm-date" id="hm-date"></div>
+          <div class="hm-prayer" id="o-prayer"></div>
+          <a class="hm-health-chip" href="#o-health-g" data-jump="o-health-g" title="Jump to Health"><span class="o-hsum" id="o-health-sum" role="status">Loading…</span></a>
+        </article>
+
+        <article class="card gadget g-phone" data-g="phone" data-name="Phone">
+          <div class="gh"><span class="gi"><svg class="i" viewBox="0 0 24 24" data-ic="phone"></svg></span><b>Phone</b><a class="go" href="#phone">Open</a></div>
+          <div class="g-big" id="o-batt">—</div>
+          <div class="bar batt" id="o-batt-bar"><b style="width:0"></b></div>
+          <div class="g-sub" id="o-batt-sub">Loading battery…</div>
+          <div class="g-icons">
+            <button class="ib" data-phone="wake" type="button" title="Turn the phone screen on"><svg class="i" viewBox="0 0 24 24" data-ic="sun"></svg><span>On</span></button>
+            <button class="ib" data-phone="sleep" type="button" title="Turn the phone screen off (Jarvis may stop hearing you)"><svg class="i" viewBox="0 0 24 24" data-ic="moon"></svg><span>Off</span></button>
+            <button class="ib" data-phone="reload" type="button" title="Reload the Sanad page on the phone"><svg class="i" viewBox="0 0 24 24" data-ic="refresh"></svg><span>Reload</span></button>
+            <button class="ib" data-phone="open" type="button" title="Wake the phone, open Sanad in Chrome and go fullscreen (~10 s)"><svg class="i" viewBox="0 0 24 24" data-ic="power"></svg><span>Reopen</span></button>
           </div>
-          <div class="card" id="o-sess-card" tabindex="-1">
-            <h2>AI sessions <span class="right"><button class="b sm" id="o-sess-more" style="display:none"></button></span></h2>
-            <div id="sessions"><div class="empty">Loading sessions…</div></div>
-            <div id="aiapps" class="row" style="margin-top:0.625rem"></div>
-            <div id="o-quota" class="row" style="margin-top:0.5rem"></div>
-            <div id="o-extra" class="row" style="margin-top:0.5rem"></div>
+        </article>
+
+        <article class="card gadget g-upcoming" id="o-schedule" data-g="upcoming" data-name="Upcoming">
+          <div class="gh"><span class="gi"><svg class="i" viewBox="0 0 24 24" data-ic="bell"></svg></span><b>Upcoming</b><button class="b sm danger" data-ht="cancel" data-o-action="timers" hidden>Cancel timers</button></div>
+          <div class="o-agenda" id="o-timers" role="list" aria-label="Timers"></div>
+          <div class="o-agenda" id="o-reminders" role="list" aria-label="Reminders"></div>
+        </article>
+
+        <article class="card gadget g-ai" id="o-sess-card" tabindex="-1" data-g="ai" data-name="AI sessions">
+          <div class="gh"><span class="gi"><svg class="i" viewBox="0 0 24 24" data-ic="spark"></svg></span><b>AI sessions</b><span class="g-count" id="o-ai">—</span><button class="b sm" id="o-sess-more" style="display:none">Show all</button></div>
+          <div class="g-sub" id="o-ai-sub">&nbsp;</div>
+          <div id="sessions"><div class="empty">Loading sessions…</div></div>
+          <div id="aiapps" class="row g-pills"></div>
+          <div id="o-quota" class="row g-pills"></div>
+          <div id="o-extra" class="row g-pills"></div>
+        </article>
+
+        <article class="card gadget g-quick" data-g="quick" data-name="Quick actions">
+          <div class="gh"><span class="gi"><svg class="i" viewBox="0 0 24 24" data-ic="bolt"></svg></span><b>Quick actions</b></div>
+          <div class="hm-tiles">
+            <button class="tile" id="o-cam-btn" type="button" disabled><svg class="i" viewBox="0 0 24 24" data-ic="video"></svg><b>Webcam <span class="t-state" id="o-cam">—</span></b><span id="o-cam-sub">&nbsp;</span></button>
+            <button class="tile" id="o-pcaudio" type="button" title="All PC sound (YouTube, music…) out of the phone speaker; the PC is muted meanwhile" disabled><svg class="i" viewBox="0 0 24 24" data-ic="headphones"></svg><b>PC sound on phone</b><span id="o-pcaudio-sub">Plays on the PC</span></button>
+            <button class="tile" id="o-saver" type="button" title="Show the screensaver on the phone for 15 s"><svg class="i" viewBox="0 0 24 24" data-ic="image"></svg><b>Screensaver</b><span>On the phone, 15 s</span></button>
+            <a class="tile" href="#share"><svg class="i" viewBox="0 0 24 24" data-ic="folder"></svg><b>Files</b><span>Share and Drive</span></a>
+            <a class="tile" href="#buttons"><svg class="i" viewBox="0 0 24 24" data-ic="pads"></svg><b>Buttons</b><span>The phone's panel</span></a>
+            <a class="tile" href="#brain"><svg class="i" viewBox="0 0 24 24" data-ic="brain"></svg><b>Brain</b><span>What Jarvis knows</span></a>
+            <a class="tile" href="#remote"><svg class="i" viewBox="0 0 24 24" data-ic="globe"></svg><b>Remote</b><span>This PC from afar</span></a>
+            <a class="tile" href="#prayer"><svg class="i" viewBox="0 0 24 24" data-ic="moon"></svg><b>Prayer</b><span>Times and adhan</span></a>
           </div>
-          <div class="card">
-            <h2>Activity</h2>
-            <div class="chips" id="feed-filter" role="group" aria-label="Filter activity">
-              <button class="chip on" data-f="all" aria-pressed="true" aria-controls="feed">All<span class="chip-n"></span></button>
-              <button class="chip" data-f="talk" aria-pressed="false" aria-controls="feed">Talk<span class="chip-n"></span></button>
-              <button class="chip" data-f="buttons" aria-pressed="false" aria-controls="feed">Buttons<span class="chip-n"></span></button>
-              <button class="chip" data-f="system" aria-pressed="false" aria-controls="feed">System<span class="chip-n"></span></button>
-            </div>
-            <div class="feed" id="feed" role="region" aria-label="Recent activity" tabindex="0"><div class="empty">Loading activity…</div></div>
-          </div>
-        </div>
-        <div>
-          <div class="card">
-            <h2>Quick actions</h2>
-            <div class="o-qh">Phone</div>
-            <div class="row">
-              <button class="b" data-phone="open" title="Wake the phone, open Sanad in Chrome and go fullscreen (~10 s)">Reopen Sanad</button>
-              <button class="b" data-phone="reload" title="Reload the Sanad page on the phone">Reload page</button>
-              <button class="b" data-phone="wake" title="Turn the phone screen on">Screen on</button>
-              <button class="b" data-phone="sleep" title="Turn the phone screen off (Jarvis may stop hearing you)">Screen off</button>
-            </div>
-            <div class="o-qh">Sound &amp; screen</div>
-            <div class="row">
-              <button class="b" id="o-saver" title="Show the screensaver on the phone for 15 s">Screensaver (15 s)</button>
-              <button class="b" id="o-pcaudio" title="All PC sound (YouTube, music…) out of the phone speaker; the PC is muted meanwhile" disabled>Play PC sound on phone</button>
-            </div>
-          </div>
-          <div class="card">
-            <h2>Ask Jarvis</h2>
-            <label class="o-lbl sr-only" for="o-ask">Ask Jarvis</label>
-            <div class="inputbar"><input id="o-ask" dir="auto" placeholder="e.g. open Chrome, timer 5 minutes" autocomplete="off"><button class="b primary" id="o-ask-go">Ask</button></div>
-            <div class="hint">The reply shows in Activity. Press ↑ to bring back the last one.</div>
-            <details class="o-more">
-              <summary>More: show a message on the phone, or have Jarvis say something</summary>
-              <label class="o-lbl" for="o-msg">Show on the phone</label>
-              <div class="inputbar"><input id="o-msg" dir="auto" placeholder="Short message for the phone screen" maxlength="200" autocomplete="off"><button class="b" id="o-msg-go">Show</button></div>
-              <label class="o-lbl" for="o-say">Say out loud</label>
-              <div class="inputbar"><input id="o-say" dir="auto" placeholder="Sentence for Jarvis to speak" maxlength="300" autocomplete="off"><button class="b" id="o-say-go">Say</button></div>
-            </details>
-          </div>
-        </div>
+        </article>
+
+        <article class="card gadget g-health" id="o-health-g" tabindex="-1" data-g="health" data-name="Health">
+          <div class="gh"><span class="gi"><svg class="i" viewBox="0 0 24 24" data-ic="heart"></svg></span><b>Health</b></div>
+          <dl class="health" id="health"></dl>
+        </article>
       </div>
     </section>
 
@@ -416,20 +385,191 @@
         <button class="b sm" id="b-discard">Discard</button><button class="b primary sm" id="b-save">Save to phone</button></div>
     </section>
 
-    <!-- ===================================================== voice -->
-    <section class="tab" id="tab-voice" data-sec="brain">
-      <div class="split">
-        <div class="card v-convo">
-          <h2>Conversation <span class="right v-live-head"><span id="v-cloud-slot" aria-hidden="true"></span><span class="pill" id="v-state"><i></i>Connecting…</span>
-            <span class="vr look-live" id="v-look-live" role="status" hidden>Looking at the screen</span></span></h2>
-          <div class="v-stats" id="v-stats"></div>
-          <div class="v-chat-wrap">
-            <div class="chat" id="chat" role="log" aria-label="Conversation history" tabindex="0"><div class="empty">Loading conversation…</div></div>
-            <button class="b sm v-jump" id="v-jump" hidden>New messages ↓</button>
+
+
+
+    <!-- ===================================================== Jarvis (2026-12-08, the user's Jarvis Q&A): ONE page = the
+         chat + a settings drawer (Brain · Voice · Hearing · Words). Replaces AI models, Talk, Apps & words, My commands
+         and Skills. 04-voice.js (chat), 20-models.js (header, Brain, voices), 23-jarvis.js (drawer), jarvis.css -->
+    <section class="tab" id="tab-voice">
+
+      <!-- the chat = Sanad Pocket's Jarvis chat (/pocket?embed=pc, pocket-chat.js): the same chats, look and models on
+           the PC and the phone, "Hey Jarvis" talks included (user, 2026-12-08: "make the chat like Claude, the same from
+           the phone, so I can see the old chats from my phone and PC") -->
+      <div class="jv-frame jv-pocket">
+        <iframe id="jv-frame" src="/pocket?embed=pc#jarvis" title="Jarvis chats"></iframe>
+      </div>
+
+    </section>
+
+    <!-- ===================================================== Jarvis → Settings (2026-12-08, user: "put the settings page
+         like a whole panel [Phone | Webcam] so it will be separate"): his brain, voice, hearing and word fixes. Was the
+         ⚙ drawer of the chat page. 23-jarvis.js (sections), 20-models.js / 04-voice.js / 06-apps.js fill the cards. -->
+    <section class="tab" id="tab-jsettings">
+      <div class="jv-frame jv-setframe">
+        <nav class="jv-side" id="jv-pane" aria-label="Settings sections">
+          <p class="jv-side-head">Settings</p>
+          <button type="button" data-v="brain"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6.5" r="2"/><circle cx="17.5" cy="5" r="2"/><circle cx="12" cy="12.5" r="2.3"/><circle cx="5.5" cy="18" r="2"/><circle cx="18" cy="17.5" r="2"/><path d="M7.6 7.6l2.8 3.3M15.9 6.3l-2.6 4.4M7.3 16.9l3-3M15.9 16.6l-2.4-2.6"/></svg><span><b>Brain</b><small>Models, Gemini Live</small></span></button>
+          <button type="button" data-v="voice"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg><span><b>Voice</b><small>Sound, speed, loudness</small></span></button>
+          <button type="button" data-v="hearing"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span><b>Hearing</b><small>Mic, listening, typing</small></span></button>
+          <button type="button" data-v="words"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg><span><b>Words</b><small>Fix what he mishears</small></span></button>
+          <button type="button" data-v="chats"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4z"/></svg><span><b>Chats</b><small>History and retention</small></span></button>
+        </nav>
+        <div class="jv-main" id="jv-set" data-pane="brain"><div class="jv-col">
+        <div class="jv-pane" data-pane="brain">
+          <header class="jv-ptitle"><h2>Brain</h2><p>What he thinks, talks and sees with.</p></header>
+          <!-- Simple (2026-12-09, user: settings "better and more easy"): the three choices on one card; the rest folds into Advanced -->
+          <article class="card am-now am-talk">
+            <div class="am-now-row">
+              <span class="am-tile" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></span>
+              <div class="am-now-main"><div class="am-faint">Thinks with</div><div class="am-now-name" id="am-now-name">—</div><div class="am-muted" id="am-now-where"></div></div>
+              <dl class="am-stats" id="am-stats"></dl>
+              <div class="am-now-acts">
+                <span class="v-live-head jv-live"><span id="v-cloud-slot" aria-hidden="true"></span><span class="pill" id="v-state"><i></i>Connecting…</span>             <span class="vr look-live" id="v-look-live" role="status" hidden>Looking at the screen</span></span>
+                <button class="b" type="button" id="am-hear">Hear him</button>
+                <div class="am-menu-wrap"><button class="b primary" type="button" id="am-switch" aria-haspopup="true" aria-expanded="false">Switch ▾</button><div class="am-menu" id="am-menu" role="menu" hidden></div></div>
+              </div>
+            </div>
+            <div class="am-status" id="am-status" role="status"></div>
+            <div class="jv-now"><span class="pill" id="v-brain"><i></i>—</span><div class="v-now" id="v-brain-now">—</div></div>
+
+            <div class="jv-sub">
+              <div class="am-cardhead">
+                <div class="am-grow"><h3>Talks with</h3><div class="am-muted" id="am-talk-note">—</div></div>
+                <div class="seg" id="am-talk" aria-label="Jarvis talks with"><button type="button" data-v="sanad">Sanad voice</button><button type="button" data-v="gemini">Gemini Live</button></div></div>
+              <div class="am-talk-more" id="am-talk-more" hidden>
+                <div class="field"><label for="am-gmodel">Gemini Live model</label><select id="am-gmodel"></select></div>
+                <p class="hint">Gemini hears you itself and answers in its own voice (Arabic too), with all of Jarvis's tools. “Hey Jarvis” and quick commands stay instant and local. What you say goes to Google. If Gemini fails, the backups (Advanced) and Kokoro answer.</p>
+              </div>
+              <div class="am-call" id="am-call-row" hidden><button class="b sm primary" type="button" id="am-call">Start a live call</button>
+                <span class="am-faint">Or say “Hey Jarvis, live”: then just talk, no “Hey Jarvis”, until you say bye.</span></div>
+              <p class="hint" id="am-talk-key" hidden>Needs a Gemini key (free at aistudio.google.com): <a href="#setup">Home → Setup → Gemini Live voice</a>.</p>
+            </div>
+
+            <div class="jv-sub">
+              <h3>Sees the screen with</h3>
+              <div class="seg" id="v-vision" aria-label="Sees the screen with"><button data-v="local">Local (free)</button><button data-v="claude">Claude</button><button data-v="codex">Codex</button></div>
+              <p class="hint">Only when you ask (“explain the top right of my screen”): one screenshot, deleted after. Local = the model in Bionic, free and private, ~1-2 s, less detail. Claude ~1-3 s, most detail. Codex ~8 s. If the pick fails or is out of limit, the next one answers (local → Claude → Codex).</p>
+            </div>
+          </article>
+
+          <details class="jv-adv" id="am-adv">
+            <summary>Advanced: backups, local model, API keys</summary>
+            <div class="jv-adv-body">
+          <div class="am-sec"><h3>Who answers <span class="am-faint">#1 first, then the next if it can't; Claude Haiku last</span></h3>
+            <button class="b sm primary" type="button" id="am-add-btn">+ Add an API</button></div>
+          <article class="card am-add" id="am-add" hidden>
+            <div class="am-cardhead"><h3 class="am-grow">Add an API</h3><button class="b sm" type="button" id="am-add-close">Close</button></div>
+            <p class="hint">Choose the service, paste its key and pick a model. It joins the end of Jarvis's list as a backup; press <b>Use</b> on it to make it answer first.</p>
+            <div class="am-form">
+              <label class="am-f"><span>Service</span><select id="am-service"></select></label>
+              <label class="am-f"><span>API key</span><input id="am-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste the API key"></label>
+              <label class="am-f"><span>Model</span><input id="am-model" list="am-model-list" spellcheck="false" placeholder="Model name, or press Load models"><datalist id="am-model-list"></datalist></label>
+              <label class="am-f" id="am-url-f"><span>Address</span><input id="am-url" spellcheck="false" placeholder="https://…/v1"></label>
+            </div>
+            <div class="am-formfoot"><span class="am-msg" id="am-msg" role="status"></span>
+              <button class="b" type="button" id="am-load">Load models</button><button class="b" type="button" id="am-test">Test</button><button class="b primary" type="button" id="am-save">Add</button></div>
+          </article>
+          <article class="card am-chain"><div id="am-chain"></div></article>
+          <div class="am-sec"><h3>All models <span class="am-faint" id="am-all-n"></span></h3></div>
+          <div class="am-grid" id="am-all"></div>
+
+          <!-- ONE local-model card (was 2: "Local model" scan + "Jarvis's local model (Bionic)") -->
+          <article class="card am-local">
+            <div class="am-cardhead"><span class="am-tile sm" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></span>
+              <div class="am-grow"><h3>Local model <span class="v-tag" id="v-gemma-state"></span></h3><div class="am-muted">Runs on this PC: free, private, works offline.</div></div></div>
+            <div id="v-gemma">
+              <div class="field"><label for="v-lmodel">Model in Bionic</label><select id="v-lmodel" aria-describedby="v-lmodel-hint" disabled><option value="">Loading models…</option></select></div>
+              <div class="row"><span class="hint" id="v-lmodel-hint" role="status"></span><button class="b sm" id="v-lmodel-refresh" hidden>Refresh models</button></div>
+              <div class="field"><label>Free the GPU after</label><div class="seg" id="v-unload"><button data-v="5">5 min</button><button data-v="10">10 min</button><button data-v="30">30 min</button><button data-v="0">Never</button></div></div>
+              <div class="row" style="margin-top:0.25rem"><button class="b sm" id="v-brain-load" disabled>Load now</button><button class="b sm" id="v-brain-unload" disabled>Unload now</button></div>
+            </div>
+            <div class="am-sublbl"><span class="lbl am-grow">Model apps found on this PC (Bionic, Ollama, LM Studio…)</span><button class="b sm" type="button" id="am-scan">Scan again</button></div>
+            <div class="am-found" id="am-found"><p class="hint">Looking for model apps on this PC…</p></div>
+            <div class="inputbar"><input id="am-extra" spellcheck="false" placeholder="Another address, e.g. 192.168.1.40:11434" aria-label="Another model app address"><button class="b" type="button" id="am-find">Find</button></div>
+            <details class="v-more"><summary>How the local model works</summary>
+              <p>The bigger the model, the more GPU memory it takes (Qwen3.5 4B ~3.5 GB). Unloaded, the first question takes ~6 s longer (it starts loading the moment you say “Hey Jarvis”).</p>
+              <p>Bionic closed: the hub starts it hidden (tray only, ~12 s); until then the next model in the list answers.</p>
+              <p>Simple commands (open, volume, press, type, timers, reminders, soundboard) are instant and need no brain.</p></details>
+          </article>
+
+          <article class="card am-settings">
+            <h2>Cloud models</h2>
+            <div class="v-sub" id="v-groq">
+              <div class="field"><label>Groq model <span class="v-tag" id="v-groq-state"></span></label><div class="seg" id="v-gmodel"><button data-v="openai/gpt-oss-120b">GPT-OSS 120B</button><button data-v="qwen/qwen3.8-27b">Qwen 3.8 27B</button><button data-v="openai/gpt-oss-20b">GPT-OSS 20B</button></div></div>
+              <details class="v-more"><summary>How Groq works</summary>
+                <p>Groq runs the model in the cloud: ~1 s per answer and no GPU use here. What you say (and what Jarvis remembers about you) goes to Groq's servers. Screenshots don't: “Sees the screen with” still decides that.</p>
+                <p>The free plan allows 8,000 tokens a minute per model, and one question uses ~4,000-9,000. When the picked model is out for the minute, the other Groq models answer, then the local model if Bionic is open, else Claude.</p>
+                <p>The key is in <code>sanad/groq.key</code> on this PC (never in git, never shown here).</p></details>
+            </div>
+            <div class="field"><label>Claude model <span class="v-tag" id="v-cmodel-tag"></span></label><div class="seg" id="v-cmodel"><button data-v="sonnet">Sonnet</button><button data-v="haiku">Haiku</button><button data-v="opus">Opus</button></div></div>
+          </article>
+            </div>
+          </details>
+        </div>
+
+        <div class="jv-pane" data-pane="chats">
+          <header class="jv-ptitle"><h2>Chats</h2><p>Manage saved conversations on the PC and in Sanad Pocket.</p></header>
+          <article class="card" id="v-chats-card">
+            <h2>Chat history</h2>
+            <div class="field"><label>Delete chats not used for</label><div class="seg" id="v-chatdays"><button type="button" data-v="0">Never</button><button type="button" data-v="1">1 day</button><button type="button" data-v="7">1 week</button><button type="button" data-v="30">30 days</button><button type="button" data-v="90">90 days</button><button type="button" data-v="365">1 year</button></div></div>
+            <p class="hint">Our chats on the PC and in Sanad Pocket. A chat goes (with its photos) once nobody opened or wrote in it for that long. Checked every hour; the chat I'm answering is kept.</p>
+          </article>
+        </div>
+
+        <div class="jv-pane" data-pane="voice">
+          <header class="jv-ptitle"><h2>Voice</h2><p>How he sounds, where and how loud.</p></header>
+<div class="card">
+            <h2>Voice output</h2>
+            <div class="field"><label>Speak from</label><div class="seg" id="v-speaker"><button data-v="pc">PC</button><button data-v="phone">Phone</button></div></div>
+            <div class="field" id="v-speed-f"><label>Speaking speed</label><div class="row"><input type="range" id="v-speed" min="0.7" max="1.3" step="0.05"><b id="v-speed-val" class="v-pct"></b></div></div>
+            <div class="field" id="v-dev-f"><label>PC output device</label><select id="v-device"></select></div>
+            <div class="field" id="v-vol-f"><label>Loudness on PC <span class="v-tag"></span></label><div class="row"><input type="range" id="v-volume" min="25" max="400" step="25"><b id="v-vol-val" class="v-pct"></b></div></div>
+            <div class="field" id="v-volp-f"><label>Loudness on phone <span class="v-tag"></span></label><div class="row"><input type="range" id="v-volume-phone" min="25" max="400" step="25"><b id="v-volp-val" class="v-pct"></b></div></div>
+            <div class="row" style="margin-top:0.625rem"><button class="b" id="v-test">Play a test</button><span class="muted" id="v-test-note" style="font-size:0.78125rem"></span></div>
+            <div class="inputbar" style="margin-top:0.625rem"><input id="v-say" placeholder="Make Jarvis say…" autocomplete="off"><button class="b" id="v-say-go">Say</button></div>
           </div>
-          <div class="inputbar"><input id="v-ask" dir="auto" placeholder="Type to Jarvis…" aria-label="Message to Jarvis" title="Press Up in an empty field to recall the last message" autocomplete="off" disabled><button class="b primary" id="v-ask-go" disabled>Send</button></div>
-          <div class="chips v-examples" id="v-examples"></div>
-          <details class="o-more v-say-fold" id="v-say-fold">
+          <!-- one "His voice" picker (2026-12-09): Kokoro voices with Talks with = Sanad voice, Gemini's with Gemini Live (20-models.js amGemini) -->
+          <div class="am-sec"><h3>His voice <span class="am-faint" id="am-voice-for" hidden>(Gemini Live voice)</span> <span class="am-faint" id="am-voices-n"></span><span class="am-faint" id="am-gvoices-n" hidden></span></h3></div>
+          <div class="am-grid am-voices" id="am-voices"></div>
+          <div class="am-grid am-voices" id="am-gvoices" hidden></div>
+<div class="card">
+            <h2>Answers on the phone</h2>
+            <div class="field"><label>Show replies</label><div class="seg" id="v-reply"><button data-v="big">Big, full screen</button><button data-v="line">Small line</button></div></div>
+          </div>
+        </div>
+
+        <div class="jv-pane" data-pane="hearing">
+          <header class="jv-ptitle"><h2>Hearing</h2><p>Listening, microphone, typing.</p></header>
+<div class="card">
+            <h2>Listening</h2>
+            <div class="row"><label class="switch"><input type="checkbox" id="v-on"><span></span></label><span>Listen for “Hey Jarvis”</span></div>
+            <div class="row"><label class="switch"><input type="checkbox" id="v-chime"><span></span></label><span>Soft chime when he hears “Hey Jarvis”</span></div>
+            <div class="v-mic" id="v-mic"><span class="dotc"></span><span>—</span></div>
+            <div class="hint">Off = nothing is written down (same as tapping the Cloud on the phone).</div>
+          </div>
+<div class="card">
+            <h2>Microphone</h2>
+            <div class="field"><label for="v-mic-pick">Jarvis listens with</label><select id="v-mic-pick"></select></div>
+            <div class="field"><label>What he hears now</label><div class="row"><div class="v-meter" aria-hidden="true"><i id="v-mic-bar"></i></div><b id="v-mic-lvl" class="v-pct"></b></div></div>
+            <div class="hint" id="v-mic-note" role="status"></div>
+          </div>
+<div class="card">
+            <h2>Typing mode <span class="right"><button class="b sm primary" id="v-dict">Start typing</button></span></h2>
+            <div class="dictlive" id="v-dict-live"></div>
+            <div class="field"><label>Language</label><div class="seg" id="v-dict-lang"><button data-v="en">English</button><button data-v="ar">العربية</button><button data-v="auto">Auto (English / Arabic)</button></div></div>
+            <div class="field"><label>Stops by itself after</label><div class="seg" id="v-dict-timeout"><button data-v="5">5 min quiet</button><button data-v="10">10 min</button><button data-v="30">30 min</button><button data-v="0">Never (only “stop”)</button></div></div>
+            <details class="v-more v-typing-fold"><summary>Typing commands</summary>
+            <dl class="says v-typing-says">
+              <dt>Start</dt><dd>Click into any text box, then say <b>“type”</b>. <b>“type hello world”</b> starts with that text; <b>“type in Arabic”</b> types Arabic until “stop” (the next “type” is back to the language above).</dd>
+              <dt>While typing</dt><dd><b>“new line”</b> = Enter · <b>“new paragraph”</b> · <b>“scratch that”</b> deletes the last phrase · <b>“stop”</b></dd>
+              <dt>Commands</dt><dd><b>“Jarvis, open Chrome”</b> ends typing and runs the command.</dd>
+              <dt>Keys only</dt><dd><b>“press enter”</b> · <b>“press control c”</b> · <b>“press alt tab”</b></dd>
+            </dl>
+            </details>
+          </div>
+          <div class="card">
+            <details class="o-more v-say-fold" id="v-say-fold">
             <summary>What you can say after “Hey Jarvis” (click one to try it)</summary>
             <dl class="says" id="v-says">
               <dt>Apps</dt><dd><q>open Chrome</q><q>open downloads</q><q>open WhatsApp</q><q>close Discord</q></dd>
@@ -446,335 +586,29 @@
               <dt>Night</dt><dd><q>good night</q><q>good morning</q></dd>
               <dt>Again</dt><dd><q>repeat that</q><q>I can't hear you</q></dd>
             </dl>
-            <div class="hint">Clicking one really runs it on the PC. Jarvis keeps mishearing a word? Click <b>Fix</b> next to it in the conversation, or add it in <a href="#apps">Apps &amp; words</a>. Your own phrases: <a href="#cmds">My commands</a>.</div>
+            <div class="hint">Clicking one sends it to Jarvis: it really runs on the PC.</div>
           </details>
-        </div>
-        <div class="v-side">
-          <div class="seg v-sec" id="v-sec" role="tablist" aria-label="Jarvis settings"><button type="button" data-v="brain">Brain</button><button type="button" data-v="voice">Voice &amp; typing</button><button type="button" data-v="memory">Memory<i id="vs-memory"></i></button></div>
-
-          <div class="vpane" data-sec="brain">
-          <div class="card">
-            <h2>Listening</h2>
-            <div class="row"><label class="switch"><input type="checkbox" id="v-on"><span></span></label><span>Listen for “Hey Jarvis”</span></div>
-            <div class="row"><label class="switch"><input type="checkbox" id="v-chime"><span></span></label><span>Soft chime when he hears “Hey Jarvis”</span></div>
-            <div class="v-mic" id="v-mic"><span class="dotc"></span><span>—</span></div>
-            <div class="hint">Uses the microphone picked under Voice. Off = the mic stays connected but nothing is transcribed (same as tapping the Cloud on the phone).</div>
-          </div>
-          <div class="card">
-            <h2>Brain <span class="right"><span class="pill" id="v-brain"><i></i>—</span></span></h2>
-            <div class="v-now" id="v-brain-now">—</div>
-            <div class="field"><label>Thinks with</label><div class="seg" id="v-engine"><button data-v="claude">Claude (fast, cloud)</button><button data-v="gemma">Local (free, on this PC)</button><button data-v="groq">Groq (fast, free cloud)</button></div></div>
-            <details class="v-sub"><summary>Custom AI providers</summary>
-              <p>Use a server that supports OpenAI chat completions, streaming and tool calls. The selected server receives your questions and relevant memory.</p>
-              <label>Provider <select id="provider-pick"><option value="">Add a provider</option></select></label>
-              <div class="field"><label for="provider-name">Name</label><input id="provider-name" maxlength="80" placeholder="My local server"></div>
-              <div class="field"><label for="provider-url">API base URL</label><input id="provider-url" placeholder="http://localhost:11434/v1" spellcheck="false"></div>
-              <div class="field"><label for="provider-model">Model ID</label><input id="provider-model" spellcheck="false"></div>
-              <div class="field"><label for="provider-key">API key</label><input id="provider-key" type="password" autocomplete="new-password" placeholder="Optional for local servers"></div>
-              <label><input type="checkbox" id="provider-clear"> Use without a key</label>
-              <div class="row"><button class="b primary" id="provider-save">Save provider</button><button class="b" id="provider-test" disabled>Test saved provider</button>
-              <button class="b danger" id="provider-remove" disabled>Remove</button></div><span role="status" id="provider-msg"></span>
-            </details>
-            <div class="v-sub" id="v-groq">
-              <div class="lbl">Groq <span class="v-tag" id="v-groq-state"></span></div>
-              <div class="field"><label>Model</label><div class="seg" id="v-gmodel"><button data-v="openai/gpt-oss-120b">GPT-OSS 120B</button><button data-v="qwen/qwen3.8-27b">Qwen 3.8 27B</button><button data-v="openai/gpt-oss-20b">GPT-OSS 20B</button></div></div>
-              <details class="v-more"><summary>How Groq works</summary>
-                <p>Groq runs the model in the cloud: ~1 s per answer and no GPU use here. What you say (and what Jarvis remembers about you) goes to Groq's servers. Screenshots don't: the screen setting below still decides that.</p>
-                <p>The free plan allows 8,000 tokens a minute per model, and one question uses ~4,000-9,000. When the picked model is out for the minute, the other Groq models answer, then the local model if Bionic is open, else Claude.</p>
-                <p>The key is in <code>sanad/groq.key</code> on this PC (never in git, never shown here).</p></details>
-            </div>
-            <div class="field"><label>Claude model <span class="v-tag" id="v-cmodel-tag"></span></label><div class="seg" id="v-cmodel"><button data-v="sonnet">Sonnet</button><button data-v="haiku">Haiku</button><button data-v="opus">Opus</button></div></div>
-            <div class="field"><label>Sees the screen with</label><div class="seg" id="v-vision"><button data-v="local">Local (free)</button><button data-v="claude">Claude</button><button data-v="codex">Codex</button></div></div>
-            <p class="hint" style="margin-top:-0.25rem">Only when you ask (“explain the top right of my screen”): one screenshot, deleted after. Local = the model in Bionic, free and private, ~1-2 s, less detail. Claude ~1-3 s, most detail. Codex ~8 s. If the pick fails or is out of limit, the next one answers (local → Claude → Codex).</p>
-            <div class="v-sub" id="v-gemma">
-              <div class="lbl">Local model in Bionic <span class="v-tag" id="v-gemma-state"></span></div>
-              <div class="field"><label for="v-lmodel">Model</label><select id="v-lmodel" aria-describedby="v-lmodel-hint" disabled><option value="">Loading models…</option></select></div>
-              <div class="row"><span class="hint" id="v-lmodel-hint" role="status"></span><button class="b sm" id="v-lmodel-refresh" hidden>Refresh models</button></div>
-              <div class="field"><label>Free the GPU after</label><div class="seg" id="v-unload"><button data-v="5">5 min</button><button data-v="10">10 min</button><button data-v="30">30 min</button><button data-v="0">Never</button></div></div>
-              <div class="row" style="margin-top:0.25rem"><button class="b sm" id="v-brain-load" disabled>Load now</button><button class="b sm" id="v-brain-unload" disabled>Unload now</button></div>
-              <details class="v-more"><summary>How the local model works</summary>
-                <p>The bigger the model, the more GPU memory it takes (Qwen3.5 4B ~3.5 GB). Unloaded, the first question takes ~6 s longer (it starts loading the moment you say “Hey Jarvis”).</p>
-                <p>Bionic closed: the hub starts it hidden (tray only, ~12 s); until then the Claude model above answers.</p>
-                <p>Simple commands (open, volume, press, type, timers, reminders, soundboard) are instant and need no brain.</p></details>
-            </div>
-          </div>
-          </div>
-
-          <div class="vpane" data-sec="voice">
-          <div class="card">
-            <h2>Microphone</h2>
-            <div class="field"><label for="v-mic-pick">Jarvis listens with</label><select id="v-mic-pick"></select></div>
-            <div class="field"><label>What he hears now</label><div class="row"><div class="v-meter" aria-hidden="true"><i id="v-mic-bar"></i></div><b id="v-mic-lvl" class="v-pct"></b></div></div>
-            <div class="hint" id="v-mic-note" role="status"></div>
-            <details class="v-more"><summary>Tips</summary>
-              <p>Every microphone Windows has turned on is listed, plus the phone's. Switching is instant: speak and watch the bar. “Hey Jarvis” and typing mode use only the mic picked here.</p>
-              <p>Pick your real mic rather than a virtual cable (CABLE Output carries Safi's sound and the soundboard). A mic plugged in later shows up after a hub restart.</p>
-              <p>With speakers (no headphones) Jarvis may hear his own voice on a PC mic; the phone mic cancels its own speaker's echo.</p></details>
-          </div>
-          <div class="card">
-            <h2>Voice output</h2>
-            <div class="field"><label>Speak from</label><div class="seg" id="v-speaker"><button data-v="pc">PC</button><button data-v="phone">Phone</button></div></div>
-            <div class="field"><label for="v-tts-voice">Voice</label><select id="v-tts-voice" aria-describedby="v-voices-note" disabled><option>Loading voices…</option></select></div>
-            <div class="row" id="v-voices-status" hidden><span class="hint" id="v-voices-note" role="status"></span><button class="b sm" id="v-voices-retry">Retry voices</button></div>
-            <div class="field" id="v-speed-f"><label>Speaking speed</label><div class="row"><input type="range" id="v-speed" min="0.7" max="1.3" step="0.05"><b id="v-speed-val" class="v-pct"></b></div></div>
-            <div class="field" id="v-dev-f"><label>PC output device</label><select id="v-device"></select></div>
-            <div class="field" id="v-vol-f"><label>Loudness on PC <span class="v-tag"></span></label><div class="row"><input type="range" id="v-volume" min="25" max="400" step="25"><b id="v-vol-val" class="v-pct"></b></div></div>
-            <div class="field" id="v-volp-f"><label>Loudness on phone <span class="v-tag"></span></label><div class="row"><input type="range" id="v-volume-phone" min="25" max="400" step="25"><b id="v-volp-val" class="v-pct"></b></div></div>
-            <div class="row" style="margin-top:0.625rem"><button class="b" id="v-test">Play a test</button><span class="muted" id="v-test-note" style="font-size:0.78125rem"></span></div>
-            <div class="inputbar" style="margin-top:0.625rem"><input id="v-say" placeholder="Make Jarvis say…" autocomplete="off"><button class="b" id="v-say-go">Say</button></div>
-            <details class="v-more"><summary>Tips</summary>
-              <p>Saved automatically; picking a voice plays a sample. Kokoro voices sound natural (British ones fit Jarvis); “Old voice” is the robotic Piper one.</p>
-              <p>100% = normal level. Headphones: pick the device they're plugged into. “Windows default” follows the taskbar sound icon.</p>
-              <p>Ending a sentence with “…, phone” plays just that answer on the phone.</p></details>
-          </div>
-          <div class="card">
-            <h2>Answers on the phone</h2>
-            <div class="field"><label>Show replies</label><div class="seg" id="v-reply"><button data-v="big">Big, full screen</button><button data-v="line">Small line</button></div></div>
-            <div class="hint">Big: the answer fills the screen for a few seconds (longer answers stay longer). Tap it to close.</div>
-          </div>
-          </div>
-
-          <div class="vpane" data-sec="memory">
-          <div class="card">
-            <h2>Memory <span class="right muted" id="v-mem-n" style="font-size:0.75rem"></span></h2>
-            <div class="hint" style="margin:0 0 0.625rem">Things Jarvis keeps in mind (projects, skills and rules too: <a href="#brain">open the Brain</a>). Say <b>“Hey Jarvis, remember that …”</b>, <b>“what do you remember”</b> or <b>“forget that …”</b>, or edit them here.</div>
-            <div id="v-learned" class="memlist" style="margin-bottom:0.625rem"></div>
-            <div class="memlist" id="v-mem"><div class="empty v-list-note">Loading saved facts…</div></div>
-            <div class="inputbar" style="margin-top:0.625rem"><input id="v-mem-add" aria-label="Fact to remember" maxlength="240" placeholder="e.g. The user prefers short answers" autocomplete="off"><button class="b" id="v-mem-go">Add</button></div>
-            <div class="row v-mem-status"><span class="hint" id="v-mem-note" role="status"></span><button class="b sm" id="v-mem-retry" hidden>Retry</button></div>
-          </div>
-          <div class="card">
-            <h2>Learning by himself</h2>
-            <div class="field"><label>New facts from your talks</label><div class="seg" id="v-learn"><button data-v="off">Off</button><button data-v="ask">Ask me first</button><button data-v="auto">Keep without asking</button></div></div>
-            <details class="v-more"><summary>How it works</summary>
-              <p>After you talk with him, Jarvis picks out lasting facts about you (when he's idle; the local model only if it's loaded and the GPU isn't busy, else Claude Haiku).</p>
-              <p><b>Ask me first</b>: Keep / Skip on the phone or in the Memory list above.</p>
-              <p>Say “learn on your own”, “ask me first”, “stop learning”, “what did you learn”, “keep what you learned”.</p></details>
-          </div>
-          </div>
-
-          <div class="vpane" data-sec="voice">
-          <div class="card">
-            <h2>Typing mode <span class="right"><button class="b sm primary" id="v-dict">Start typing</button></span></h2>
-            <div class="dictlive" id="v-dict-live"></div>
-            <div class="field"><label>Language</label><div class="seg" id="v-dict-lang"><button data-v="en">English</button><button data-v="ar">العربية</button><button data-v="auto">Auto (English / Arabic)</button></div></div>
-            <div class="field"><label>Stops by itself after</label><div class="seg" id="v-dict-timeout"><button data-v="5">5 min quiet</button><button data-v="10">10 min</button><button data-v="30">30 min</button><button data-v="0">Never (only “stop”)</button></div></div>
-            <dl class="says v-typing-says">
-              <dt>Start</dt><dd>Click into any text box, then say <b>“type”</b>. <b>“type hello world”</b> starts with that text; <b>“type in Arabic”</b> types Arabic until “stop” (the next “type” is back to the language above).</dd>
-              <dt>While typing</dt><dd><b>“new line”</b> = Enter · <b>“new paragraph”</b> · <b>“scratch that”</b> deletes the last phrase · <b>“stop”</b></dd>
-              <dt>Commands</dt><dd><b>“Jarvis, open Chrome”</b> ends typing and runs the command.</dd>
-              <dt>Keys only</dt><dd><b>“press enter”</b> · <b>“press control c”</b> · <b>“press alt tab”</b></dd>
-            </dl>
-          </div>
-          </div>
-
-        </div>
-      </div>
-    </section>
-
-    <!-- ===================================================== apps & words -->
-    <section class="tab" id="tab-apps">
-      <div class="split">
-        <div>
-          <div class="card">
-            <h2>Try a phrase</h2>
-            <div class="inputbar"><input id="a-try" aria-label="Phrase to check" placeholder="e.g. open Photoshop" autocomplete="off" spellcheck="false"><button class="b" id="a-try-go" disabled>Run it</button></div>
-            <div class="hint">The preview uses saved settings. Run it sends the phrase to Jarvis.</div>
-            <div class="match" id="a-match" aria-live="polite"></div>
-            <div class="chips ax-ex" id="a-try-ex"></div>
-          </div>
-          <div class="card">
-            <h2>Apps on this PC <span class="right">
-              <button class="b sm" id="a-rescan" title="Read the Start menu again (after installing something)">Rescan</button></span></h2>
-            <div class="ax-tools">
-              <div class="ax-q"><input id="a-q" placeholder="Search apps or nicknames…" autocomplete="off" spellcheck="false" aria-label="Search apps or nicknames"><button class="b icon" id="a-q-x" aria-label="Clear search" title="Clear (Esc)" hidden><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-              <div class="seg" id="a-filter" role="group" aria-label="Filter apps"><button data-v="all" aria-pressed="true">All <i></i></button><button data-v="known" aria-pressed="false">Known <i></i></button><button data-v="skip" aria-pressed="false">Skipped <i></i></button><button data-v="hid" aria-pressed="false">Hidden <i></i></button></div>
-            </div>
-            <div class="ax-list-status muted" id="a-list-status" role="status">Loading apps…</div>
-            <div class="applist" id="a-list"></div>
-            <div class="empty" id="a-empty" hidden></div>
-            <div class="hint ax-legend"><span><span class="dotc ok"></span> <b>Known</b> is in Jarvis’s app vocabulary.</span>
-              <span><span class="dotc"></span> <b>Skipped</b> is excluded automatically.</span>
-              <span><span class="dotc warn"></span> <b>Hidden</b> is excluded by you. Jarvis may still open it by name.</span></div>
           </div>
         </div>
-        <div>
-          <div class="card">
-            <h2>Nicknames <span class="right muted" id="a-alias-n" style="font-size:0.75rem"></span></h2>
-            <div class="hint" style="margin:0 0 0.625rem">Your own name for an app. Say “Hey Jarvis, open <b>the editor</b>” and it opens DaVinci Resolve.</div>
-            <div class="pairs" id="a-alias"></div>
-            <div class="row" style="margin-top:0.625rem"><button class="b sm" id="a-alias-add"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add nickname</button></div>
-          </div>
-          <div class="card">
+
+        <div class="jv-pane jv-words" data-pane="words">
+          <header class="jv-ptitle"><h2>Words</h2><p>Words he keeps mishearing.</p></header>
+<div class="card">
             <h2>Fix misheard words <span class="right muted" id="a-fix-n" style="font-size:0.75rem"></span></h2>
-            <div class="hint" style="margin:0 0 0.625rem">Enter what Whisper heard and what you meant. Leave the replacement blank to remove the word when you save.</div>
+            <div class="hint" style="margin:0 0 0.625rem">What he heard → what you meant. Or press <b>Fix</b> on a line in the chat.</div>
             <div class="pairs" id="a-fix"></div>
             <div class="row ax-fix-actions"><button class="b sm" id="a-fix-add"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add fix</button>
               <button class="b sm primary" id="a-fix-save" disabled>Save fixes</button><span class="muted ax-list-status" id="a-fix-status" role="status"></span></div>
             <div class="muted" style="font-size:0.75rem;margin-top:0.75rem">Pick a recent phrase to add a fix</div>
             <div class="chips" id="a-heard" style="margin-top:0.375rem"></div>
           </div>
-          <div class="card">
-            <h2>Extra words <span class="right muted" id="a-words-n" style="font-size:0.75rem"></span></h2>
-            <textarea id="a-words" aria-label="Extra words for Whisper" placeholder="People, projects, games…"></textarea>
-            <div class="hint">Separate names with commas or new lines. Extra words get first priority in Whisper’s vocabulary.</div>
-          </div>
-          <div class="card">
-            <h2>Whisper's vocabulary <span class="right muted" id="a-tok" style="font-size:0.75rem"></span></h2>
-            <div class="bar"><b id="a-tok-bar" style="width:0"></b></div>
-            <div class="prompt" id="a-prompt"></div>
-            <div class="hint" id="a-web"></div>
-          </div>
         </div>
-      </div>
-      <datalist id="a-targets"></datalist>
-    </section>
-
-    <!-- ===================================================== my commands -->
-    <section class="tab" id="tab-cmds">
-      <input id="cm-search" class="detail-search" type="search" dir="auto" aria-label="Search commands" placeholder="Search commands or phrases">
-      <div class="split">
-        <div>
-          <div class="card">
-            <h2>My commands <span class="cnt" id="cm-count"></span><span class="right">
-              <button class="b sm" id="cm-ex" title="Add a ready-made example to edit" disabled>Example</button>
-              <button class="b sm primary" id="cm-add" disabled><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add command</button></span></h2>
-            <div class="cmlist" id="cm-list"><div class="empty">Loading…</div></div>
-            <div class="hint">Say “Hey Jarvis” followed by a phrase from an enabled command. Select a phrase below a command's name to check how it matches.</div>
-          </div>
-          <div class="card">
-            <h2><label for="cm-try">Try a phrase</label></h2>
-            <div class="hint cm-try-hint" id="cm-try-hint">Checks saved phrases without running anything.</div>
-            <div class="inputbar"><input id="cm-try" placeholder="Type what you'd say…" aria-describedby="cm-try-hint" autocomplete="off" spellcheck="false"></div>
-            <div class="match" id="cm-try-out" aria-live="polite"></div>
-          </div>
-        </div>
-        <div class="card cmed" id="cm-ed"><h2>Command editor</h2><div class="empty">Select Edit or add a command to get started.</div></div>
+        </div></div>
       </div>
     </section>
 
     <!-- ===================================================== prayer times -->
-    <section class="tab" id="tab-prayer">
-      <div class="split">
-        <div class="card">
-          <h2>Today <button class="b sm" type="button" id="pr-refresh" aria-label="Refresh prayer times">Refresh</button></h2>
-          <div class="muted pr-dates" id="pr-dates" hidden><span id="pr-greg"></span><span id="pr-hijri" dir="rtl" lang="ar"></span></div>
-          <div class="hint pr-load-state" id="pr-load-state" role="status">Loading prayer times…</div>
-          <div class="pr-hero" id="pr-hero" hidden>
-            <div class="pr-hl">
-              <div class="pr-kick" id="pr-kick">Next prayer</div>
-              <div class="pr-nm"><b id="pr-nname"></b><span id="pr-nar" dir="rtl" lang="ar"></span></div>
-              <div class="muted" id="pr-nat"></div>
-            </div>
-            <div class="pr-cd"><b id="pr-cd"></b><span class="muted" id="pr-left">left</span></div>
-            <div class="pr-bar" id="pr-bar" aria-hidden="true" title="Time between the last prayer and the next"><i id="pr-prog"></i></div>
-          </div>
-          <div id="pr-list" class="ptimes"></div>
-          <div class="hint" id="pr-next" hidden></div>
-          <div class="row pr-actions">
-            <button class="b primary" id="pr-test" disabled>Send test alert</button>
-            <button class="b" id="pr-stop">Close alert</button>
-          </div>
-          <div class="hint" id="pr-testhint"></div>
-          <div class="hint"><span id="pr-method">Umm al-Qura method · Isha follows Maghrib by 90 min (2 hours in Ramadan).</span> Times are calculated offline. Ask Jarvis “when is Maghrib?” or “prayer times today”.</div>
-        </div>
-        <div>
-          <div class="card">
-            <h2 id="pr-alerts-title">Alerts</h2>
-            <fieldset class="pr-fields" aria-labelledby="pr-alerts-title" disabled>
-              <div class="row pr-toggle"><label class="switch"><input type="checkbox" id="pr-on" aria-labelledby="pr-on-label"><span></span></label><label for="pr-on" id="pr-on-label">Full-screen alert at each prayer</label></div>
-              <div class="row pr-toggle"><label class="switch"><input type="checkbox" id="pr-shownext" aria-labelledby="pr-shownext-label"><span></span></label><label for="pr-shownext" id="pr-shownext-label">Next prayer beside the phone clock</label></div>
-              <div class="pr-panel-preview" aria-label="Prayer on the Desk Panel"><time id="pr-panel-clock"></time><span id="pr-panel-event"></span></div>
-            </fieldset>
-            <div class="hint">Tap the alert on the phone to close it. Jarvis pauses listening during the adhan.</div>
-          </div>
-          <div class="card">
-            <h2 id="pr-adhan-title">Adhan <span class="right"><span class="pill" id="pr-adhan-state" hidden><i aria-hidden="true"></i><span></span></span></span></h2>
-            <fieldset class="pr-fields" aria-labelledby="pr-adhan-title" disabled>
-              <div class="field"><label id="pr-where-label">Play on</label><div class="seg" id="pr-where" role="group" aria-labelledby="pr-where-label"><button type="button" data-v="off">Silent</button><button type="button" data-v="pc">PC</button><button type="button" data-v="phone">Phone</button></div></div>
-              <div id="pr-adhan-opts">
-                <div class="field"><label for="pr-file">Recording</label><div class="row pr-recording"><select id="pr-file"><option>Loading recordings…</option></select><button class="b sm" id="pr-listen" title="Preview on this browser's audio output">Listen</button><button class="b sm" id="pr-upload">Upload…</button></div></div>
-                <div class="field" id="pr-vol-f" hidden><label for="pr-vol">Loudness (PC)</label><div class="row pr-volume"><input type="range" id="pr-vol" min="25" max="200" step="25"><b id="pr-vol-val"></b></div></div>
-              </div>
-              <input type="file" id="pr-filein" accept=".mp3,.m4a,.ogg,.opus,.wav,.aac" hidden>
-            </fieldset>
-            <div class="hint" id="pr-adhan-hint"></div>
-          </div>
-          <div class="card">
-            <h2 id="pr-location-title">Location</h2>
-            <fieldset class="pr-fields" aria-labelledby="pr-location-title" disabled>
-              <div class="field"><label for="pr-city">City</label><select id="pr-city"></select></div>
-              <form id="pr-custom" hidden>
-                <div class="pr-coords">
-                  <label for="pr-lat">Latitude <input id="pr-lat" inputmode="decimal" aria-describedby="pr-coord-error"></label>
-                  <label for="pr-lon">Longitude <input id="pr-lon" inputmode="decimal" aria-describedby="pr-coord-error"></label>
-                </div>
-                <div class="hint" id="pr-coord-error" role="alert" hidden></div>
-                <button class="b sm" id="pr-apply" type="submit">Apply coordinates</button>
-              </form>
-            </fieldset>
-            <div class="hint">Saudi time (UTC+3). Weather uses this location too.</div>
-          </div>
-        </div>
-      </div>
-    </section>
 
-    <!-- ===================================================== screensaver -->
-    <section class="tab" id="tab-saver">
-      <div class="sv-top">
-      <div class="card">
-        <h2>When to show it</h2>
-        <div class="modes" id="s-modes" role="radiogroup" aria-label="When to show the screensaver">
-          <div class="mode" data-mode="idle" role="radio" tabindex="0"><b>When idle</b><span class="muted">After nobody touches the phone</span>
-            <div class="sv-idle-time">after <input type="number" id="s-idle" min="1" max="120" step="1" aria-label="Minutes without a touch"> min</div></div>
-          <div class="mode" data-mode="interval" role="radio" tabindex="0"><b>On a timer</b><span class="muted">Every few minutes, for a while</span>
-            <div class="row">every <input type="number" id="s-every" min="1" max="240" step="1" aria-label="Every how many minutes"> min, for <input type="number" id="s-show" min="5" max="600" step="5" aria-label="Seconds to show"> s</div></div>
-          <div class="mode" data-mode="off" role="radio" tabindex="0"><b>Off</b><span class="muted">No screensaver, the panel only dims after 10 min</span></div>
-        </div>
-        <div class="sv-sum" id="s-sum"></div>
-        <div class="field"><label>Display</label>
-          <div><div class="seg" id="s-fit"><button data-v="fill">Fill screen</button><button data-v="fit">Whole picture</button><button data-v="drift">Small, drifting</button></div>
-            <div class="sv-sub" id="s-fit-hint"></div></div></div>
-        <div class="field"><label>Clock movement</label><div class="seg" id="s-motion"><button data-v="drift">Drift</button><button data-v="bounce">Bounce (DVD)</button></div></div>
-        <div class="field"><label>Clock on top</label>
-          <div class="seg" id="s-clock"><button data-v="off">Off</button><button data-v="small">Small</button><button data-v="big">Big</button></div></div>
-        <div class="field sv-copt"><label>Clock color</label>
-          <div class="row"><span id="s-clock-swatches" class="swatches"></span>
-            <input type="color" id="s-clock-color" title="Any color"><b id="s-clock-hex" class="muted" style="font-weight:400;font-size:0.8125rem"></b></div></div>
-        <div class="field sv-copt"><label>Clock extras</label>
-          <div class="row sv-extras"><label class="sv-sw"><span class="switch"><input type="checkbox" id="s-clock-date"><span></span></span>Date</label>
-            <label class="sv-sw"><span class="switch"><input type="checkbox" id="s-clock-prayer"><span></span></span>Next prayer</label></div></div>
-        <div class="hint">Saved automatically. Touch the phone or say “Hey Jarvis” to return to the panel. Automatic display pauses while Claude or Codex is working or waiting for you.</div>
-      </div>
-      <div class="card sv-prev">
-        <h2>Preview <span class="right"><button class="b sm primary" id="s-now" aria-describedby="s-now-note" disabled>Test on phone</button></span></h2>
-        <p class="hint" id="s-save-state" role="status" hidden></p>
-        <div class="sv-frame" id="s-frame" aria-label="Preview of the phone screen">
-          <div class="sv-stage" id="s-stage">
-            <img id="s-pimg" alt=""><video id="s-pvid" muted loop playsinline preload="none"></video>
-            <div class="sv-clock" id="s-pclock"><div class="t" id="s-ptime"></div><div class="s" id="s-psub"></div><div class="s sv-prayer" id="s-pprayer"></div></div>
-            <div class="sv-none" id="s-pnone" role="status">Loading preview…</div>
-          </div>
-        </div>
-        <div class="sv-preview-nav">
-          <div class="sv-cap" id="s-pcap" aria-live="polite"></div>
-          <div class="row sv-preview-buttons" id="s-preview-buttons" hidden>
-            <button class="b sm" id="s-prev" type="button" aria-label="Previous preview">‹</button>
-            <button class="b sm" id="s-next" type="button" aria-label="Next preview">›</button>
-          </div>
-        </div>
-        <div class="hint" id="s-now-note">Runs the screensaver for 15 seconds using the phone’s media rotation.</div>
-      </div>
-      </div>
-      <div class="card" id="s-mediacard">
-        <h2>Media <span class="right muted" id="s-count" style="font-size:0.78125rem"></span></h2>
-        <button type="button" class="drop" id="drop" aria-describedby="s-file-help" disabled><b>Choose files</b> <span class="sv-drop-copy">or drop them here</span></button>
-        <div class="hint" id="s-file-help">GIF, WebP, PNG or JPG up to 25 MB. MP4, WebM, MOV, M4V, MKV or AVI up to 1 GB. Videos are converted and muted. A matching file name replaces the old copy.</div>
-        <input type="file" id="s-file" accept=".gif,.webp,.png,.jpg,.jpeg,.mp4,.webm,.mov,.m4v,.mkv,.avi" multiple hidden>
-        <div class="sv-ups" id="uploads" role="log" aria-label="Uploads"></div>
-        <div class="sv-media" id="media"><div class="empty">Loading media…</div></div>
-      </div>
-    </section>
 
     <!-- ===================================================== webcam -->
     <section class="tab" id="tab-cam">
@@ -827,71 +661,51 @@
       </div>
       <!-- another phone on USB (the user's own, plugged in for something else): Sanad leaves it alone -->
       <div class="ph-others" id="ph-others" hidden></div>
-      <div class="grid g3">
-        <div class="card">
-          <h2>Battery <span class="right"><span class="pill" id="ph-batt-state"><i></i>—</span></span></h2>
-          <div class="stat"><div class="val" id="ph-batt">—</div><div class="sub" id="ph-batt-sub"></div></div>
-          <div class="phb" id="ph-batt-bar" aria-hidden="true"><div class="phb-zone"></div><b style="width:0"></b></div>
-          <div class="phb-scale" id="ph-batt-scale" aria-hidden="true"></div>
-          <dl class="kv" style="margin-top:0.75rem" id="ph-batt-kv"></dl>
-          <div class="hint" id="ph-batt-note"></div>
+      <!-- (2026-12-07, user: "it does not look dynamic ... organize it better"): a dashboard. Middle = the phone's live
+           picture; left = Screen (icon buttons + brightness); right = Battery (big %, bar, details folded);
+           under it Night mode | Follow the PC; then the On the phone panel card. -->
+      <div class="ph-hero">
+      <div class="card ph-ctl">
+        <h2>Screen <span class="right"><span class="pill" id="ph-scr-state"><i></i>—</span></span></h2>
+        <div class="ph-ibs">
+          <button class="ph-ib" data-phone="wake" type="button" title="Turn the phone screen on" disabled><svg class="i" viewBox="0 0 24 24" data-ic="sun"></svg><span>On</span></button>
+          <button class="ph-ib" data-phone="sleep" type="button" title="Turn the phone screen off (Jarvis may stop hearing you)" disabled><svg class="i" viewBox="0 0 24 24" data-ic="moon"></svg><span>Off</span></button>
+          <button class="ph-ib" data-phone="reload" type="button" title="Reload the Sanad page on the phone" disabled><svg class="i" viewBox="0 0 24 24" data-ic="refresh"></svg><span>Reload</span></button>
+          <button class="ph-ib" data-phone="open" type="button" title="Open Sanad again in Chrome (fullscreen, ~10 s)" disabled><svg class="i" viewBox="0 0 24 24" data-ic="power"></svg><span>Reopen</span></button>
         </div>
-        <div class="card">
-          <h2>System</h2>
-          <div class="phm"><div class="muted">Internal storage <span id="ph-disk-t">—</span></div>
-            <div class="bar" id="ph-disk"><b style="width:0"></b></div></div>
-          <div class="phm"><div class="muted">Memory <span id="ph-ram-t">—</span></div>
-            <div class="bar" id="ph-ram"><b style="width:0"></b></div></div>
+        <div class="ph-slider"><label for="ph-bright"><svg class="i" viewBox="0 0 24 24" data-ic="sun"></svg>Brightness <b id="ph-bright-val">—</b></label>
+          <input type="range" id="ph-bright" min="1" max="255" disabled></div>
+        <div class="ph-slider"><label for="ph-idle"><svg class="i" viewBox="0 0 24 24" data-ic="image"></svg>Screensaver <b id="ph-idle-val"></b></label>
+          <input type="range" id="ph-idle" min="10" max="100" step="5"></div>
+        <div class="hint">Kept for next time. Touch the phone to wake it.</div>
+      </div>
+
+      <div class="card ph-shotcard">
+        <h2>Phone screen <span class="right">
+          <label class="row muted" style="gap:0.375rem;font-size:0.78125rem"><label class="switch"><input type="checkbox" id="ph-auto"><span></span></label>Live (5 s)</label>
+          <button class="b sm" id="ph-shot-btn">Refresh</button><a class="b sm" id="ph-shot-dl" download="phone.png" style="text-decoration:none;color:inherit">Save</a></span></h2>
+        <div class="shot" id="ph-shot"><div class="ph">Click Refresh to take a screenshot.</div></div>
+      </div>
+
+      <div class="card ph-batt">
+        <h2>Battery <span class="right"><span class="pill" id="ph-batt-state"><i></i>—</span></span></h2>
+        <div class="stat"><div class="val" id="ph-batt">—</div><div class="sub" id="ph-batt-sub"></div></div>
+        <div class="phb" id="ph-batt-bar" aria-hidden="true"><div class="phb-zone"></div><b style="width:0"></b></div>
+        <div class="phb-scale" id="ph-batt-scale" aria-hidden="true"></div>
+        <div class="hint" id="ph-batt-note"></div>
+        <div class="phm ph-sysgap"><div class="muted">Storage <span id="ph-disk-t">—</span></div>
+          <div class="bar" id="ph-disk"><b style="width:0"></b></div></div>
+        <div class="phm"><div class="muted">Memory <span id="ph-ram-t">—</span></div>
+          <div class="bar" id="ph-ram"><b style="width:0"></b></div></div>
+        <details class="ph-more ph-details">
+          <summary>Phone details</summary>
+          <dl class="kv" id="ph-batt-kv"></dl>
           <dl class="detail-kv" id="ph-sys"></dl>
-        </div>
-        <div class="card">
-          <h2>Screen <span class="right"><span class="pill" id="ph-scr-state"><i></i>—</span></span></h2>
-          <div class="phbtns">
-            <button class="b sm" data-phone="wake" disabled>Screen on</button>
-            <button class="b sm" data-phone="sleep" disabled>Screen off</button>
-            <button class="b sm" data-phone="reload" title="Reload the Sanad page on the phone" disabled>Reload page</button>
-            <button class="b sm" data-phone="open" title="Open Sanad again in Chrome (fullscreen)" disabled>Reopen Sanad</button>
-          </div>
-          <div class="field"><label for="ph-bright">Brightness</label><div class="row"><input type="range" id="ph-bright" min="1" max="255" disabled><b id="ph-bright-val">—</b></div></div>
-          <div class="field"><label for="ph-idle">Screensaver brightness</label><div class="row"><input type="range" id="ph-idle" min="10" max="100" step="5"><b id="ph-idle-val"></b></div></div>
-          <div class="hint">Brightness is saved for the next connection. The screensaver uses a share of normal brightness. Touch the phone to restore it.</div>
-        </div>
-      </div>
-      <div class="grid g2 phg">
-      <div class="card">
-        <h2>On the phone panel</h2>
-        <div class="phsub">Extras on the panel <span class="dim">(off = more room for buttons)</span></div>
-        <div class="row"><label class="switch"><input type="checkbox" id="ph-media"><span></span></label><span><b>Now playing</b> <span class="muted">what the PC plays (Spotify, YouTube in Chrome…) with previous / play-pause / next</span></span></div>
-        <div class="row"><label class="switch"><input type="checkbox" id="q-on"><span></span></label><span><b>Claude usage</b> <span class="muted">5-hour and weekly limits per profile, like <code>/usage</code></span></span></div>
-        <div class="row"><label class="switch"><input type="checkbox" id="ph-pcstats"><span></span></label><span><b>PC load</b> <span class="muted">CPU, GPU + temperature, RAM, VRAM; updates every 3 s</span></span></div>
-        <div class="phsub">Header</div>
-        <div class="row"><label class="switch"><input type="checkbox" id="ph-onair"><span></span></label><span><b>“On air”</b> <span class="muted">while an app uses the PC microphone or camera (Discord, Zoom, OBS…)</span></span></div>
-        <div class="phign" id="ph-onair-box"><label for="ph-onair-ignore">Never counts as “on air” <span class="dim">(process names, comma separated)</span></label>
-          <textarea id="ph-onair-ignore" rows="2" placeholder="voicemeeter, audiodg"></textarea></div>
-        <div class="hint"><b>Claude usage</b> reads each profile's Claude Code sign-in (read only, never refreshed) and asks Anthropic every 5 minutes.
-          More than 12 buttons? The phone shows them in pages: swipe sideways (or tap the dots); it goes back to page 1 after 2 minutes.</div>
-      </div>
-      <div class="card">
-        <h2>Claude Code prompts</h2>
-        <div class="row"><label class="switch"><input type="checkbox" id="ap-on"><span></span></label><span>Permission prompts → <b>Allow / Deny</b> on the phone <span class="muted">(or say “Hey Jarvis, allow” / “deny”)</span></span></div>
-        <div id="ap-more">
-        <div class="row"><label class="switch"><input type="checkbox" id="ap-away"><span></span></label><span>Only when I'm away from the PC <span class="muted">(keyboard and mouse idle for 1 minute)</span></span></div>
-        <div class="row"><label class="switch"><input type="checkbox" id="ap-sound"><span></span></label><span>Chime when a prompt arrives <span class="muted">(where Jarvis speaks)</span></span></div>
-        <div class="field"><label>Wait for an answer</label><div class="seg" id="ap-timeout"><button data-v="60">1 min</button><button data-v="120">2 min</button><button data-v="300">5 min</button><button data-v="600">10 min</button></div></div>
-        <div class="row"><label class="switch"><input type="checkbox" id="ap-rules-on"><span></span></label><span><b>Always-allow rules</b> <span class="muted">(Jarvis answers these by himself, phone or not)</span></span></div>
-        <div class="memlist" id="ap-rules"></div>
-        <div class="inputbar ap-rule-add" style="margin-top:0.5rem"><select id="ap-r-kind" title="What the rule allows">
-            <option value="command">Command starts with</option><option value="edit">Edit files in folder</option><option value="read">Read files in folder</option>
-            <option value="fetch">Fetch pages from site</option><option value="tool">Tool (exact name)</option></select>
-          <input id="ap-r-value" placeholder="git status" autocomplete="off"><input id="ap-r-proj" placeholder="project (blank = any)" autocomplete="off" style="max-width:11rem">
-          <button class="b" id="ap-r-go">Add</button></div>
-        </div>
-        <div class="hint"><b>Always</b> on the phone (or “Hey Jarvis, always allow”) allows that one and saves a narrow rule: a command rule like “git status” never covers chained commands (<code>&amp;&amp;</code> <code>;</code> <code>|</code> <code>&gt;</code>), and edit rules skip <code>.git</code>, <code>.claude</code> and <code>.env</code>. Plans are never automatic.
-          The terminal prompt still shows at the same time: answer wherever is closer. No answer in time, phone page closed, night mode or webcam on → Claude Code just asks in the terminal.
-          Needs the hooks: run <code>uv run --project hub python install_hooks.py</code> once (backups go to <code>sanad/backups/</code>).</div>
+        </details>
       </div>
       </div>
-      <div class="grid g2 phg">
+
+      <div class="grid g2 phg ph-row">
       <div class="card ph-night">
         <h2>Night mode <span class="right"><span class="pill" id="n-state" role="status"><i></i>—</span><button class="b sm" id="n-now" disabled>Start now</button></span></h2>
         <div class="row"><label class="switch"><input type="checkbox" id="n-on"><span></span></label><label for="n-on">Start automatically</label></div>
@@ -900,20 +714,206 @@
         <div class="field"><span class="muted">Wake at</span><div class="row"><div class="seg" id="n-endkind" role="group" aria-label="Wake at"><button data-v="fajr">Fajr</button><button data-v="sunrise">Sunrise</button><button data-v="time">Set time</button></div><input type="time" id="n-end" aria-label="Wake time" hidden></div></div>
         </div>
         <div class="field"><span class="muted">Style</span><div class="seg" id="n-style" role="group" aria-label="Night mode style"><button data-v="off">Screen off</button><button data-v="dim">Dim clock</button></div></div>
-        <div class="hint">Screen off pauses the phone mic. Dim clock keeps Jarvis listening. Tap the dim clock to wake early, or say “Hey Jarvis, good night” and “Hey Jarvis, good morning” to switch modes.</div>
+        <div class="hint">Screen off also pauses the phone mic; Dim clock keeps Jarvis listening. Say “Hey Jarvis, good night” / “good morning”.</div>
       </div>
       <div class="card">
         <h2>Follow the PC</h2>
-        <div class="row"><label class="switch"><input type="checkbox" id="pw-shut"><span></span></label><span>PC shuts down or sleeps → phone screen off. PC back on → Sanad opens again</span></div>
-        <div class="row"><label class="switch"><input type="checkbox" id="pw-disp"><span></span></label><span>PC monitor turns off → phone screen off too <span class="muted">(the phone mic also pauses, so “Hey Jarvis” won't work until the monitor wakes)</span></span></div>
-        <div class="hint">The phone stays powered on. When installed, the watchdog turns the screen off if the PC loses power or the cable is unplugged.</div>
+        <div class="row"><label class="switch"><input type="checkbox" id="pw-shut"><span></span></label><span>PC shuts down or sleeps → phone screen off <span class="muted">(Sanad opens again when the PC is back)</span></span></div>
+        <div class="row"><label class="switch"><input type="checkbox" id="pw-disp"><span></span></label><span>PC monitor off → phone screen off <span class="muted">(“Hey Jarvis” waits until the monitor wakes)</span></span></div>
       </div>
       </div>
-      <div class="card">
-        <h2>Phone screen <span class="right">
-          <label class="row muted" style="gap:0.375rem;font-size:0.78125rem"><label class="switch"><input type="checkbox" id="ph-auto"><span></span></label>Auto (5 s)</label>
-          <button class="b sm" id="ph-shot-btn">Refresh</button><a class="b sm" id="ph-shot-dl" download="phone.png" style="text-decoration:none;color:inherit">Save</a></span></h2>
-        <div class="shot" id="ph-shot"><div class="ph">Click Refresh to take a screenshot.</div></div>
+
+      <div class="card ph-panelcard" id="ph-panelcard" data-pane="panel">
+        <h2>On the phone panel <span class="right"><span class="seg pp-tabs" id="pp-tabs" role="tablist" aria-label="What to edit">
+          <button type="button" role="tab" data-pane="panel" aria-selected="true" class="on">Panel</button><button type="button" role="tab" data-pane="saver" aria-selected="false">Screensaver</button><button type="button" role="tab" data-pane="prayer" aria-selected="false">Prayer</button></span></span></h2>
+
+        <div class="pp-pane" role="tabpanel" aria-label="Panel">
+        <p class="muted ph-lead">Turn each part on or off with the buttons under the preview (or click it in the preview). Dashed = hidden on the phone.</p>
+        <div class="sr-only">
+          <input type="checkbox" id="ph-onair" aria-label="“On air” at the top of the phone">
+          <input type="checkbox" id="q-on" aria-label="Claude usage on the phone">
+          <input type="checkbox" id="ph-media" aria-label="Now playing on the phone">
+          <input type="checkbox" id="ph-pcstats" aria-label="PC load on the phone">
+          <input type="checkbox" id="ph-buttons" aria-label="Buttons on the phone (off = more room for the rest)">
+          <input type="checkbox" id="ap-on" aria-label="Claude Code prompts: Allow or Deny on the phone">
+        </div>
+        <div class="pp" role="group" aria-label="Preview of the phone panel">
+          <div class="pp-top">
+            <b class="pp-clock" id="pp-clock">—</b>
+            <label class="pp-z pp-prayer" for="pr-shownext" title="Next prayer beside the clock">Next prayer · <span id="pp-prayer">Fajr 5:01 AM</span></label>
+            <label class="pp-z pp-onair" for="ph-onair" title="“On air”: e.g. Discord uses your mic → a red “On air” at the top"><i></i>On air · Discord</label>
+          </div>
+          <div class="pp-body">
+            <div class="pp-left">
+              <div class="pp-ai"><b>AI sessions</b><div class="pp-sess">Claude · Sanad · Working</div>
+                <label class="pp-z pp-quota" for="q-on" title="Claude usage: the 5-hour and weekly limits of each profile (amber from 50 %, red from 75 %)">Claude usage · 5-hour <b class="pp-warm">58%</b> · week <b>18%</b></label></div>
+              <label class="pp-z pp-media" for="ph-media" title="Now playing: what the PC plays (Spotify, YouTube…) with ⏮ ⏯ ⏭"><span>♫ Song · Artist</span><span class="pp-mbtns">⏮ ⏯ ⏭</span></label>
+              <label class="pp-z pp-pc" for="ph-pcstats" title="PC load: CPU, GPU, RAM and VRAM every 3 s"><span>CPU <b>18%</b></span><span>GPU <b>10%</b></span><span>RAM <b>34%</b></span></label>
+              <div class="pp-jarvis"><img src="/brand/cloud-body.png" alt="">Jarvis</div>
+            </div>
+            <div class="pp-right">
+              <label class="pp-btnz" for="ph-buttons" title="The button grid. Off = no buttons: AI sessions take this side's place, Claude usage, now playing and Jarvis move to the right"><div class="pp-grid" id="pp-grid"></div></label>
+              <label class="pp-z pp-appr" for="ap-on" title="Claude Code asks → answer on the phone (or say “Hey Jarvis, allow”)"><b>Claude wants to run npm install</b><span class="pp-btns"><i>Deny</i><i>Allow</i></span></label>
+            </div>
+          </div>
+        </div>
+        <div class="pp-toggles" role="group" aria-label="Show on the phone">
+          <label class="pp-t" for="pr-shownext"><svg class="i" viewBox="0 0 24 24" data-ic="moon"></svg>Next prayer</label>
+          <label class="pp-t" for="ph-onair"><svg class="i" viewBox="0 0 24 24" data-ic="mic"></svg>On air</label>
+          <label class="pp-t" for="q-on"><svg class="i" viewBox="0 0 24 24" data-ic="spark"></svg>Claude usage</label>
+          <label class="pp-t" for="ph-media"><svg class="i" viewBox="0 0 24 24" data-ic="music"></svg>Now playing</label>
+          <label class="pp-t" for="ph-pcstats"><svg class="i" viewBox="0 0 24 24" data-ic="gauge"></svg>PC load</label>
+          <label class="pp-t" for="ph-buttons"><svg class="i" viewBox="0 0 24 24" data-ic="pads"></svg>Buttons</label>
+          <label class="pp-t" for="ap-on"><svg class="i" viewBox="0 0 24 24" data-ic="shield"></svg>Allow / Deny</label>
+        </div>
+        <details class="ph-more">
+          <summary>Apps that never count as “on air”</summary>
+          <div class="phign" id="ph-onair-box"><label for="ph-onair-ignore">Process names, comma separated</label>
+            <textarea id="ph-onair-ignore" rows="2" placeholder="voicemeeter, audiodg"></textarea></div>
+        </details>
+        <details class="ph-more ap-box">
+          <summary>Allow / Deny settings: when Claude Code asks for permission</summary>
+          <div id="ap-more">
+          <p class="ap-what">When Claude Code wants to run a command or change a file, the phone shows <b>Allow</b> and <b>Deny</b>.
+            You can also say “Hey Jarvis, allow” or “deny”. The question still shows on the PC too: answer wherever is easier.</p>
+          <div class="row"><label class="switch"><input type="checkbox" id="ap-away"><span></span></label><span><b>Only when I'm away from the PC</b><span class="muted ap-sub">If you are using the keyboard or mouse, it asks on the PC only.</span></span></div>
+          <div class="row"><label class="switch"><input type="checkbox" id="ap-sound"><span></span></label><span><b>Play a sound when it asks</b></span></div>
+          <div class="field"><label>Wait for my answer</label><div><div class="seg" id="ap-timeout"><button data-v="60">1 min</button><button data-v="120">2 min</button><button data-v="300">5 min</button><button data-v="600">10 min</button></div>
+            <div class="muted ap-sub">No answer by then: Claude asks on the PC.</div></div></div>
+          <div class="row ap-rules-head"><label class="switch"><input type="checkbox" id="ap-rules-on"><span></span></label><span><b>Always allow these</b><span class="muted ap-sub">Jarvis says yes for you, even when the phone is off. Tap <b>Always</b> on the phone to add one.</span></span></div>
+          <div class="memlist" id="ap-rules"></div>
+          <div class="inputbar ap-rule-add"><select id="ap-r-kind" title="What to always allow" aria-label="What to always allow">
+              <option value="command">A command that starts with</option><option value="edit">Changing files in a folder</option><option value="read">Reading files in a folder</option>
+              <option value="fetch">Opening a website</option><option value="tool">A tool by its exact name</option></select>
+            <input id="ap-r-value" placeholder="git status" autocomplete="off" aria-label="Command, folder, website or tool"><input id="ap-r-proj" placeholder="Only in project (optional)" autocomplete="off" aria-label="Only in this project (optional)">
+            <button class="b" id="ap-r-go">Add</button></div>
+          <div class="hint">Safe by design: “git status” never lets through <code>git status &amp;&amp; …</code>, and folder rules skip <code>.git</code>, <code>.claude</code> and <code>.env</code>.</div>
+          </div>
+        </details>
+        </div>
+
+        <!-- Screensaver (its own page until 2026-12-07) -->
+        <section class="tab ph-part" id="tab-saver" role="tabpanel" aria-label="Screensaver">
+          <div class="sv-top">
+          <div class="pp-block">
+            <h3>When to show it</h3>
+            <div class="modes" id="s-modes" role="radiogroup" aria-label="When to show the screensaver">
+              <div class="mode" data-mode="idle" role="radio" tabindex="0"><b>When idle</b><span class="muted">Nobody touches the phone</span>
+                <div class="sv-idle-time">after <input type="number" id="s-idle" min="1" max="120" step="1" aria-label="Minutes without a touch"> min</div></div>
+              <div class="mode" data-mode="interval" role="radio" tabindex="0"><b>On a timer</b><span class="muted">Every few minutes</span>
+                <div class="row">every <input type="number" id="s-every" min="1" max="240" step="1" aria-label="Every how many minutes"> min, for <input type="number" id="s-show" min="5" max="600" step="5" aria-label="Seconds to show"> s</div></div>
+              <div class="mode" data-mode="off" role="radio" tabindex="0"><b>Off</b><span class="muted">The panel only dims</span></div>
+            </div>
+            <div class="sv-sum" id="s-sum"></div>
+            <div class="field"><label>Picture</label>
+              <div><div class="seg" id="s-fit"><button data-v="fill">Fill screen</button><button data-v="fit">Whole picture</button><button data-v="drift">Small, drifting</button></div>
+                <div class="sv-sub" id="s-fit-hint"></div></div></div>
+            <div class="field"><label>Clock</label>
+              <div class="seg" id="s-clock"><button data-v="off">Off</button><button data-v="small">Small</button><button data-v="big">Big</button></div></div>
+            <details class="ph-more">
+              <summary>Clock style: movement, color, date, next prayer</summary>
+              <div class="field"><label>Movement</label><div class="seg" id="s-motion"><button data-v="drift">Drift</button><button data-v="bounce">Bounce (DVD)</button></div></div>
+              <div class="field sv-copt"><label>Color</label>
+                <div class="row"><span id="s-clock-swatches" class="swatches"></span>
+                  <input type="color" id="s-clock-color" title="Any color"><b id="s-clock-hex" class="muted" style="font-weight:400;font-size:0.8125rem"></b></div></div>
+              <div class="field sv-copt"><label>Show</label>
+                <div class="row sv-extras"><label class="sv-sw"><span class="switch"><input type="checkbox" id="s-clock-date"><span></span></span>Date</label>
+                  <label class="sv-sw"><span class="switch"><input type="checkbox" id="s-clock-prayer"><span></span></span>Next prayer</label></div></div>
+            </details>
+            <div class="hint">Saved automatically. Touch the phone or say “Hey Jarvis” to go back to the panel.</div>
+          </div>
+          <div class="pp-block sv-prev">
+            <h3>Preview <span class="right"><button class="b sm primary" id="s-now" aria-describedby="s-now-note" disabled>Test on phone</button></span></h3>
+            <p class="hint" id="s-save-state" role="status" hidden></p>
+            <div class="sv-frame" id="s-frame" aria-label="Preview of the phone screen">
+              <div class="sv-stage" id="s-stage">
+                <img id="s-pimg" alt=""><video id="s-pvid" muted loop playsinline preload="none"></video>
+                <div class="sv-clock" id="s-pclock"><div class="t" id="s-ptime"></div><div class="s" id="s-psub"></div><div class="s sv-prayer" id="s-pprayer"></div></div>
+                <div class="sv-none" id="s-pnone" role="status">Loading preview…</div>
+              </div>
+            </div>
+            <div class="sv-preview-nav">
+              <div class="sv-cap" id="s-pcap" aria-live="polite"></div>
+              <div class="row sv-preview-buttons" id="s-preview-buttons" hidden>
+                <button class="b sm" id="s-prev" type="button" aria-label="Previous preview">‹</button>
+                <button class="b sm" id="s-next" type="button" aria-label="Next preview">›</button>
+              </div>
+            </div>
+            <div class="hint" id="s-now-note">Test shows it on the phone for 15 seconds.</div>
+          </div>
+          </div>
+          <div class="pp-block" id="s-mediacard">
+            <h3>Pictures and videos <span class="right muted" id="s-count" style="font-size:0.78125rem"></span></h3>
+            <button type="button" class="drop" id="drop" aria-describedby="s-file-help" disabled><b>Choose files</b> <span class="sv-drop-copy">or drop them here</span></button>
+            <div class="hint" id="s-file-help">Pictures (GIF, PNG, JPG, WebP, up to 25 MB) or videos (up to 1 GB, played muted).</div>
+            <input type="file" id="s-file" accept=".gif,.webp,.png,.jpg,.jpeg,.mp4,.webm,.mov,.m4v,.mkv,.avi" multiple hidden>
+            <div class="sv-ups" id="uploads" role="log" aria-label="Uploads"></div>
+            <div class="sv-media" id="media"><div class="empty">Loading media…</div></div>
+          </div>
+        </section>
+
+        <!-- Prayer (its own page until 2026-12-07) -->
+        <section class="tab ph-part" id="tab-prayer" role="tabpanel" aria-label="Prayer">
+          <div class="split">
+            <div class="pp-block">
+              <h3>Today <button class="b sm" type="button" id="pr-refresh" aria-label="Refresh prayer times">Refresh</button></h3>
+              <div class="muted pr-dates" id="pr-dates" hidden><span id="pr-greg"></span><span id="pr-hijri" dir="rtl" lang="ar"></span></div>
+              <div class="hint pr-load-state" id="pr-load-state" role="status">Loading prayer times…</div>
+              <div class="pr-hero" id="pr-hero" hidden>
+                <div class="pr-hl">
+                  <div class="pr-kick" id="pr-kick">Next prayer</div>
+                  <div class="pr-nm"><b id="pr-nname"></b><span id="pr-nar" dir="rtl" lang="ar"></span></div>
+                  <div class="muted" id="pr-nat"></div>
+                </div>
+                <div class="pr-cd"><b id="pr-cd"></b><span class="muted" id="pr-left">left</span></div>
+                <div class="pr-bar" id="pr-bar" aria-hidden="true" title="Time between the last prayer and the next"><i id="pr-prog"></i></div>
+              </div>
+              <div id="pr-list" class="ptimes"></div>
+              <div class="hint" id="pr-next" hidden></div>
+              <div class="hint"><span id="pr-method">Umm al-Qura method · Isha follows Maghrib by 90 min (2 hours in Ramadan).</span></div>
+            </div>
+            <div class="pp-block">
+              <h3 id="pr-alerts-title">At prayer time</h3>
+              <fieldset class="pr-fields" aria-labelledby="pr-alerts-title" disabled>
+                <div class="row pr-toggle"><label class="switch"><input type="checkbox" id="pr-on" aria-labelledby="pr-on-label"><span></span></label><label for="pr-on" id="pr-on-label">Full-screen alert on the phone</label></div>
+                <div class="row pr-toggle"><label class="switch"><input type="checkbox" id="pr-shownext" aria-labelledby="pr-shownext-label"><span></span></label><label for="pr-shownext" id="pr-shownext-label">Next prayer beside the phone clock</label></div>
+                <div class="pr-panel-preview" aria-label="Prayer on the Desk Panel"><time id="pr-panel-clock"></time><span id="pr-panel-event"></span></div>
+              </fieldset>
+              <div class="row pr-actions">
+                <button class="b sm primary" id="pr-test" disabled>Send test alert</button>
+                <button class="b sm" id="pr-stop">Close alert</button>
+              </div>
+              <div class="hint" id="pr-testhint"></div>
+
+              <h3 id="pr-adhan-title" class="pp-h2">Adhan <span class="right"><span class="pill" id="pr-adhan-state" hidden><i aria-hidden="true"></i><span></span></span></span></h3>
+              <fieldset class="pr-fields" aria-labelledby="pr-adhan-title" disabled>
+                <div class="field"><label id="pr-where-label">Play on</label><div class="seg" id="pr-where" role="group" aria-labelledby="pr-where-label"><button type="button" data-v="off">Silent</button><button type="button" data-v="pc">PC</button><button type="button" data-v="phone">Phone</button></div></div>
+                <div id="pr-adhan-opts">
+                  <div class="field"><label for="pr-file">Recording</label><div class="row pr-recording"><select id="pr-file"><option>Loading recordings…</option></select><button class="b sm" id="pr-listen" title="Preview on this browser's audio output">Listen</button><button class="b sm" id="pr-upload">Upload…</button></div></div>
+                  <div class="field" id="pr-vol-f" hidden><label for="pr-vol">Loudness (PC)</label><div class="row pr-volume"><input type="range" id="pr-vol" min="25" max="200" step="25"><b id="pr-vol-val"></b></div></div>
+                </div>
+                <input type="file" id="pr-filein" accept=".mp3,.m4a,.ogg,.opus,.wav,.aac" hidden>
+              </fieldset>
+              <div class="hint" id="pr-adhan-hint"></div>
+
+              <details class="ph-more">
+                <summary id="pr-location-title">Location</summary>
+                <fieldset class="pr-fields" aria-labelledby="pr-location-title" disabled>
+                  <div class="field"><label for="pr-city">City</label><select id="pr-city"></select></div>
+                  <form id="pr-custom" hidden>
+                    <div class="pr-coords">
+                      <label for="pr-lat">Latitude <input id="pr-lat" inputmode="decimal" aria-describedby="pr-coord-error"></label>
+                      <label for="pr-lon">Longitude <input id="pr-lon" inputmode="decimal" aria-describedby="pr-coord-error"></label>
+                    </div>
+                    <div class="hint" id="pr-coord-error" role="alert" hidden></div>
+                    <button class="b sm" id="pr-apply" type="submit">Apply coordinates</button>
+                  </form>
+                </fieldset>
+                <div class="hint">Saudi time (UTC+3). Weather uses this location too.</div>
+              </details>
+            </div>
+          </div>
+        </section>
       </div>
     </section>
 
@@ -1020,99 +1020,95 @@
 
     <!-- ===================================================== drive -->
     <section class="tab" id="tab-share">
-      <div class="sh-grid">
-        <div class="card sh-send">
-          <label class="sh-drop" id="sh-drop">
-            <input type="file" id="sh-pick" multiple>
-            <svg class="i" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-            <span><b>Drop files here for your phone</b><small>Click to choose files, or paste a file or image. They appear in Sanad Pocket and in Files below, private until you pick Get link.</small></span>
-          </label>
-          <div id="sh-uploads" class="sh-uploads"></div>
-          <div class="row sh-note">
-            <input type="text" id="sh-text" dir="auto" placeholder="A note or a link for the phone…" aria-label="A note or a link for the phone">
-            <button class="b primary" id="sh-text-send" type="button">Send</button>
-            <button class="b" id="sh-clip" type="button" title="Put this PC's clipboard text on the shelf">Send clipboard</button>
-          </div>
+      <!-- Files page, simplified (user's Files Q&A, 2026-12-07): one drop zone (every file private until Get link,
+           Sanad Pocket sees it), a Note button, one status line + a gear for Drive's settings, the file list with
+           select-many Delete, then Shared folders and Trash folded away. -->
+      <div class="card fx-top">
+        <label class="sh-drop" id="sh-drop">
+          <input type="file" id="sh-pick" multiple>
+          <svg class="i" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+          <span><b>Drop or paste files here</b><small>Or click to choose. Files stay private (you and Sanad Pocket see them) until you pick Get link.</small></span>
+        </label>
+        <div class="fx-bar">
+          <button class="b sm" id="sh-note-btn" type="button" aria-expanded="false" aria-controls="sh-note"><svg class="i" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>Note</button>
+          <span class="fx-status" id="dr-status" role="status"><i></i><span id="dr-status-t">Loading Drive…</span></span>
+          <button class="b sm" id="dr-retry" type="button" hidden>Retry</button>
+          <button class="b icon sm" id="dr-gear" type="button" title="Drive settings: sharing, connection, storage, where uploads are kept" aria-label="Drive settings" aria-controls="dr-settings" aria-expanded="false" disabled><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
         </div>
-        <div class="card sh-pocket">
-          <h3>Sanad Pocket on your phone</h3>
-          <p class="muted">Install the app on your phone, or open a link below in its browser. Files, notes and controls, both ways.</p>
-          <div class="sh-links" id="sh-links"></div>
+        <div class="row sh-note" id="sh-note" hidden>
+          <input type="text" id="sh-text" dir="auto" placeholder="A note or a link for your phone…" aria-label="A note or a link for your phone">
+          <button class="b primary" id="sh-text-send" type="button">Send</button>
+          <button class="b" id="sh-clip" type="button" title="Send this PC's clipboard text to your phone">Send clipboard</button>
         </div>
-      </div>
-      <div class="card dv-load" id="dr-load">
-        <span id="dr-load-msg" role="status">Loading Drive…</span>
-        <button class="b sm" id="dr-retry" type="button" hidden>Retry</button>
-      </div>
-      <div class="card dv-top">
-        <div class="dv-status">
-          <label class="switch" title="Links work while this is on"><input type="checkbox" id="dr-enable" aria-label="Drive sharing" disabled><span></span></label>
-          <div><b id="dr-on">–</b><div class="sub" id="dr-on-sub"></div></div>
-        </div>
-        <div class="dv-store" id="dr-store"></div>
-        <button class="b sm" id="dr-gear" title="Connection, port and phone space" aria-controls="dr-settings" aria-expanded="false" disabled><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
+        <div class="upsum" id="dr-upsum" hidden><span id="dr-upsum-t"></span><button class="b sm" id="dr-cancel">Cancel all</button></div>
+        <div class="upl" id="dr-upl"></div>
+        <div class="dr-jobs" id="dr-jobs"></div>
       </div>
       <div class="card" id="dr-settings" hidden>
+        <div class="dv-top">
+          <div class="dv-status">
+            <label class="switch" title="Links work while this is on"><input type="checkbox" id="dr-enable" aria-label="Drive sharing" disabled><span></span></label>
+            <div><b id="dr-on">–</b><div class="sub" id="dr-on-sub"></div></div>
+          </div>
+          <div class="dv-store" id="dr-store"></div>
+        </div>
         <dl id="dr-outside" class="detail-kv" aria-label="Outside link status"></dl>
         <div class="dv-set">
           <div><h3>Connection</h3><div class="checks" id="dr-checks"></div>
             <div class="row" style="margin-top:0.75rem"><span class="muted">Port</span><input type="number" id="dr-port" min="1024" max="65535" style="width:6.5rem">
               <button class="b sm" id="dr-port-save">Change</button><button class="b sm" id="dr-test">Test</button></div>
             <div class="hint" id="dr-test-msg">Only links are public: a small server on this port answers download and folder links, nothing else.</div></div>
-          <div><h3>Phone storage</h3>
-            <div class="row"><span class="muted">Drive may use</span><select id="dr-ph-gb" title="How much of the phone's own storage Drive may use. The memory card is always used in full."></select></div>
+          <div><h3>Storage</h3>
+            <div class="row"><span class="muted" id="dr-to-label">Keep new uploads on</span><div class="seg" id="dr-to" role="group" aria-labelledby="dr-to-label" aria-describedby="dr-to-note"><button data-v="pc" class="on">This PC</button><button data-v="phone">Phone</button></div></div>
+            <div class="hint" id="dr-to-note" role="status" hidden></div>
+            <div class="row" style="margin-top:0.75rem"><span class="muted">Drive may use</span><select id="dr-ph-gb" title="How much of the phone's own storage Drive may use. The memory card is always used in full."></select></div>
             <div class="row" id="dr-ph-own" hidden><input type="number" id="dr-ph-own-gb" min="0" step="0.5" style="width:6.5rem"><span class="muted">GB</span>
               <button class="b sm" id="dr-ph-own-save">Save</button></div>
             <div class="hint" id="dr-ph-note"></div>
-            <div class="row" style="margin-top:0.75rem"><button class="b sm" id="dr-open-in">Open inbox folder</button><button class="b sm" id="dr-open">Open Drive folder</button></div></div>
+            <div class="row" style="margin-top:0.75rem"><button class="b sm" id="dr-open">Open Drive folder</button><button class="b sm" id="dr-open-in">Open shared folders' folder</button></div></div>
         </div>
       </div>
-
       <div class="card" id="dr-filescard">
-        <div class="dv-head"><h2>Files</h2><span class="muted" id="sh-count"></span>
-          <div class="dv-destination"><span class="muted" id="dr-to-label">Upload to</span><div class="seg" id="dr-to" role="group" aria-labelledby="dr-to-label" aria-describedby="dr-to-note"><button data-v="pc" class="on" disabled>This PC</button><button data-v="phone" disabled>Phone</button></div></div>
-          <button class="b primary sm" id="dr-pick" disabled><svg class="i" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>Upload with links</button>
-          <button class="b sm" id="sh-folder" type="button">Open folder</button>
-          <button class="b sm danger" id="sh-clear" type="button" title="Removes the notes and the files sent to or from your phone. Files you uploaded with links stay.">Clear shelf</button>
-          <input type="file" id="dr-file" multiple hidden></div>
-        <div class="hint" id="dr-to-note" role="status" hidden></div>
-        <div id="sh-status" class="hint" role="status">Loading…</div>
-        <div id="sh-list" class="sh-list sh-notes"></div>
-        <div class="upsum" id="dr-upsum" hidden><span id="dr-upsum-t"></span><button class="b sm" id="dr-cancel">Cancel all</button></div>
-        <div class="upl" id="dr-upl"></div>
-        <div class="dr-jobs" id="dr-jobs"></div>
+        <div class="dv-head"><h2>Files</h2><span class="muted" id="sh-count"></span></div>
         <div class="dv-find" id="dr-find" hidden>
           <input type="text" id="dr-filter" role="searchbox" aria-label="Find files by name" placeholder="Find files by name" autocomplete="off">
           <button class="b sm" id="dr-filter-clear" hidden>Clear</button>
           <span class="muted" id="dr-filter-count" role="status"></span>
         </div>
+        <div class="dv-selbar" id="dr-selbar" hidden>
+          <span id="dr-selcount" role="status"></span>
+          <button class="b sm" id="dr-selall" type="button">Select all</button>
+          <button class="b sm" id="dr-selnone" type="button">Cancel</button>
+          <span class="sp"></span>
+          <button class="b sm danger" id="dr-seldel" type="button">Delete</button>
+        </div>
+        <div id="sh-status" class="hint" role="status">Loading…</div>
+        <div id="sh-list" class="sh-list sh-notes"></div>
         <div class="dv-list" id="dr-list"></div>
       </div>
-
-      <div class="card">
-        <div class="dv-head"><h2>Shared folders</h2><span class="muted" id="rq-count"></span>
+      <details class="card fx-fold" id="rq-card" data-fold="rq">
+        <summary><svg class="i fx-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><h2>Shared folders</h2><span class="muted" id="rq-count"></span></summary>
+        <div class="dv-head fx-acts"><span class="muted">A link people can upload to (and browse, if you allow it). Links never expire: delete the folder to stop it.</span>
           <button class="b primary sm" id="rq-new" aria-controls="rq-form" disabled><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New shared folder</button></div>
         <div class="dv-form" id="rq-form" hidden>
           <input type="text" id="rq-name" maxlength="80" placeholder="Name, e.g. Ahmed's photos" spellcheck="false" autocomplete="off">
           <select id="rq-to" title="Where its files are kept"><option value="pc">Kept on this PC</option><option value="phone">Kept on the phone</option></select>
-          <select id="rq-days" title="How long the link works"><option value="1">Works 1 day</option><option value="7" selected>Works 7 days</option><option value="30">Works 30 days</option><option value="0">Never expires</option></select>
           <select id="rq-gb" title="The most it can hold"><option value="1">Up to 1 GB</option><option value="5" selected>Up to 5 GB</option><option value="10">Up to 10 GB</option><option value="20">Up to 20 GB</option><option value="50">Up to 50 GB</option><option value="100">Up to 100 GB</option><option value="0">No size limit</option></select>
-          <div class="full"><input type="text" class="dv-pin" id="rq-pin" maxlength="32" placeholder="Password (optional)" spellcheck="false" autocomplete="off" title="Leave it empty for no password. With one, the link asks for it before showing anything.">
+          <input type="text" class="dv-pin" id="rq-pin" maxlength="32" placeholder="Password (optional)" spellcheck="false" autocomplete="off" title="Leave it empty for no password. With one, the link asks for it before showing anything.">
+          <div class="full">
             <label class="row muted" style="gap:0.4375rem;flex-wrap:nowrap;cursor:pointer;font-size:0.8125rem" title="On: whoever has the link can browse, preview, download, make folders and delete, like Google Drive. Off: they can only send files."><span class="switch"><input type="checkbox" id="rq-manage" checked><span></span></span>They can browse, organize &amp; delete</label>
             <span class="sp"></span><button class="b sm" id="rq-cancel">Cancel</button><button class="b primary sm" id="rq-make">Create &amp; copy link</button></div>
         </div>
         <div class="dv-list" id="rq-list"></div>
-      </div>
-
-      <div class="card" id="dr-trashcard">
-        <div class="dv-head"><h2>Trash</h2><span class="muted" id="tr-count"></span>
+      </details>
+      <details class="card fx-fold" id="dr-trashcard" data-fold="tr">
+        <summary><svg class="i fx-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><h2>Trash</h2><span class="muted" id="tr-count"></span></summary>
+        <div class="dv-head fx-acts"><span class="muted">Deleted files wait here, then go for good.</span>
           <select id="tr-days" aria-label="Trash retention" title="How long deleted files wait here before they're gone for good" disabled><option value="0">Off: delete at once</option><option value="7">Keep 7 days</option><option value="14">Keep 14 days</option><option value="30">Keep 30 days</option><option value="60">Keep 60 days</option><option value="90">Keep 90 days</option></select>
           <button class="b sm danger" id="tr-empty" hidden>Empty trash</button></div>
         <div class="dv-list" id="tr-list"></div>
-      </div>
+      </details>
     </section>
-
-
     <!-- ===================================================== logs -->
     <section class="tab" id="tab-logs">
       <div class="logbar">
@@ -1162,14 +1158,16 @@
 <script src="/admin/10-network.js"></script>
 <script src="/admin/11-drive.js"></script>
 <script src="/admin/12-jarvis.js"></script>
-<script src="/admin/13-commands.js"></script>
 <script src="/admin/15-share.js"></script>
 <script src="/admin/16-workspace.js"></script>
 <script src="/admin/17-look.js"></script>
 <script src="/admin/18-brain.js"></script>
+<script src="/admin/20-models.js"></script>
+<script src="/admin/23-jarvis.js"></script>
 <script src="/admin/19-remote.js"></script>
 <script src="/admin/20-github.js"></script>
 <script src="/admin/21-setup.js"></script>
+<script src="/admin/22-home.js"></script>
 <script src="/admin/14-init.js"></script>
 </body>
 </html>

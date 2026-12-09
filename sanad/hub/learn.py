@@ -5,7 +5,7 @@ quiet for a while, one model call reads the queued exchanges and returns facts l
 friends on weekends". Then, by settings["memory"]["learn"]:
   "ask"  (default) the fact waits for the user: Keep / Skip on the phone, in /admin → Jarvis → Memory, or by voice
          ("keep what you learned" / "skip what you learned")
-  "auto" it goes straight into memory.json (the phone shows "Learned: …"); the user said "learn on your own"
+  "auto" it goes straight into the Me folder (me.py) (the phone shows "Learned: …"); the user said "learn on your own"
   "off"  nothing is queued
 Skipped facts are remembered (memory_learn.json "rejected") so the same thing isn't offered again.
 
@@ -20,7 +20,7 @@ import secrets
 import threading
 import time
 
-import memory
+import me
 from config import LEARN_FILE
 
 log = logging.getLogger("learn")
@@ -147,7 +147,7 @@ def put_back(batch: list) -> None:
 
 def build_prompt(batch: list) -> tuple[str, str]:
     """(system, user) messages for the extraction call."""
-    known = [f["text"] for f in memory.load()] + [p["text"] for p in pending()]
+    known = [f["text"] for f in me.load()] + [p["text"] for p in pending()]
     system = PROMPT + ("\nAlready known: " + " ".join(known[-40:]) if known else "")
     lines = []
     for _, said, reply in batch:
@@ -201,7 +201,7 @@ def offer(facts: list[str]) -> list[dict]:
     if not facts:
         return []
     data = _load()
-    known = [f["text"] for f in memory.load()] + [p["text"] for p in data["pending"]] + data["rejected"]
+    known = [f["text"] for f in me.load()] + [p["text"] for p in data["pending"]] + data["rejected"]
     new = []
     for f in facts:
         if any(_similar(f, k) for k in known):
@@ -212,7 +212,7 @@ def offer(facts: list[str]) -> list[dict]:
         return []
     if mode() == "auto":
         for item in new:
-            memory.add_fact(item["text"])
+            me.add_fact(item["text"])
             log.info("learned (saved): %s", item["text"])
     else:
         data["pending"] += new
@@ -231,7 +231,7 @@ def decide(fid: str, keep: bool) -> int:
         return 0
     for p in hit:
         if keep:
-            memory.add_fact(p["text"])
+            me.add_fact(p["text"])
         else:
             data["rejected"].append(p["text"])
         log.info("learned fact %s: %s", "kept" if keep else "skipped", p["text"])

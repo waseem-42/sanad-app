@@ -13,8 +13,6 @@ import pytest
 
 import actions
 import brain
-import commands
-import memory
 import reminders
 import skills
 import tasklist
@@ -108,9 +106,7 @@ def _minimal_args(s: skills.Skill) -> dict:
 def real_brain(tmp_path, monkeypatch):
     """A Brain whose call_tool is REAL (only the hub, files, network and PC are fakes)."""
     monkeypatch.setattr(tasklist, "DB", tmp_path / "tasks.sqlite3")
-    monkeypatch.setattr(memory, "FILE", tmp_path / "memory.json")
     monkeypatch.setattr(reminders, "FILE", tmp_path / "reminders.json")
-    monkeypatch.setattr(commands, "FILE", tmp_path / "commands.json")
     monkeypatch.setattr(actions, "search_files", lambda q, limit=15: [])
     monkeypatch.setattr(weather, "report", lambda when="now": "(test) sunny")
     hub = FakeHub()
@@ -182,12 +178,14 @@ def test_buttons_and_sounds_reach_the_prompt():
     ("how do I add a button", "phone buttons"),
     ("can you share a file with my friend", "drive"),
     ("how do I send a photo from my phone to the pc", "sanad pocket"),
+    ("can I chat with claude opus on my s22", "pocket chat"),
+    ("which model does the phone chat use", "pocket chat"),
+    ("where are my old chats with you on the phone", "pocket chat"),
     ("how do I block a website", "network"),
     ("how do I stop you talking", "wake word"),
     ("can you read my screen", "seeing the screen"),
     ("can you read my whatsapp messages", "what I can't do"),
-    ("how do I make my own voice command", "my commands"),
-    ("where do I change your voice", "Jarvis settings"),
+    ("where do I change your voice", "AI models"),      # the voice cards (2026-12-08)
 ])
 def test_lookup_finds_the_right_entry(q, topic):
     assert skills.lookup(q).startswith(topic), skills.lookup(q)[:120]

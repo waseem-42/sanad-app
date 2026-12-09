@@ -47,7 +47,7 @@ def cloud(jarvis, monkeypatch, tmp_path):
         return "(test) Claude answered"
     monkeypatch.setattr(jarvis, "lm_up", lm_up)
     monkeypatch.setattr(jarvis, "_stream_round", fake_round)
-    monkeypatch.setattr(jarvis, "_claude_fallback", claude_fallback)
+    monkeypatch.setattr(jarvis, "_ask_claude_live", claude_fallback)    # the chain: groq, local (closed), claude
     return jarvis
 
 
@@ -120,13 +120,13 @@ def test_mark_busy_reads_the_body_without_a_header():
 
 
 def test_key_never_in_the_status(monkeypatch, tmp_path):
-    """/admin and the phone get only whether a key exists: the key is read in groq.py and only brain.py's
+    """/admin and the phone get only whether a key exists: the key is read in groq.py and only the brain's (brain*.py)
     request to api.groq.com sends it (as a header)."""
     _with_key(monkeypatch, tmp_path)
     hub = Path(groq.__file__).parent
     pages = "".join((hub / f).read_text(encoding="utf-8") for f in ("routes_admin.py", "routes_phone.py", "server.py"))
     assert "groq.key()" not in pages and "groq.headers()" not in pages
-    used = (hub / "brain.py").read_text(encoding="utf-8")
+    used = "".join(f.read_text(encoding="utf-8") for f in sorted(hub.glob("brain*.py")))   # split 2026-12-09
     sends = [ln for ln in used.splitlines() if "groq.headers()" in ln]
     # the tool loop and the quiet one-shot (learning, 2026-12-05): both only on a request to api.groq.com
     assert "groq.key()" not in used and len(sends) == 2 and all("groq.URL" in ln for ln in sends)

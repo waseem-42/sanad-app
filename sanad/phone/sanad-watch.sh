@@ -39,8 +39,7 @@ replug() {
 # reaches the phone over Wi-Fi and the panel opens anyway. Needs the PC's adb key (RSA auth), LAN only.
 [ "$(getprop persist.adb.tcp.port)" = "5555" ] || setprop persist.adb.tcp.port 5555
 
-unk=0
-LASTBOOT=/data/adb/sanad-watch.reboot   # time of our last "cable misread" reboot (survives the reboot)
+unknown_logged=0
 
 while true; do
   now=$(date +%s)
@@ -49,25 +48,19 @@ while true; do
   # ACC pauses charging with batt_slate_mode, which also drops usb/online to 0 although the cable is still in.
   # Samsung's MUIC (cable detection chip) still says "USB" then (J6, 2026-11-22), so count that as cable in too.
   case "$cable" in USB*) online=1 ;; esac
-  # PC cold boot (J6, 2026-11-22): this PC cuts USB power when off. At boot the port gets power before the PC's USB
-  # answers, the MUIC's charger detection times out (dmesg "TIMEOUT_OPEN DETECTED", attached_dev "UNKNOWN") and it
-  # never turns USB data on. A software replug can't fix it (the USB layer never saw a cable), unbinding the MUIC
-  # driver panics the kernel, a real replug or a reboot does. So: UNKNOWN cable + no hub for ~45 s -> reboot.
-  # Guards: not in the first 3 min after boot, at most once per 15 min (no reboot loop on a strange charger).
-  if [ "$cable" = "UNKNOWN" ]; then unk=$((unk + 1)); else unk=0; fi
-  if [ $unk -ge 3 ] && [ $miss -ge 3 ]; then
-    up=$(cut -d. -f1 /proc/uptime)
-    last=$(cat $LASTBOOT 2>/dev/null || echo 0)
-    if [ "$up" -ge 180 ] && [ $((now - last)) -ge 900 ]; then
-      echo $now > $LASTBOOT
-      log -t sanad-watch "cable read as UNKNOWN (PC booting when it powered the port), no hub: rebooting"
-      sync
-      svc power reboot sanad-usb || reboot
+  # A real cable replug clears UNKNOWN. Reboots leave the cable detection latched and interrupt Wi-Fi recovery.
+  if [ "$cable" = "UNKNOWN" ]; then
+    if [ "$unknown_logged" = 0 ]; then
+      log -t sanad-watch "USB cable misread: waiting for Wi-Fi or a real cable replug"
+      unknown_logged=1
     fi
+  else
+    unknown_logged=0
   fi
-  # PC side never configured us although the cable has power: replug after ~30 s, then at most every 2 min
-  # (a PC that is off but keeps USB power also lands here; replugging then is harmless).
-  if [ "$online" = "1" ] && [ "$(cat $GADGET 2>/dev/null)" != "CONFIGURED" ]; then
+  # PC side never configured us although the cable has power: replug after ~30 s, then at most every 2 min. Also
+  # while the panel runs over Wi-Fi (the hub answers then), so USB comes back on its own. Not for UNKNOWN: the USB
+  # layer never saw a cable there, only a real replug helps.
+  if [ "$cable" != "UNKNOWN" ] && [ "$online" = "1" ] && [ -w "$USBCTL" ]       && [ "$(cat "$GADGET" 2>/dev/null)" != "CONFIGURED" ]; then
     unconf=$((unconf + 1))
     if [ $unconf -ge 2 ] && [ $((now - usbfix)) -ge 120 ]; then replug "USB power but not enumerated"; fi
   else
@@ -79,7 +72,7 @@ while true; do
   else
     miss=$((miss + 1))
     # Backup: enumerated (or the state lies) but no hub for ~2 min while the cable has power. Max every 5 min.
-    if [ $miss -ge 8 ] && [ "$online" = "1" ] && [ $((now - usbfix)) -ge 300 ]; then
+    if [ $miss -ge 8 ] && [ "$cable" != "UNKNOWN" ] && [ "$online" = "1" ] && [ -w "$USBCTL" ]         && [ $((now - usbfix)) -ge 300 ]; then
       replug "hub unreachable ~2 min with USB power"
     fi
     if [ $miss -ge 4 ] && [ $asleep -eq 0 ]; then

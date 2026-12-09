@@ -16,9 +16,13 @@ function netSection(s) {
   try { localStorage.setItem("sanad-net-sec", s); } catch (e) {}
   if (tab === "network") s === "ports" ? loadPorts() : netLoadRouter(s);
 }
+/* a dead hub makes fetch throw "Failed to fetch": say what is really wrong */
+async function netFetch(url, opts) {
+  try { return await fetch(url, opts); } catch (e) { throw new Error(HUB_DOWN); }
+}
 async function netApi(cmd, body) {
   if (cmd === "login") body.address = $("net-address").value.trim();
-  const r = await fetch("/api/admin/router/" + cmd, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  const r = await netFetch("/api/admin/router/" + cmd, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && j.login) netHideRouterLists();
   if (!r.ok) throw new Error(j.text || r.statusText || "Request failed");
@@ -80,11 +84,11 @@ async function netLoadRouter(section, quiet) {
   if (!(devices ? net : st) && $("net-login").hidden) netState("Checking the router…");
   try {
     const url = "/api/admin/" + (devices ? "router" : "sites");
-    let r = await fetch(url, { cache: "no-store" });
+    let r = await netFetch(url, { cache: "no-store" });
     if (!current()) return;
     if (r.status === 401) {    // The first 401 clears the hub session. The next response includes the saved login.
       netHideRouterLists(); netState("Router session ended. Checking for a saved login…");
-      r = await fetch(url, { cache: "no-store" });
+      r = await netFetch(url, { cache: "no-store" });
     }
     const j = await r.json().catch(() => ({}));
     if (!current()) return;
@@ -461,7 +465,7 @@ $("pf-list").addEventListener("change", async (e) => {
 /* ================================================================ blocked sites (router parental control, hub/sitefilter.py) */
 let stForce = "";
 async function stApi(cmd, body) {
-  const r = await fetch("/api/admin/sites/" + cmd, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  const r = await netFetch("/api/admin/sites/" + cmd, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && j.login) netHideRouterLists();
   if (!r.ok) { const e = new Error(j.text || r.statusText || "Request failed"); e.data = j; throw e; }

@@ -15,6 +15,18 @@ def test_no_backspace_bytes(path):
     assert b"\x08" not in path.read_bytes()
 
 
+@pytest.mark.parametrize("path", sorted(HUB.glob("*.py")), ids=lambda p: p.name)
+def test_httpx_clients_share_one_tls_context(path):
+    """A new httpx client builds its TLS context (certifi's whole bundle, ~150-200 ms) on the event loop unless given
+    httpssl.SSL. /admin's model status did that every few seconds: the hub froze ~200 ms every 10 s and the PC sound
+    on the phone stuttered (2026-12-09)."""
+    if path.name == "eval_jarvis.py":
+        return
+    code = path.read_text(encoding="utf-8")
+    bare = [m.group(0) for m in re.finditer(r"httpx\.(?:Async)?Client\([^)]*\)?", code) if "verify=" not in m.group(0)]
+    assert not bare, f"pass verify=httpssl.SSL: {bare}"
+
+
 @pytest.mark.parametrize("name", ["app.js", "icons.js"])
 def test_phone_js_is_es2017(name):
     """The phone page must run on the A7's Chrome 64: no optional chaining, no ?? (and no modules)."""

@@ -39,6 +39,7 @@ final class Updater {
 
     private Updater() {}
 
+    @SuppressWarnings("deprecation")   // versionCode before Android 9
     static long installedCode(Context c) {
         try {
             PackageInfo info = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
@@ -106,6 +107,8 @@ final class Updater {
             int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
             session.commit(PendingIntent.getBroadcast(c, 7, result, flags).getIntentSender());
             committed = true;
+        } catch (java.net.SocketException | java.net.SocketTimeoutException e) {
+            throw new IOException("The connection to the PC dropped. Try again.");
         } catch (NoSuchAlgorithmException e) {
             throw new IOException("This phone can't check the download.");
         } catch (RuntimeException e) {

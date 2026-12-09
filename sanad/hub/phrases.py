@@ -15,7 +15,8 @@ DENY = re.compile(r"^\W*(?:jarvis\W+)?(deny|reject|decline|refuse|block|no|nope|
 # gave volume advice or "Sorry, I didn't catch that"): say the last answer again; a "can't hear" makes him louder first
 REPEAT = re.compile(r"\b(?:repeat|say (?:it|that|this) again|say again|what did you (?:just )?say|"
                     r"come again|pardon|كرر|عيدها|عيد اللي قلت|وش قلت|ايش قلت)\b", re.I)
-CANT_HEAR = re.compile(r"\b(?:can ?not|can't|cant|couldn't|could not|didn't|did not|don't) hear\b|ما سمعت", re.I)
+CANT_HEAR = re.compile(r"\b(?:can ?not|can't|cant|couldn't|could not|didn't|did not|don't) hear\b"
+                       r"|ما سمعت|ما اسمعك|ما أسمعك", re.I)
 SPEAK_PHONE = re.compile(r"\b(speak|talk|answer|reply|respond|voice|hear you)\b.*\b(phone|mobile)\b", re.I)
 # all PC sound (YouTube, music…) out of the phone speaker / back to the PC. "sound"/"audio" = the PC's sound,
 # "speak"/"voice" = Jarvis's own voice (SPEAK_PHONE / SPEAK_PC)
@@ -51,17 +52,26 @@ DICTATE_OFF = re.compile(
     # Saudi "وقف" heard as "وغف" / "وكف" (2026-11-26: typed into the document three times), "قف", "اوقف"
     r"وقّف|وغف|وگف|وكف|قف|اوقف|أوقف|خلاص خلاص)\W*$", re.I)
 # Arabic typing: Whisper writes the English "stop" in Latin letters, short ("top" was typed, 2026-11-26)
-DICTATE_OFF_AR = re.compile(r"^\W*(?:s?tops?|stob|stab|stub|stopp|stoop|stup)\W*$", re.I)
+DICTATE_OFF_AR = re.compile(r"^\W*(?:s?tops?|stob|stab|stub|stopp|stoop|stup|سأب)\W*$", re.I)
 DICTATE_ENTER = re.compile(r"^\W*(?:jarvis\W+)?(new line|next line|press enter|enter|send it|سطر جديد)\W*$", re.I)
 DICTATE_PARA = re.compile(r"^\W*(?:jarvis\W+)?(new paragraph|next paragraph|فقرة جديدة)\W*$", re.I)
 DICTATE_UNDO = re.compile(r"^\W*(?:jarvis\W+)?(scratch that|delete that|undo that|undo|remove that|امسح|امسحها)\W*$", re.I)
 # said while already typing, never typed: "Hey Jarvis" alone, or "type" again (2026-11-27: the user wasn't sure
 # typing was on, "Hey Jarvis", "Hey Jarvis" and "Type" all landed in the document)
 _AGAIN_VERB = r"(?:start\s+)?(?:typing|type|dictation|dictate|hype|taip)(?:\s+mode)?(?:\s+(?:on|now))?"
-DICTATE_AGAIN = re.compile(r"^\W*(?:(?:hey|hi|ok|okay)\W+)?(?:jarvis(?:\W+" + _AGAIN_VERB + r")?|" + _AGAIN_VERB + r")\W*$",
+# A standalone "typing" is dictation text once the mode is active.
+DICTATE_AGAIN = re.compile(r"^\W*هيا جالباس\W*$|^\W*(?!typing\W*$)(?:(?:hey|hi|ok|okay)\W+)?"
+                           r"(?:jarvis(?:\W+" + _AGAIN_VERB + r")?|" + _AGAIN_VERB + r")\W*$",
                            re.I)
 # "Jarvis, open chrome" while dictating: a command for Jarvis, not text
 DICTATE_CMD = re.compile(r"^\W*(?:hey |ok |okay )?jarvis\W+(?P<cmd>\w.*)$", re.I | re.S)
+
+_DICTATION_DOTS = str.maketrans("", "", ".…．。｡۔")
+
+
+def format_dictation(text: str) -> str:
+    """Format speech for the cursor after checking for dictation commands."""
+    return text.lower().translate(_DICTATION_DOTS).strip()
 
 
 # "type in Arabic" / "Arabic typing": this typing session in that language (commands are always English).

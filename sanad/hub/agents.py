@@ -6,6 +6,8 @@ from pathlib import PurePath
 
 import agent_registry
 import httpx
+
+import httpssl
 import psutil
 
 from config import LMSTUDIO_URL, SESSION_STALE_SECONDS
@@ -94,7 +96,7 @@ class Agents:
         await self.notify()
 
     async def poll_loop(self) -> None:
-        async with httpx.AsyncClient(timeout=2) as client:
+        async with httpx.AsyncClient(verify=httpssl.SSL, timeout=2) as client:
             while True:
                 changed = False
 

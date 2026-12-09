@@ -68,6 +68,11 @@ class ClaudeLive:
         self._last = 0.0
         self._lock = threading.Lock()
         self.limited: LimitReached | None = None    # usage limit hit: no process, no request until it resets
+        # Sanad Pocket's typed chat (2026-12-08, pocket_chat.py): long answers, written into the chat as they come
+        self.timeout = ANSWER_TIMEOUT_S             # seconds for one answer
+        self.partial = False                        # True: --include-partial-messages, text pieces go to on_text
+        self.on_text = None                         # called from a reader thread with each new piece of text
+        self._aborted = False                       # abort() was called: the answer in progress is not retried
 
     # ------------------------------------------------------------ process
     def _spawn(self) -> None:
@@ -75,10 +80,14 @@ class ClaudeLive:
         env["CLAUDE_CONFIG_DIR"] = str(CLAUDE_PROFILES.get(self.profile, CLAUDE_PROFILES[DEFAULT_PROFILE]))
         env.pop("CLAUDE_CODE_ENTRYPOINT", None)
         JARVIS_CWD.mkdir(exist_ok=True)
+        # the prompt goes in a file: Jarvis's is ~30k characters and Windows caps a whole command line at 32k
+        # (WinError 206 / FileNotFoundError: the kept-open Claude never started, 2026-12-05 .. 12-08)
+        sysfile = JARVIS_CWD / f"system-{self.profile}-{self.model}-{id(self) % 100000}.txt"
+        sysfile.write_text(self.system or "", encoding="utf-8")
         self._p = subprocess.Popen(
             ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-             "--model", self.model, "--tools", "", "--system-prompt", self.system, "--no-session-persistence",
-             "--strict-mcp-config", "--setting-sources", ""],
+             "--model", self.model, "--tools", "", "--system-prompt-file", str(sysfile), "--no-session-persistence",
+             "--strict-mcp-config", "--setting-sources", "", *(["--include-partial-messages"] if self.partial else [])],
             cwd=JARVIS_CWD, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             text=True, encoding="utf-8", errors="replace", bufsize=1, creationflags=CREATE_NO_WINDOW)
         self._turns, self._last = 0, time.time()
@@ -103,6 +112,14 @@ class ClaudeLive:
                 return
             self.system, self.model = system, model or self.model
             self.stop()
+
+    def abort(self) -> None:
+        """From another thread: end the answer being written now (Stop in the chat). No retry; the next send()
+        starts a fresh process."""
+        self._aborted = True
+        p = self._p
+        if p and p.poll() is None:
+            p.kill()
 
     def limit(self) -> LimitReached | None:
         if self.limited and time.time() >= self.limited.until:
@@ -130,6 +147,7 @@ class ClaudeLive:
         with self._lock:
             if self.limit():
                 raise self.limited
+            self._aborted = False
             for attempt in (1, 2):
                 if self._alive() and (self._turns >= MAX_TURNS or time.time() - self._last > IDLE_RESTART_S):
                     log.info("claude process recycled (%d turns)", self._turns)
@@ -147,7 +165,7 @@ class ClaudeLive:
                 except Exception as e:
                     log.warning("claude exchange failed (attempt %d): %s", attempt, e)
                     self.stop()
-                    if attempt == 2:
+                    if attempt == 2 or self._aborted:
                         raise
 
     def _exchange(self, text: str | list) -> str:
@@ -167,11 +185,16 @@ class ClaudeLive:
                     if ev.get("type") == "result":
                         result.update(ev)
                         break
+                    if self.on_text and ev.get("type") == "stream_event":
+                        e = ev.get("event") or {}
+                        d = (e.get("delta") or {}) if e.get("type") == "content_block_delta" else {}
+                        if d.get("type") == "text_delta" and isinstance(d.get("text"), str):
+                            self.on_text(d["text"])
             finally:
                 done.set()
 
         threading.Thread(target=read, daemon=True).start()
-        if not done.wait(ANSWER_TIMEOUT_S):
+        if not done.wait(self.timeout):
             raise TimeoutError("no answer in time")
         if not result:
             raise RuntimeError("process ended")

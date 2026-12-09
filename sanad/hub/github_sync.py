@@ -32,7 +32,7 @@ _lock = threading.Lock()
 # never leaves the PC, whatever .gitignore says (a second line of defence)
 FORBIDDEN = re.compile(
     r"((^|/)providers/|\.key$|\.dat$|\.p12$|\.jks$|\.keystore$|\.pem$|(^|/)signing/|password\.txt$|(^|/)\.env(\.|$)|"
-    r"remote_devices\.json$|(^|/)sanad/memory\.json$|(^|/)sanad/brain_box/|tasks\.sqlite3$|(^|/)root-tools/|(^|/)a7/backup-|"
+    r"remote_devices\.json$|(^|/)sanad/memory\.json$|(^|/)sanad/brain_box/|tasks\.sqlite3$|(^|/)root-tools/|"
     r"(^|/)sanad/brain_backups/|memory_vectors\.json$|memory_learn\.json$|journal\.jsonl$|sanad-brain-\d+\.json$|"
     r"backup-efs|(^|/)(efs|cpefs|m9kefs)[^/]*$|imei)", re.I)
 TOKENS = re.compile(

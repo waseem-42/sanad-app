@@ -6,7 +6,7 @@ button that does it or opens the right page. It opens by itself until the requir
 opens the window on it). Jarvis: tool `setup_guide` ("what's left to set up").
 
 steps(facts, settings) is pure (tests feed it facts); gather() reads this PC. Actions (POST /api/admin/setup/<do>):
-groq_key (write-only: the key is never sent back), voices / ffmpeg (downloads in the background), autostart
+groq_key / gemini_key (write-only: keys are never sent back), voices / ffmpeg (downloads in the background), autostart
 (install_autostart.ps1), hooks (install_hooks.py: Claude Code / Codex status + phone approvals), prayer_ok, skip,
 unskip, finish. Real side effects go through _run / _download (tests replace them: conftest.no_real_pc)."""
 import asyncio
@@ -33,6 +33,10 @@ VOICES = {
 FFMPEG_URL = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
 GROQ_KEY = re.compile(r"gsk_[A-Za-z0-9]{20,200}")
 jobs: dict[str, str] = {}                    # "voices" / "ffmpeg" -> "running" | "done" | "failed: ..."
+VOICE_GROUP = "Voice assistant (Jarvis)"
+EXTRAS_GROUP = "Extras"
+# Measured from the four downloaded model files: 416,952,964 bytes in total.
+VOICES_MB = 417
 
 
 # ------------------------------------------------------------------ what this PC has
@@ -74,15 +78,19 @@ def steps(f: dict, settings: dict) -> list[dict]:
     skipped, confirmed = set(setup.get("skipped") or []), set(setup.get("confirmed") or [])
     out = []
 
-    def add(id, title, required, done, text, how=(), go="", action=None, warn=""):
+    def add(id, title, required, done, text, how=(), go="", action=None, warn="", links=(), apk=False):
+        group = "First steps" if required else VOICE_GROUP if id in ("brain", "mic", "voices", "ffmpeg") else EXTRAS_GROUP
         out.append({"id": id, "title": title, "required": required, "done": bool(done),
+                    "group": group,
                     "skipped": id in skipped and not done, "text": text, "how": list(how), "go": go,
-                    "action": action, "warn": warn})
+                    "action": action, "warn": warn, "links": list(links), "apk": bool(apk)})
 
     devices = f.get("devices") or []
     unauthorized = [s for s, st in devices if st == "unauthorized"]
     add("phone", "Plug in the desk phone", True, f.get("phone_linked"),
-        "The old Android phone is Sanad's touch panel. It stays on its USB cable next to the PC.",
+        "The old Android phone is Sanad's touch panel. Unlock the phone and tap Allow for USB debugging. "
+        "Sanad ignores other phones: pick the desk phone in Phone. If the cable reads unknown, replug it. "
+        "If the phone drops, Sanad reconnects by itself; no restart needed.",
         how=["On the phone: Settings → About phone → Software information → tap Build number 7 times.",
              "Settings → Developer options → turn on USB debugging (and Stay awake, if it's there).",
              "Plug it into this PC, unlock it and press Allow on \"Allow USB debugging?\" (tick Always allow)."],
@@ -93,38 +101,43 @@ def steps(f: dict, settings: dict) -> list[dict]:
               "Another phone is plugged in: pick the desk phone on the Phone page." if devices and not f.get("phone_linked")
               else ""))
     add("panel", "Open the panel on the phone", True, f.get("panels"),
-        "Sanad shows its buttons, clock and Jarvis on the phone's Chrome, full screen.",
+        "Sanad shows its buttons and clock in the phone's Chrome. If USB permission is waiting, unlock the phone "
+        "and tap Allow. Pick the desk phone in Phone if several are connected. Replug a cable read as unknown. "
+        "Sanad reconnects by itself after a dropped connection; no restart needed.",
         how=["Press the button: Sanad opens Chrome on the phone and keeps the screen on.",
-             "Chrome asks for the microphone (and camera): press Allow, so Jarvis can hear you."],
+             "You can try the buttons without AI, microphone or camera permission. Allow those later if you use Jarvis or the webcam."],
         go="phone", action={"do": "open_panel", "label": "Open on the phone"} if f.get("phone_linked") else None)
+    add("try_button", "Try a button", True, setup.get("button_tried"),
+        "Tap Volume up on the desk phone and check that the PC volume changes. Any panel button completes this step. "
+        "No AI setup is needed. You can edit the layout in Buttons.", go="buttons")
     brains = [n for n, ok in (("a local model", f.get("local_brain")), ("Groq", f.get("groq_ready")),
                               ("your custom provider", f.get("custom_brain")), ("Claude", f.get("claude_cli"))) if ok]
-    add("brain", "Give Jarvis a brain", True, brains,
+    add("brain", "Give Jarvis a brain", False, brains,
         ("Jarvis can think with " + " and ".join(brains) + "." if brains else
          "Jarvis needs an AI to understand you. Pick one (or more: the others are backups)."),
-        how=["Free and fast: make a key at console.groq.com (API Keys → Create) and paste it below.",
-             "Custom API: Jarvis → Brain → Custom AI providers. Enter the base URL, model ID and optional key, then test and select it.",
-             "Free and private: LM Studio with a small model (e.g. Qwen 3.5 4B), server on port 1235.",
-             "Claude: install Claude Code and sign in (then type claude once in a terminal)."],
+        how=["Local model: runs on this PC. Use LM Studio with a small model, server on port 1235.",
+             "Groq: cloud AI; what you say is sent to Groq. Create a key at console.groq.com and paste it below.",
+             "Claude: cloud AI through Claude Code. Install it and sign in (type claude once in a terminal).",
+             "Custom provider: local or cloud, depending on the URL you choose. Jarvis → Settings → Brain → Add an API; test it, then Use."],
         go="voice", action={"do": "groq_key", "label": "Save Groq key", "input": "gsk_…"})
     mic = f.get("mic_source") or "phone"
-    add("mic", "Pick Jarvis's microphone", True,
+    add("mic", "Pick Jarvis's microphone", False,
         f.get("pc_mic_ok") if mic == "pc" else f.get("panels"),
         f"Jarvis listens through the {'PC microphone' if mic == 'pc' else 'phone microphone'}. Say \"Hey Jarvis\" to try it.",
         how=["Phone mic: works once the panel is open and Chrome may use the microphone.",
-             "PC mic: Jarvis → Talk & settings → Voice → Microphone → pick your PC microphone."],
+             "PC mic: Jarvis → Settings → Hearing → Microphone → pick your PC microphone."],
         go="voice")
     missing = f.get("missing_voices", list(VOICES))
-    add("voices", "Jarvis's voice", True, not missing,
+    add("voices", "Jarvis's voice", False, not missing,
         "Jarvis speaks with the Kokoro voice (Piper is the backup)." if not missing else
         f"{len(missing)} voice file(s) missing ({jobs.get('voices', 'not downloaded')}).",
-        go="voice", action=None if not missing else {"do": "voices", "label": "Download voices (~400 MB)"})
-    add("ffmpeg", "Sound and video tools (ffmpeg)", True, f.get("ffmpeg"),
+        go="voice", action=None if not missing else {"do": "voices", "label": f"Download voices (~{VOICES_MB} MB)"})
+    add("ffmpeg", "Sound and video tools (ffmpeg)", False, f.get("ffmpeg"),
         "Needed for the adhan, the webcam, phone audio and video previews." if not f.get("ffmpeg") else
         "ffmpeg is installed.",
         action=None if f.get("ffmpeg") else {"do": "ffmpeg", "label": "Download ffmpeg (~150 MB)"},
         warn=jobs.get("ffmpeg", "") if jobs.get("ffmpeg", "").startswith("failed") else "")
-    add("autostart", "Start Sanad with Windows", True, f.get("autostart"),
+    add("autostart", "Start Sanad with Windows", False, f.get("autostart"),
         "The hub starts hidden when you sign in, so the panel and Jarvis are always ready.",
         action=None if f.get("autostart") else {"do": "autostart", "label": "Start with Windows"})
     prayer = settings.get("prayer") or {}
@@ -132,18 +145,28 @@ def steps(f: dict, settings: dict) -> list[dict]:
         "prayer" in confirmed or not prayer.get("enabled", True),
         f"Prayer times are for {prayer.get('city') or 'your coordinates'}. Pick your city, or turn them off.",
         go="prayer", action={"do": "prayer_ok", "label": f"{prayer.get('city') or 'This'} is right"})
+    add("gemini", "Gemini Live voice", False, f.get("gemini_ready"),
+        "Jarvis can talk through Google's Gemini Live: it hears you and answers in one of 30 natural voices, and "
+        "still uses all his tools. What you say goes to Google." if not f.get("gemini_ready") else
+        "The Gemini key is saved. Turn it on in Jarvis → Settings → Brain → Talks with.",
+        how=["Create a free key at aistudio.google.com (Get API key) and paste it below.",
+             "Then Jarvis → Settings → Brain → Talks with → Gemini Live, and pick a voice."],
+        go="voice", action=None if f.get("gemini_ready") else
+        {"do": "gemini_key", "label": "Save Gemini key", "input": "AIza… or AQ.…"})
     add("pocket", "Sanad Pocket on your main phone", False, f.get("pocket_seen"),
         "Send files and notes between your phone and the PC, ask Jarvis, use the buttons and control the PC.",
         how=[f"On your main phone (same Wi-Fi), open {f.get('pocket_url') or 'http://<PC IP>:8765/pocket.apk'} "
              "and install it (allow installs from your browser).",
-             "Open Sanad Pocket → Find my PC."], go="share")
+             "Open Sanad Pocket → Find my PC."],
+        # the links + APK used to be a card on the Files page (moved here: Files Q&A, 2026-12-07); shown even when done
+        links=f.get("pocket_links") or [], apk=f.get("pocket_apk"))
     add("remote", "Remote control password", False, f.get("remote_password"),
         "See and control this PC from your phone or a laptop. Set a password first.", go="remote")
     add("tailscale", "Use Sanad away from home", False, f.get("tailscale"),
         "Install Tailscale (tailscale.com) on this PC and your phone, signed in to the same account. Never "
         "port-forward 8765.", go="remote")
     add("hooks", "Connect your AI agents", False, f.get("hooks"),
-        "Open Skills & MCP to see detected coding agents. Choose Connect activity for session updates or Add Sanad MCP for hub status.", go="skills")
+        "Detected coding agents are listed under AI agents at the bottom of this page. Choose Connect activity for session updates or Add Sanad MCP for hub status.", go="")
     add("router", "Connect your router", False, (settings.get("router") or {}).get("address"),
         "Network detects your default gateway. Save another address if needed. Device and website controls need a supported Huawei router. Open ports uses UPnP.", go="network")
     add("webcam", "Phone camera as a webcam", False, f.get("obs"),
@@ -154,18 +177,32 @@ def steps(f: dict, settings: dict) -> list[dict]:
 def summary(items: list[dict]) -> dict:
     req = [s for s in items if s["required"]]
     left = [s for s in req if not s["done"]]
+    voice_left = [s for s in items if s.get("group") == VOICE_GROUP and not s["done"] and not s["skipped"]]
+    next_step = next(iter(left or voice_left), None)
     return {"required": len(req), "required_done": len(req) - len(left), "complete": not left,
+            "group": next_step["group"] if next_step else "", "next": next_step,
             "optional_left": [s["title"] for s in items if not s["required"] and not s["done"] and not s["skipped"]]}
 
 
 def describe(items: list[dict]) -> str:
     """For Jarvis: what's left, in one short answer."""
-    left = [s["title"] for s in items if s["required"] and not s["done"]]
-    opt = summary(items)["optional_left"]
-    if not left:
-        return ("Sanad is fully set up." + (f" Optional: {', '.join(opt[:3]).lower()}." if opt else "") +
-                " The Setup page in Sanad has the details.")
-    return f"{len(left)} step{'s' if len(left) > 1 else ''} left: {', '.join(left).lower()}. Open Sanad, Home, Setup."
+    state = summary(items)
+    step = state["next"]
+    if state["complete"]:
+        return ("Your phone panel is ready. " + (f"Optional next: {step['title']}. " if step else "") +
+                "Jarvis and extras can be set up any time in Home, Setup.")
+    return f"Next: {step['title']}. Open Sanad, Home, Setup for help."
+
+
+def record_button_press(settings: dict, save, via: str = "phone") -> None:
+    """Latch the first panel press in existing settings; voice/admin tests do not count.
+
+    Call from routes_phone.run_button after its action returns, passing S.settings / S.save_settings.
+    """
+    if via != "phone" or (settings.get("setup") or {}).get("button_tried"):
+        return
+    settings.setdefault("setup", {})["button_tried"] = True
+    save(settings)
 
 
 # ------------------------------------------------------------------ actions
@@ -175,7 +212,7 @@ def save_groq_key(text: str) -> str:
         raise ValueError("That doesn't look like a Groq key (it starts with gsk_).")
     GROQ_KEY_FILE.write_text(key + "\n", encoding="utf-8")
     log.info("Groq key saved")                      # never the key
-    return "Groq key saved. Jarvis can use Groq now (pick it in Jarvis → Brain)."
+    return "Groq key saved. Jarvis can use Groq now (Use on Groq in Jarvis → Settings → Brain)."
 
 
 def _download(url: str, target: Path) -> None:
@@ -253,6 +290,9 @@ async def act(do: str, body: dict, settings: dict, save) -> str:
     setup = settings.setdefault("setup", {})
     if do == "groq_key":
         return save_groq_key(str(body.get("key") or ""))
+    if do == "gemini_key":
+        import gemini_live
+        return gemini_live.save_key(str(body.get("key") or ""))
     if do == "voices":
         return download_voices()
     if do == "ffmpeg":

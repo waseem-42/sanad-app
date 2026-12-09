@@ -138,8 +138,8 @@ WHEN_WORDS = re.compile(r"^(?:today|yesterday|earlier|before|last night|this (?:
 
 def search(query: str = "", when: str = "", limit: int = 8) -> str:
     """The `memory history` tool and the voice question: exchanges in a time span and/or matching words, newest
-    last, each "9:14 PM: you asked …; I said …". The words of the question count like memory.rank (stemmed, fuzzy)."""
-    import memory
+    last, each "9:14 PM: you asked …; I said …". The words of the question count like me.terms (stemmed)."""
+    import me
     q = (query or "").strip()
     if not when and WHEN_WORDS.match(q):
         q, when = "", q
@@ -149,12 +149,12 @@ def search(query: str = "", when: str = "", limit: int = 8) -> str:
         label = "the last two months"
     rows = [r for r in _rows() if a <= r.get("ts", 0) < b]
     if q:
-        words = memory.terms(q)
+        words = me.terms(q)
         if not words:
             q = ""
         else:
             def score(r):
-                hay = set(memory.terms(r["said"] + " " + r["reply"]))
+                hay = set(me.terms(r["said"] + " " + r["reply"]))
                 return sum(1 for w in words if w in hay or any(h.startswith(w[:5]) for h in hay if len(w) >= 5))
             rows = [r for r in rows if score(r) >= max(1, (len(words) + 1) // 2)]
     if not rows:
@@ -173,11 +173,11 @@ def search(query: str = "", when: str = "", limit: int = 8) -> str:
 
 def recent(query: str = "", limit: int = 40) -> list[dict]:
     """For /admin: the newest exchanges (all 60 days), optionally only those matching words. Newest first."""
-    import memory
+    import me
     rows = _rows()
-    words = memory.terms(query) if query.strip() else []
+    words = me.terms(query) if query.strip() else []
     if words:
-        rows = [r for r in rows if set(words) & set(memory.terms(r["said"] + " " + r["reply"]))]
+        rows = [r for r in rows if set(words) & set(me.terms(r["said"] + " " + r["reply"]))]
     return [{"ts": r["ts"], "said": r["said"], "reply": r["reply"], "route": r.get("route", "")}
             for r in reversed(rows[-limit:])]
 

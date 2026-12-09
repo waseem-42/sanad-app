@@ -2,21 +2,37 @@
 /* Sanad admin page: PC → System → GitHub (2026-12-04), loaded before 14-init.js. hub/github_sync.py: is this PC in
    sync with the private repo, Upload to GitHub (saves edited files, checks no key or backup goes, pushes) and Get
    updates (pulls; rebuilds the phone app, restarts the hub when its code changed). Jarvis: "upload Sanad to GitHub". */
-let ghBusy = false, ghLoaded = false;
+let ghBusy = false, ghReading = false, ghLoaded = false, ghRetry = 0;
 
 async function loadGithub() {
-  if (ghBusy) return;
+  if (ghBusy || ghReading) return;
+  clearTimeout(ghRetry);
+  ghReading = true;
+  $("gh-refresh").disabled = true;
   const notice = $("gh-status");
   if (!ghLoaded) { notice.hidden = false; notice.textContent = "Checking GitHub…"; }
   try {
-    ghRender(await api("GET", "/api/admin/github"));
+    const state = await api("GET", "/api/admin/github");
+    if (state.ok !== true) throw new Error(state.text || "GitHub status is unavailable.");
+    ghRender(state);
     ghLoaded = true;
+    if (state.error) ghRetryLater();
   } catch (e) {
     notice.hidden = false;
-    detailMessage(notice, "Couldn’t check GitHub.", loadGithub);
+    detailMessage(notice, e.message, loadGithub);
     setPill("gh-pill", "bad", "Unknown");
-  }
+    $("gh-upload").disabled = $("gh-update").disabled = true;
+    ghRetryLater();
+  } finally { ghReading = false; $("gh-refresh").disabled = false; }
 }
+
+function ghRetryLater() {
+  clearTimeout(ghRetry);
+  ghRetry = setTimeout(() => { if (tab === "system" && !document.hidden) loadGithub(); }, 30000);
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && tab === "system" && !$("gh-status").hidden) loadGithub();
+});
 
 function ghWhen(t) {
   if (!t) return "";
@@ -50,30 +66,36 @@ function ghRender(s) {
 }
 
 async function ghCmd(cmd, button) {
-  if (ghBusy) return;
+  if (ghBusy || ghReading || button.disabled) return;
   ghBusy = true;
+  clearTimeout(ghRetry);
   const label = button.textContent;
-  button.disabled = true;
+  $("gh-upload").disabled = $("gh-update").disabled = $("gh-refresh").disabled = true;
   button.textContent = cmd === "upload" ? "Uploading…" : "Getting updates…";
-  let j = null;
+  let status;
   try {
-    j = await api("POST", "/api/admin/github/" + cmd, cmd === "upload" ? { save: true, message: $("gh-message").value } : {});
+    const message = $("gh-message").value;
+    const j = await api("POST", "/api/admin/github/" + cmd, cmd === "upload" ? { save: true, message } : {});
+    status = j.status;
+    if (!j.ok) throw new Error(j.text || "GitHub did not complete the request.");
+    toast(j.text, "ok");
+    if (cmd === "upload" && $("gh-message").value === message) $("gh-message").value = "";
   } catch (e) {
-    toast(e.message, "err");           // a refusal (a key in the changes, a conflict) or the hub restarting
+    toast(e.message, "err");
+  } finally {
+    ghBusy = false;
+    button.textContent = label;
+    $("gh-refresh").disabled = false;
+    if (status) { ghRender(status); if (status.error) ghRetryLater(); }
+    else loadGithub();
   }
-  ghBusy = false;
-  button.textContent = label;
-  button.disabled = false;
-  if (!j) { loadGithub(); return; }
-  toast(j.text, "ok");
-  if (cmd === "upload") $("gh-message").value = "";
-  if (j.status) ghRender(j.status);
 }
 
 $("gh-upload").addEventListener("click", (e) => ghCmd("upload", e.currentTarget));
 $("gh-update").addEventListener("click", async (e) => {
+  const button = e.currentTarget;
   const ok = await confirmDialog("Get Sanad’s newer version from GitHub? If the hub’s code changed, it restarts by itself (a few seconds).",
     { title: "Get updates", ok: "Get updates" });
-  if (ok) ghCmd("update", e.currentTarget);
+  if (ok) ghCmd("update", button);
 });
 $("gh-refresh").addEventListener("click", loadGithub);

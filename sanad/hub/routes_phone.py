@@ -2,6 +2,7 @@
 the /ws/ui, /ws/mic, /ws/mic-webm and /ws/cam sockets.
 Split out of main.py (2026-11-22). Core state lives in server.py, reached as S.<name>."""
 import actions
+import adb_link
 import asyncio
 import commands as commands_mod
 import deck
@@ -18,9 +19,11 @@ from fastapi import APIRouter, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from mic_decoder import WebmDecoder
 from pathlib import PurePath
+from urllib.parse import urlparse
 from webcam import WEBM_MAGIC, cam
 
 import server as S
+import setup_guide
 import routes_admin
 
 log = logging.getLogger("hub")
@@ -29,6 +32,50 @@ router = APIRouter()
 
 def load_buttons() -> list[dict]:
     return json.loads(BUTTONS_FILE.read_text(encoding="utf-8"))
+
+
+def bad(text: str, status: int = 400) -> JSONResponse:
+    """A phone-facing request that can't be done: a 4xx with words, never a 500 with a traceback (2026-12-06)."""
+    return JSONResponse({"ok": False, "text": text}, status_code=status)
+
+
+async def json_body(request: Request) -> dict | None:
+    """The request's JSON object; None when the body isn't JSON or isn't an object ({} for an empty body)."""
+    try:
+        raw = await request.body()
+        data = json.loads(raw) if raw and raw.strip() else {}
+    except (ValueError, RecursionError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+STRING_ARGS = {"Bash": ("command",), "PowerShell": ("command",), "Edit": ("file_path", "new_string"),
+               "MultiEdit": ("file_path",), "Read": ("file_path",), "NotebookEdit": ("notebook_path",),
+               "Write": ("file_path", "content"), "WebFetch": ("url",), "WebSearch": ("query",),
+               "ExitPlanMode": ("plan",)}
+
+
+def buttons_or_error() -> tuple[list | None, JSONResponse | None]:
+    """buttons.json, or a clear 503 when it can't be read (hand-edited and broken, or missing)."""
+    try:
+        buttons = load_buttons()
+    except (OSError, ValueError) as e:
+        log.warning("can't read %s: %s", BUTTONS_FILE.name, e)
+        return None, bad(f"The buttons file can't be read ({type(e).__name__}); fix it in /admin → Buttons.", 503)
+    if not isinstance(buttons, list):
+        return None, bad("The buttons file isn't a list of buttons; fix it in /admin → Buttons.", 503)
+    return buttons, None
+
+
+# ------------------------------------------------------------------ phone link status (adb_link.keep_alive)
+async def link_status(st: dict) -> None:
+    """Report the link change using the existing admin activity feed and panel toast."""
+    await S.ui.event("phone", st["text"])
+    if st.get("toast"):
+        await S.ui.toast(st["text"])
+
+
+adb_link.on_status = link_status
 
 
 IMAGE_EXT = (".gif", ".webp", ".png", ".jpg", ".jpeg")
@@ -49,7 +96,7 @@ def to_phone_video(src, dst) -> None:
         ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src),
          "-vf", "scale='min(1920,iw)':-2,fps=30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
          "-profile:v", "main", "-pix_fmt", "yuv420p", "-an", "-movflags", "+faststart", str(dst)],
-        capture_output=True, text=True, creationflags=CREATE_NO_WINDOW)
+        capture_output=True, text=True, timeout=300, creationflags=CREATE_NO_WINDOW)
     if r.returncode != 0:
         raise RuntimeError(r.stderr.strip()[-300:] or "ffmpeg failed")
 
@@ -57,7 +104,9 @@ def to_phone_video(src, dst) -> None:
 @router.get("/api/buttons")
 async def get_buttons():
     """Looks only (deck.phone_view): folders nested, two-state buttons with their current state."""
-    buttons = load_buttons()
+    buttons, err = buttons_or_error()
+    if err:
+        return err
     return JSONResponse(deck.phone_view(buttons, S.deck_states(buttons)))
 
 
@@ -84,6 +133,7 @@ async def run_button(b: dict, via: str = "phone", hold: bool = False, depth: int
     how = (" (voice)" if via == "voice" else "") + (" (long press)" if hold and b.get("hold") else "") + \
         (" (was on)" if on and b.get("on_action") else "")
     log.info("button %s (%s%s) -> %s", b["id"], via, ", hold" if hold else "", text)
+    setup_guide.record_button_press(S.settings, S.save_settings, via)     # Setup's "Try a button" step
     await S.ui.event("button", f"{b.get('label') or b['id']}{how}: {text}")
     if b.get("state"):
         asyncio.create_task(S.push_deck_states())
@@ -125,10 +175,6 @@ async def run_command(cmd: dict, caught: str = "", via: str = "voice", depth: in
                 b = deck.find(load_buttons(), args.get("id"))
                 out = (await run_button(b, via, depth=depth + 1) if b and depth < 3
                        else f"Button {args.get('id')} not found.")
-            elif a == "command":
-                sub = next((c for c in commands_mod.load() if c["id"] == args.get("id")), None)
-                out = (await run_command(sub, caught, via, depth + 1) if sub and depth < 3
-                       else f"Command {args.get('id')} not found.")
             elif a in routes_admin.ADMIN_ACTIONS:
                 out = await S.special_action(a, args)
                 if out is None:
@@ -154,10 +200,19 @@ async def run_command(cmd: dict, caught: str = "", via: str = "voice", depth: in
 @router.post("/api/button/{bid}")
 async def press_button(bid: str, hold: int = 0):
     """hold=1: a long press (runs the button's `hold` action when it has one)."""
-    b = deck.find(load_buttons(), bid)
+    if hold not in (0, 1):
+        return bad("Use hold=0 or hold=1.")
+    buttons, err = buttons_or_error()
+    if err:
+        return err
+    b = deck.find(buttons, bid)
     if b is None:
-        return JSONResponse({"ok": False, "text": "Unknown button"}, status_code=404)
-    return {"ok": True, "text": await run_button(b, hold=bool(hold))}
+        return bad("Unknown button", 404)
+    try:
+        return {"ok": True, "text": await run_button(b, hold=bool(hold))}
+    except Exception:                            # action failure: give the panel a readable response
+        log.exception("button %s failed", bid)
+        return bad("The button action couldn't run. Check its setup in /admin → Buttons.", 503)
 
 
 @router.get("/api/sounds")
@@ -169,6 +224,8 @@ async def get_sounds():
 async def api_play_sound(sid: str):
     text = await S.play_sound(sid)
     log.info("sound button %s -> %s", sid, text)
+    if text == "Sound not found":
+        return bad(text, 404)
     return {"ok": text.startswith(("Playing", "Stopped")), "text": text}
 
 
@@ -188,6 +245,7 @@ async def agent_event(request: Request, src: str = "default"):
         except json.JSONDecodeError:   # a hand-made test with raw Windows paths (C:\Users) -> escape lone backslashes
             payload = json.loads(re.sub(r'\\(?![\\/"bfnrtu])', r"\\\\", body))
         await S.agents.hook_event(src, payload)
+        S.approvals.agent_event(src, payload)   # answered on the PC / S22: the desk phone's card goes away now
     except Exception as e:
         log.warning("bad agent event from %s: %s", src, e)
     return Response(status_code=204)
@@ -197,13 +255,31 @@ async def agent_event(request: Request, src: str = "default"):
 async def hook_permission(request: Request, src: str = "default"):
     """Blocking Claude Code PermissionRequest hook (install_hooks.py). Waits for Allow / Deny from the phone.
     204 + empty body = no decision: Claude Code keeps asking in the terminal as usual."""
-    try:
-        payload = json.loads(await request.body() or b"{}")
-    except ValueError:
+    payload = await json_body(request)
+    if payload is None:
         return Response(status_code=204)
+    tool, ti = payload.get("tool_name"), payload.get("tool_input", {})
+    cwd, session = payload.get("cwd", ""), payload.get("session_id", "")
+    if (not isinstance(tool, str) or not tool.strip() or not isinstance(ti, dict)
+            or not isinstance(cwd, str) or not isinstance(session, str)):
+        return Response(status_code=204)
+    # Approval rules and notification formatting read these tool arguments as strings (only for the tools that have
+    # them: an MCP tool whose own "query" is an object must still reach the phone).
+    if any(k in ti and not isinstance(ti[k], str) for k in STRING_ARGS.get(tool, ()) + ("description",)):
+        return Response(status_code=204)
+    if tool == "WebFetch":
+        try:
+            if not urlparse(ti.get("url", "")).hostname:
+                return Response(status_code=204)
+        except ValueError:
+            return Response(status_code=204)
+    if tool == "AskUserQuestion":
+        questions = ti.get("questions")
+        if not isinstance(questions, list) or not questions or any(
+                not isinstance(q, dict) or not isinstance(q.get("question"), str) or not q["question"].strip()
+                or not isinstance(q.get("options", []), list) for q in questions):
+            return Response(status_code=204)
     cfg = S.settings["approvals"]
-    tool = payload.get("tool_name") or ""
-    ti, cwd = payload.get("tool_input") or {}, payload.get("cwd") or ""
     if cfg.get("enabled", True) and cfg.get("rules", True) and PurePath(cwd or ".").name != ".jarvis":
         rule = await asyncio.to_thread(approval_rules.match_rule, tool, ti, cwd)
         if rule:                                # the user said "always" for this before: no phone needed
@@ -217,17 +293,16 @@ async def hook_permission(request: Request, src: str = "default"):
     desk = bool(S.ui.clients) and not S.night.active and not cam.on and tool != "AskUserQuestion"
     pocket = aialerts.phone_listening()
     if (not cfg.get("enabled", True) or not (desk or pocket)
-            or PurePath(payload.get("cwd") or ".").name == ".jarvis"
+            or PurePath(cwd or ".").name == ".jarvis"
             or (cfg.get("only_when_away") and pc_idle_seconds() < 60)):
-        return Response(status_code=204)
-    if tool == "AskUserQuestion" and not aialerts.questions_of(ti):
         return Response(status_code=204)
     timeout = min(max(float(cfg.get("timeout_seconds", 300) or 300), 15), 600)
     info = S.approvals.build(src, payload, timeout)
     if pocket:
         aialerts.attach(src, payload, info)
     try:
-        decision = await S.approvals.ask(info, request.is_disconnected, approval_rules.suggest_rule(tool, ti, cwd))
+        decision = await S.approvals.ask(info, request.is_disconnected, approval_rules.suggest_rule(tool, ti, cwd),
+                                         approval_rules.origin_of(src, payload))
     finally:
         aialerts.done(src, payload)
     if decision is None:
@@ -244,6 +319,8 @@ async def hook_permission(request: Request, src: str = "default"):
 
 @router.post("/api/pcaudio/{onoff}")
 async def pcaudio_toggle(onoff: str):
+    if onoff not in ("on", "off", "toggle"):
+        return bad("Use /api/pcaudio/on, off or toggle.")
     text = await S.ui.phone_audio(None if onoff == "toggle" else onoff == "on")
     return {"ok": True, "text": text, "on": S.pc_audio.on}
 
@@ -254,9 +331,11 @@ async def ws_pcaudio(ws: WebSocket):
     await ws.accept()
     S.pc_audio.clients = {ws}                     # newest page wins (one speaker)
     try:
-        while True:
-            await ws.receive_text()             # keepalive
-    except WebSocketDisconnect:
+        while True:                               # the page sends nothing we need; any frame type is fine
+            msg = await ws.receive()
+            if not isinstance(msg, dict) or msg.get("type") == "websocket.disconnect":
+                break                             # never spin on something that isn't a real ASGI message
+    except (WebSocketDisconnect, RuntimeError, OSError):
         pass
     finally:
         S.pc_audio.clients.discard(ws)
@@ -283,19 +362,29 @@ async def pocket_ai():
 @router.post("/api/approval/{aid}/answer")
 async def approval_answer(aid: str, request: Request):
     """Sanad Pocket answers Claude's question: {"answers": {question: label(s) or typed text}}."""
-    try:
-        body = json.loads(await request.body() or b"{}")
-    except ValueError:
-        body = {}
-    return {"ok": S.approvals.answer(aid, body.get("answers") if isinstance(body, dict) else None)}
+    body = await json_body(request)
+    answers = body.get("answers") if body else None
+    if isinstance(answers, dict):              # several picked labels may come as a list
+        answers = {q: ", ".join(a) if isinstance(a, list) and all(isinstance(x, str) for x in a) else a
+                   for q, a in answers.items()}
+    if not isinstance(answers, dict) or not answers or any(
+            not q.strip() or not isinstance(a, str) or not a.strip() for q, a in answers.items()):
+        return bad('Send {"answers": {"question": "answer"}}.')
+    # not pending any more (answered on the PC, timed out) is not bad input: 200 + ok false, as the panel and
+    # Sanad Pocket expect (pocket.js `refused` reloads the list)
+    if not S.approvals.answer(aid, answers):
+        return {"ok": False, "text": "This question is no longer waiting for an answer."}
+    return {"ok": True}
 
 
 @router.post("/api/approval/{aid}/{decision}")
 async def approval_decide(aid: str, decision: str):
+    if decision not in ("allow", "deny", "skip", "always"):
+        return bad("Use allow, deny, skip or always.")
     ok = S.approvals.decide(aid, decision)        # in the loop: it resolves an asyncio future
     if ok and decision == "always":
         await S.ui.send_admins({"type": "approval_rules"})
-    return {"ok": ok}
+    return {"ok": True} if ok else {"ok": False, "text": "That request is no longer waiting for an answer."}
 
 
 @router.post("/api/learned/{fid}/{decision}")
@@ -309,6 +398,8 @@ async def learned_decide(fid: str, decision: str):
 
 @router.post("/api/media/{cmd}")
 async def media_cmd(cmd: str):
+    if cmd not in ("prev", "toggle", "next"):
+        return bad("Use /api/media/prev, toggle or next.")
     ok = await S.now_playing.control(cmd)
     return {"ok": ok}
 
@@ -320,18 +411,22 @@ async def api_notify(request: Request):
     raw = await request.body()
     try:
         data = json.loads(raw or b"{}")
-        if not isinstance(data, dict):
-            data = {"text": str(data)}
-    except ValueError:
+    except (ValueError, RecursionError):
+        if "json" in request.headers.get("content-type", "").lower():
+            return bad('Send a JSON object with "text" or "title", or use a plain-text body.')
         data = {"text": raw.decode("utf-8", "replace")}
-    text = str(data.get("text") or "").strip()
-    title = str(data.get("title") or "").strip()
+    if not isinstance(data, dict):
+        return bad("Send a JSON object with text or title.")
+    text, title, speak = data.get("text", ""), data.get("title", ""), data.get("speak", False)
+    if not isinstance(text, str) or not isinstance(title, str) or not isinstance(speak, bool):
+        return bad("Text and title must be strings and speak must be true or false.")
+    text, title = text.strip(), title.strip()
     if not text and not title:
-        return JSONResponse({"ok": False, "error": "text is empty"}, status_code=400)
+        return bad("Send notification text or a title.")
     line = f"{title}: {text}" if title and text else (title or text)
     await S.ui.toast(line[:300])
     await S.ui.event("notify", line[:300])
-    if data.get("speak"):
+    if speak:
         asyncio.create_task(S.ui.say(line[:300]))
     return {"ok": True}
 
@@ -344,13 +439,18 @@ async def get_state():
 
 @router.post("/api/confirm/{cid}")
 async def confirm(cid: str, ok: int = 0):
+    if ok not in (0, 1):
+        return bad("Use ok=0 or ok=1.")
     await S.ui.resolve_confirm(cid, bool(ok))
     return {"ok": True}
 
 
 @router.post("/api/open-file")
 async def open_file(request: Request):
-    path = (await request.json()).get("path", "")
+    body = await json_body(request)
+    path = body.get("path") if body else None
+    if not isinstance(path, str) or not path.strip():
+        return bad('Send {"path": "..."} (a file from the last search).')
     if path not in S.ui.allowed_files:          # only paths from the last search
         return JSONResponse({"ok": False, "text": "Not allowed"}, status_code=403)
     text = await asyncio.to_thread(actions.open_path, path)
@@ -359,7 +459,11 @@ async def open_file(request: Request):
 
 @router.post("/api/voice/{onoff}")
 async def voice_toggle(onoff: str):
+    if onoff not in ("on", "off"):
+        return bad("Use /api/voice/on or off.")
     S.voice.enabled = onoff == "on"
+    if not S.voice.enabled and S.call.active:            # no mic, no call
+        await S.call.stop("listening turned off")
     await S.ui.voice_state(S.voice.state if S.voice.enabled else "off", {})
     await S.ui.event("voice", "Jarvis listening " + ("on" if S.voice.enabled else "off"))
     return {"ok": True, "enabled": S.voice.enabled}
@@ -380,18 +484,38 @@ async def api_speech_stop():
 
 @router.post("/api/dictation/{onoff}")
 async def dictation_toggle(onoff: str):
+    if onoff not in ("on", "off", "toggle"):
+        return bad("Use /api/dictation/on, off or toggle.")
     text = await S.ui.dictation(onoff == "on" if onoff in ("on", "off") else S.voice.state != "dictating")
     return {"ok": True, "text": text, "on": S.voice.state == "dictating"}
+
+
+@router.post("/api/live_call/{onoff}")
+async def live_call_toggle(onoff: str):
+    """A live call with Gemini (gemini_live.LiveCall): on = talk freely, no "Hey Jarvis"; off = hang up.
+    The phone's mic button hangs up during a call; /admin → Jarvis → Settings → Talks with starts one."""
+    if onoff not in ("on", "off", "toggle"):
+        return bad("Use /api/live_call/on, off or toggle.")
+    on = onoff == "on" or (onoff == "toggle" and not S.call.active)
+    text = await (S.ui.start_call() if on else S.ui.end_call())
+    return {"ok": True, "text": text, "on": S.call.active}
 
 
 @router.post("/api/ask")
 async def ask_text(request: Request):
     """Type instead of talk (also used for testing): {"text": "...", "quiet": false}. quiet: the answer is shown
     (admin chat, phone) but not spoken (testing at night, 2026-11-26)."""
-    body = await request.json()
-    text = body.get("text", "")
-    log.info("typed %r%s", text[:300], " (quiet)" if body.get("quiet") else "")
-    asyncio.create_task(S.ui.heard(text, quiet=bool(body.get("quiet"))))
+    body = await json_body(request)
+    if body is None:
+        return bad('Send {"text": "..."}.')
+    text = body.get("text")
+    if not isinstance(text, str) or not text.strip():
+        return bad("Send non-empty text.")
+    quiet = body.get("quiet", False)
+    if not isinstance(quiet, bool):
+        return bad("Quiet must be true or false.")
+    log.info("typed %r%s", text[:300], " (quiet)" if quiet else "")
+    asyncio.create_task(S.ui.heard(text, quiet=quiet))
     return {"ok": True}
 
 
@@ -417,10 +541,15 @@ async def ws_ui(ws: WebSocket):
             await ws.send_text(json.dumps({"type": "vars", "vars": S._deck_sent["vars"]}))
         if cam.on:
             await ws.send_text(json.dumps(S.ui.webcam_msg()))
-        while True:
-            await ws.receive_text()  # keepalive pings from the page
+        link = adb_link.status()
+        if link["code"] == "wifi" or link.get("panel_problem"):
+            await ws.send_text(json.dumps({"type": "toast", "text": link["text"]}))
+        while True:                                     # keepalives only (server.TextFramesOnly drops everything but "ping")
+            await ws.receive_text()
     except WebSocketDisconnect:
         pass
+    except (RuntimeError, OSError) as e:
+        log.info("panel socket closed: %s", type(e).__name__)
     finally:
         S.ui.clients.discard(ws)
 
@@ -456,6 +585,11 @@ async def ws_mic(ws: WebSocket):
                 t0, n = time.time(), 0
     except WebSocketDisconnect:
         log.info("mic disconnected")
+    except Exception as e:                        # link dropped mid-frame, or a text frame on the audio socket
+        log.info("mic socket closed: %s", type(e).__name__)
+    finally:
+        if ws is active_mic:
+            active_mic = None
 
 
 @router.websocket("/ws/mic-webm")
@@ -503,9 +637,13 @@ async def ws_mic_webm(ws: WebSocket):
                 t0, counted[0] = now, 0
     except WebSocketDisconnect:
         log.info("mic (webm) disconnected")
+    except Exception as e:
+        log.info("mic (webm) socket closed: %s", type(e).__name__)
     finally:
+        if ws is active_mic:
+            active_mic = None
         if dec:
-            dec.close()
+            await asyncio.to_thread(dec.close)
 
 
 @router.post("/api/debug/dump")
@@ -542,6 +680,8 @@ async def ws_cam(ws: WebSocket):
                 t0 = time.time()
     except WebSocketDisconnect:
         log.info("camera stream disconnected")
+    except Exception as e:
+        log.info("camera socket closed: %s", type(e).__name__)
     finally:
         if pipe:
-            cam.end_stream(pipe)
+            await asyncio.to_thread(cam.end_stream, pipe)

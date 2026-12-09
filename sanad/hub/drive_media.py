@@ -143,12 +143,6 @@ def big(src_id: str, name: str, size: int, mtime: int, local: Path = None, rel: 
     return out if ok else None
 
 
-def drop_thumb(src_id: str, size: int, mtime: int):
-    h = key(src_id, size, mtime)
-    for p in (THUMB_DIR / f"{h}.jpg", THUMB_DIR / f"{h}.none", THUMB_DIR / f"{h}b.jpg", THUMB_DIR / f"{h}b.none"):
-        p.unlink(missing_ok=True)
-
-
 def clean_thumbs(max_age=60 * 86400):
     """Thumbnails nobody asked for in two months go (they're remade when needed)."""
     if not THUMB_DIR.exists():
