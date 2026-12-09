@@ -1,6 +1,13 @@
 import pytest
 
+import lan
 import ports
+
+
+@pytest.fixture(autouse=True)
+def home_lan(monkeypatch):
+    """The tests use a 192.168.100.x home network, whatever network runs them (CI, a friend's PC)."""
+    monkeypatch.setattr(lan, "gateway", lambda: "192.168.100.1")
 
 
 def test_parse_target_keeps_blank_for_this_pc():
