@@ -59,6 +59,7 @@ Depth: [`../HANDOFF.md`](../HANDOFF.md). Project map: [`../../docs/PROJECT_MAP.m
 | `screen.py` | screenshots only when asked (regions, pointer, kept copies for /admin) |
 | `assist.py` | calculate, clipboard |
 | `commands.py` | step helpers for a button's "Several steps" (My commands itself was deleted 2026-12-08) |
+| `github_account.py` | your GitHub account in the Brain: personal access token (DPAPI-encrypted), status / disconnect, repos → `sanad/me/github.md` (not `github_sync.py`, which is Sanad's own repo) |
 | `me.py` / `learn.py` | the Me folder (`sanad/me/`, Folder structure format): what Jarvis knows about the user (his memory), the free scan of projects + AI skills (projects.md, skills.md), prompt block, recall, the Brain galaxy's data / facts Jarvis learns (Keep / Skip) |
 | `tasklist.py` / `reminders.py` | voice task list / reminders at a clock time |
 | `agents.py` / `agent_runner.py` | AI session status from hooks / `ask_agent` |

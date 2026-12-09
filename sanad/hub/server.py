@@ -761,6 +761,16 @@ class UIHub:
         import github_sync
         if do == "status":
             return github_sync.describe(await asyncio.to_thread(github_sync.status))
+        if do in ("account", "disconnect"):             # the user's own account in the Brain (github_account.py)
+            import github_account
+            if do == "account":
+                return await asyncio.to_thread(github_account.describe)
+            try:
+                r = await asyncio.to_thread(github_account.disconnect)
+            except github_account.GitHubError as e:
+                return str(e)
+            await self.event("github", r["text"] + " (voice)")
+            return r["text"]
         r = await asyncio.to_thread(github_sync.upload if do == "upload" else github_sync.update)
         await self.event("github", r["text"] + " (voice)")
         if r.get("restart"):

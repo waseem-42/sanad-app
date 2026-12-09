@@ -68,6 +68,7 @@ DRIVE_SECRET_FILE = APP_DIR / "drive_secret.key"       # drive.SECRET_FILE: sign
 DRIVE_CARD_KEY_FILE = APP_DIR / "drive_card.key"       # phonestore.KEY_FILE: memory-card encryption key (if turned on)
 PHONE_READER_KEY_FILE = APP_DIR / "phone_reader.key"   # phonestore.READER_KEY_FILE: fast phone reader handshake
 ROUTER_LOGIN_FILE = APP_DIR / "router_login.dat"       # router.LOGIN_FILE: saved router login (Windows DPAPI)
+GITHUB_LOGIN_FILE = APP_DIR / "github_login.dat"       # github_account.LOGIN_FILE: GitHub token for the Brain (DPAPI)
 REMOTE_KEY_FILE = APP_DIR / "remote.key"               # remote_view.KEY_FILE: the remote control password
 REMOTE_DEVICES_FILE = APP_DIR / "remote_devices.json"  # remote_view.DEVICES_FILE: signed-in devices (token sha256 only)
 # Other places: LOG_DIR = sanad/logs/ (hub.log, console.log, ffmpeg logs, mic/cam dumps, misheard/, drive_zip/,

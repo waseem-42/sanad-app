@@ -197,7 +197,8 @@ main:has(#pr-shownext:disabled) .pp-t[for="pr-shownext"] { opacity: 0.55; cursor
   background: var(--s-control-well); border: 1px solid var(--hair);
   transition: color var(--t-in) var(--t-ease), border-color var(--t-in) var(--t-ease), background var(--t-in) var(--t-ease), transform var(--t-press) var(--t-ease); }
 #tab-phone .ph-ib svg.i { width: 1.375rem; height: 1.375rem; color: var(--accent); }
-#tab-phone .ph-ib:hover { border-color: var(--accent-line); background: color-mix(in srgb, var(--accent) 7%, var(--s-control-well)); transform: translateY(-1px); }
+#tab-phone .ph-ib:hover { border-color: var(--accent-line); background: color-mix(in srgb, var(--accent) 7%, var(--s-control-well)); }
+@media (hover: hover) and (pointer: fine) { #tab-phone .ph-ib:hover:not(:active) { transform: translateY(-1px); } }
 #tab-phone .ph-ib:active { transform: translateY(1px); }
 #tab-phone .ph-ib:disabled { opacity: 0.5; cursor: default; transform: none; }
 #tab-phone .ph-ib[aria-busy="true"] { border-color: var(--accent); opacity: 0.75; }

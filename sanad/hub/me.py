@@ -10,6 +10,7 @@ then numbered sections), so every agent already knows how to use it:
                        by the scan.
   projects.md          every project folder in config.PROJECTS_DIR, one line each (rebuilt by scan())
   skills.md            every AI skill (SKILL.md) in every profile and project (aiskills.scan, rebuilt by scan())
+  github.md            your GitHub repos, only while your account is connected (github_account.py, 2026-12-09)
 An entry is "- text" or "- **Title**: text"; lines indented under it continue it (a taught skill's steps).
 
 The scan reads files only (names, Folder structure.md, README, .git/config): no AI, no network, so it's free. It
@@ -200,10 +201,20 @@ def where_lines() -> list[str]:
     mapped = sum(1 for p in proj if p.get("map"))
     when = time.strftime("%Y-%m-%d %H:%M", time.localtime(s["ts"])) if s.get("ts") else "not yet"
     return [f"- **Projects** ({len(proj)}, {mapped} with a Folder structure.md): `projects.md`. Folder: `{PROJECTS_DIR}`",
-            f"- **AI skills** ({len(skills)}): `skills.md` (name, what it does, where its SKILL.md is)",
+            f"- **AI skills** ({len(skills)}): `skills.md` (name, what it does, where its SKILL.md is). The user's "
+            f"own library of skills, for any AI: `skills/` in this folder (one folder per skill, its `SKILL.md` first)",
             "- **Conversations with Jarvis**: the last 60 days, on this PC (Sanad's MCP tool `sanad_brain_search`, "
             "or /admin → Brain)",
-            f"- **Last scan**: {when}"]
+            f"- **Last scan**: {when}"] + [ln for ln in [_github_line()] if ln]
+
+
+def _github_line() -> str:
+    try:
+        import github_account
+        return github_account.where_line()
+    except Exception:
+        log.exception("GitHub line failed")
+        return ""
 
 
 def render(header: str, entries: list[dict], own: list[dict] | None = None) -> str:
@@ -546,6 +557,10 @@ def _docs() -> list[dict]:
                      "text": project_line(p, short=True) + f" Folder: {p['path']}"})
     for s in _last_scan.get("skills") or []:
         docs.append({"type": "skill", "label": "AI skill", "title": s["name"], "text": s.get("description", "")})
+    import github_account                               # GitHub repos (only while the account is connected)
+    for r in github_account.repos_cached():
+        docs.append({"type": "github", "label": "GitHub repo", "title": r["name"],
+                     "text": (r["description"] + " " if r["description"] else "") + r["url"]})
     return docs
 
 
@@ -881,6 +896,10 @@ def scan(force: bool = False) -> dict:
     with _scan_lock:
         import aiskills
         try:
+            aiskills.sync()        # the AIs that use the skills library get the library's hand edits too
+        except Exception:
+            log.exception("Skills library sync failed")
+        try:
             skills = aiskills.scan()
         except Exception:
             log.exception("AI skills scan failed")
@@ -976,7 +995,7 @@ def readable(path: str) -> Path | None:
     for s in _last_scan.get("skills") or []:
         for w in s.get("where") or []:
             allowed.add((Path(w["path"]) / "SKILL.md").resolve())
-    for n in (MAIN, "projects.md", "skills.md"):
+    for n in (MAIN, "projects.md", "skills.md", "github.md"):
         allowed.add((DIR / n).resolve())
     return want if want in allowed and want.is_file() else None
 
@@ -987,7 +1006,8 @@ def openable(path: str) -> Path | None:
         want = Path(path).resolve()
     except (OSError, ValueError):
         return None
-    allowed = {DIR.resolve()} | {Path(p["path"]).resolve() for p in _last_scan.get("projects") or []}
+    allowed = {DIR.resolve(), (DIR / "skills").resolve()} | {Path(p["path"]).resolve()
+                                                             for p in _last_scan.get("projects") or []}
     for s in _last_scan.get("skills") or []:
         allowed |= {Path(w["path"]).resolve() for w in s.get("where") or []}
     return want if want in allowed and want.exists() else None
@@ -1030,6 +1050,7 @@ def galaxy() -> dict:
                       "title": k["name"], "text": k.get("description") or "", "meta": "In: " + ", ".join(roots),
                       "path": where[0]["path"] if where else "",
                       "file": str(Path(where[0]["path"]) / "SKILL.md") if where else "",
+                      "lib": any(w.get("root") == "library" for w in where),
                       "copy": "/" + k["name"], "keys": ["s:" + k["name"].lower()] + [
                           "p:" + w["root"].split(":", 1)[1].lower() for w in where
                           if str(w.get("root", "")).startswith("project:")]})

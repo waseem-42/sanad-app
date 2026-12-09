@@ -4,6 +4,8 @@ root-tools/
 
 # Secrets / machine-local state
 sanad/router_login.dat
+sanad/github_login.dat
+sanad/github_login.tmp
 sanad/router_names.json
 sanad/blocked_sites.json
 sanad/drive_links.json

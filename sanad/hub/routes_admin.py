@@ -6,6 +6,7 @@ import brain as brain_mod
 import deck
 import drive
 import github_sync
+import github_account
 import agent_registry
 import providers
 import models
@@ -561,6 +562,8 @@ async def admin_me():
 @router.post("/api/admin/me/scan")
 async def admin_me_scan():
     await asyncio.to_thread(me.scan, True)
+    if github_account.connected():                      # the repo list in sanad/me/github.md
+        await asyncio.to_thread(github_account.refresh)
     return await _me_state()
 
 
@@ -678,7 +681,50 @@ async def admin_install_aiskill(sid: str, request: Request):
         return JSONResponse({'ok': False, 'text': 'Choose a target and an optional overwrite boolean.'}, status_code=400)
     result = await asyncio.to_thread(aiskills.install, sid, body['target'], body.get('overwrite', False))
     if result['ok']:
+        await asyncio.to_thread(me.scan, True)       # the galaxy shows the new copy at once
         result['skills'] = await asyncio.to_thread(aiskills.scan)
+    return result
+
+
+@router.delete('/api/admin/aiskills/{sid}/library')
+async def admin_unlibrary_aiskill(sid: str):
+    """Take one skill out of the skills library (backed up; AIs lose the copies Sanad placed)."""
+    result = await asyncio.to_thread(aiskills.remove, sid)
+    if result['ok']:
+        await asyncio.to_thread(me.scan, True)
+    return result if result['ok'] else JSONResponse(result, status_code=400)
+
+
+@router.get('/api/admin/skill-library')
+async def admin_skill_library():
+    return await asyncio.to_thread(aiskills.library)
+
+
+@router.post('/api/admin/skill-library')
+async def admin_skill_library_do(request: Request):
+    """{do: collect | sync | connect | disconnect | create, target?, name?, description?, text?}: the library card."""
+    body = await json_body(request, None)
+    if not isinstance(body, dict) or not all(isinstance(body.get(k, ''), str)
+                                             for k in ('do', 'target', 'name', 'description', 'text')):
+        return JSONResponse({'ok': False, 'text': 'Send do and text fields only.'}, status_code=400)
+    do = body.get('do', '')
+    if do == 'collect':
+        result = await asyncio.to_thread(aiskills.collect)
+    elif do == 'sync':
+        r = await asyncio.to_thread(aiskills.sync)
+        result = {'ok': True, 'text': ('Updated.' + aiskills._sync_note(r)) if r['ais']
+                  else 'No AI uses your library yet: switch one on first.'}
+    elif do in ('connect', 'disconnect'):
+        result = await asyncio.to_thread(getattr(aiskills, do), body.get('target', ''))
+    elif do == 'create':
+        result = await asyncio.to_thread(aiskills.create, body.get('name', ''), body.get('description', ''),
+                                         body.get('text', ''))
+    else:
+        return JSONResponse({'ok': False, 'text': 'Unknown library action.'}, status_code=400)
+    if not result['ok']:
+        return JSONResponse(result, status_code=400)
+    await asyncio.to_thread(me.scan, True)       # the galaxy, skills.md and the MCP listing show it at once
+    result['library'] = await asyncio.to_thread(aiskills.library)
     return result
 
 
@@ -1067,6 +1113,41 @@ async def admin_restart():
     return {"ok": True, "text": "Restarting the hub…"}
 
 
+# --------------------------------------------- /admin -> Brain -> GitHub: your account (github_account.py, 2026-12-09)
+@router.get("/api/admin/github-account")
+async def admin_github_account():
+    """Connected? As whom? Asks GitHub again when the last check is old. Never the token."""
+    return await asyncio.to_thread(github_account.status)
+
+
+@router.post("/api/admin/github-account")
+async def admin_github_account_connect(request: Request):
+    """{token}: checked with GitHub, then saved encrypted. {check: true}: ask GitHub again now."""
+    body = await json_body(request)
+    check_fields(body, token=str, check=bool)
+    if body.get("check"):
+        await asyncio.to_thread(github_account.check)
+        return await asyncio.to_thread(github_account.refresh)
+    try:
+        r = await asyncio.to_thread(github_account.connect, body.get("token", ""))
+    except (ValueError, github_account.GitHubError) as e:     # messages never contain the token
+        return JSONResponse({"ok": False, "text": str(e), **github_account.status(live=False)}, status_code=400)
+    await S.ui.event("github", r["text"])
+    _warm_claude()
+    return {"ok": True, **r}
+
+
+@router.delete("/api/admin/github-account")
+async def admin_github_account_disconnect():
+    try:
+        r = await asyncio.to_thread(github_account.disconnect)
+    except github_account.GitHubError as e:
+        return JSONResponse({"ok": False, "text": str(e)}, status_code=500)
+    await S.ui.event("github", r["text"])
+    _warm_claude()
+    return {"ok": True, **r}
+
+
 # ------------------------------------------------------------------ /admin -> PC -> System -> GitHub (github_sync.py)
 @router.get("/api/admin/github")
 async def admin_github():
@@ -1121,6 +1202,7 @@ async def setup_facts() -> dict:
     return {"adb": ADB.exists(), "devices": devs, "phone_linked": bool(S.ui.phone_linked), "panels": len(S.ui.clients),
             "custom_brain": bool(providers.listed()), "local_brain": lm or brain_mod.BIONIC_EXE.exists(), "groq_ready": groq.ready(),
             "gemini_ready": gemini_live.ready(),
+            "github_ready": github_account.connected(),
             "claude_cli": bool(shutil.which("claude")), "mic_source": S.mic_source(),
             "pc_mic_ok": bool(mic.get("on")) and not mic.get("error"),
             "missing_voices": setup_guide.missing_voices(), "ffmpeg": bool(setup_guide.ffmpeg_path()),

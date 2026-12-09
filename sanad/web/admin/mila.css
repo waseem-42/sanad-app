@@ -134,7 +134,7 @@ main > .top .hub-status #saved.show { display: inline; }
   #nav a.on::before { content: ""; position: absolute; left: -0.4375rem; top: 0.75rem; bottom: 0.75rem; width: 0.1875rem; border-radius: 0 3px 3px 0;
     background: var(--accent); box-shadow: none; }
   #nav a .badge { position: absolute; top: 0.3125rem; right: 0.625rem; margin: 0; background: var(--orange); }
-  aside .foot { border-top: 0; padding: 0.5rem 0 0; align-items: center; text-align: center; gap: 0.375rem; font-size: 0.625rem; }
+  aside .foot { border-top: 0; padding: 0.5rem 0 0; align-items: center; text-align: center; gap: 0.375rem; font-size: 0.6875rem; }
   aside .foot > .row { flex-direction: column; gap: 0.25rem !important; }
   aside .foot > .row .b { width: 2.25rem; height: 1.75rem; padding: 0; justify-content: center; font-size: 0.6875rem; border-radius: 0.625rem; }
   aside .foot #z-val { min-width: 0 !important; font-size: 0.6875rem; }

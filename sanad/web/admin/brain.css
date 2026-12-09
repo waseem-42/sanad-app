@@ -1,10 +1,13 @@
 /* Brain (2026-12-08): the user as a galaxy, rebuilt after Mila's brain page (github.com/Faris372/Mila, CC BY-NC 4.0,
    FatihMakes; layout followed, no code copied): a black sky filling the page, the title, counts and search top-left,
-   the constellation chips top-right, the info card bottom-left, the round control bar bottom-centre, the hint
-   bottom-right. Colours: Sanad's own (Sanad Blue accents; Mila's violet and gold were NOT taken).
+   the constellation chips top-right, the info card bottom-left, the round control bar bottom-right (was
+   bottom-centre: the card covered it), the hint above it. Colours: Sanad's own (Sanad Blue accents; Mila's violet and gold were NOT taken).
    Script: admin/18-brain.js. Loaded last, so it only adds. */
-.mb-sky { position: relative; height: clamp(26rem, calc(100vh - 9rem), 60rem); background: #000; border: 1px solid var(--hair, var(--line));
+/* the sky fills the window under the page title: 18-brain.js mbFit() measures where it starts (--mb-top), because the
+   title's height changes with A- / A+ and the width (a fixed "100vh - 9rem" hid the control bar under the window edge) */
+.mb-sky { position: relative; height: clamp(24rem, calc(100vh - var(--mb-top, 16rem) - 1.25rem), 60rem); background: #000; border: 1px solid var(--hair, var(--line));
   border-radius: var(--r, 1rem); overflow: hidden; isolation: isolate; }
+@supports (height: 100dvh) { .mb-sky { height: clamp(24rem, calc(100dvh - var(--mb-top, 16rem) - 1.25rem), 60rem); } }
 .mb-sky:fullscreen { height: 100vh; border-radius: 0; border: 0; }
 #mb-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; outline: none; }
 #mb-canvas.drag { cursor: grabbing; }
@@ -19,6 +22,11 @@
   border: 1px solid color-mix(in srgb, var(--sanad-white) 10%, transparent); border-radius: .75rem; padding: .5rem .75rem; color: var(--text); }
 .mb-head input[type=search]:focus { border-color: color-mix(in srgb, var(--sanad-white) 28%, transparent); box-shadow: none; }
 .mb-found { margin: .3rem 0 0; min-height: 1em; font-size: var(--t-fs-xs, 12px); color: var(--dim); }
+.mb-found:empty { display: none; }
+.mb-tell { align-self: flex-start; margin-top: .35rem; padding: .2rem 0; border: 0; background: none; font-size: var(--t-fs-xs, 12px);
+  color: color-mix(in srgb, var(--sanad-white) 55%, transparent); cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
+.mb-tell:hover, .mb-tell:focus-visible { color: var(--sanad-white); }
+.mb-tell.empty { color: var(--sanad-sky, #a9cdff); }
 
 .mb-legend { position: absolute; top: 1.25rem; right: 1.25rem; z-index: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .35rem; max-width: 50%; }
 .mb-legend button { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .65rem; border-radius: 99rem; font-size: var(--t-fs-xs, 12px);
@@ -29,19 +37,24 @@
 .mb-legend button[aria-pressed=false] i { box-shadow: none; background: transparent; border: 1px solid var(--c); }
 .mb-legend button:hover { border-color: color-mix(in srgb, var(--sanad-white) 25%, transparent); }
 
-.mb-ctrls { position: absolute; left: 50%; bottom: 1.1rem; transform: translateX(-50%); z-index: 2; display: flex; gap: .125rem; padding: .25rem .5rem;
+/* bottom-right, so the info card (bottom-left) never covers it */
+.mb-ctrls { position: absolute; right: 1.25rem; bottom: 1.1rem; z-index: 2; display: flex; gap: .125rem; padding: .25rem .5rem;
   background: color-mix(in srgb, #0c0c0e 85%, transparent); border: 1px solid color-mix(in srgb, var(--sanad-white) 10%, transparent); border-radius: 99rem; }
 .mb-ctrls button { width: 2.125rem; height: 2.125rem; display: grid; place-items: center; border: 0; border-radius: .625rem; background: transparent;
   color: color-mix(in srgb, var(--sanad-white) 62%, transparent); cursor: pointer; }
 .mb-ctrls button:hover, .mb-ctrls button:focus-visible { background: color-mix(in srgb, var(--sanad-white) 9%, transparent); color: var(--sanad-white); }
 .mb-ctrls .i { width: 1rem; height: 1rem; }
-.mb-hint { position: absolute; right: 1.5rem; bottom: 1.6rem; z-index: 1; margin: 0; font-size: var(--t-fs-xs, 12px); color: color-mix(in srgb, var(--sanad-white) 38%, transparent); pointer-events: none; }
+.mb-hint { position: absolute; right: 1.5rem; bottom: 4.6rem; z-index: 1; margin: 0; font-size: var(--t-fs-xs, 12px); color: color-mix(in srgb, var(--sanad-white) 38%, transparent); pointer-events: none; }
 
-.mb-info { position: absolute; left: 1.5rem; bottom: 1.5rem; z-index: 3; width: 22rem; max-width: calc(100% - 3rem); max-height: calc(100% - 3rem);
+.mb-info ~ .mb-hint { transition: opacity .2s; }
+.mb-info:not([hidden]) ~ .mb-hint { opacity: 0; }
+/* the card stays under the title + search (top) and left of the control bar (bottom-right); it scrolls inside */
+.mb-info { position: absolute; left: 1.5rem; bottom: 1.5rem; z-index: 3; width: min(22rem, calc(100% - 17rem)); max-height: calc(100% - 12rem);
   display: flex; flex-direction: column; gap: .4rem; padding: .875rem 1.125rem; overflow: auto;
   background: color-mix(in srgb, #000 80%, transparent); border: 1px solid color-mix(in srgb, var(--sanad-white) 10%, transparent); border-radius: 1rem;
   backdrop-filter: blur(6px); }
 .mb-info[hidden] { display: none; }
+.mb-info > * { flex-shrink: 0; }    /* the card scrolls; its text never gets squeezed to nothing (it did under "Read it") */
 .mb-info .mb-kind { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 600; letter-spacing: .06em; color: var(--c, var(--dim)); }
 .mb-info .mb-x { width: 1.625rem; height: 1.625rem; display: grid; place-items: center; border: 0; border-radius: .5rem; background: transparent; color: var(--dim); cursor: pointer; }
 .mb-info .mb-x:hover { background: color-mix(in srgb, var(--sanad-white) 9%, transparent); color: var(--sanad-white); }
@@ -64,6 +77,14 @@
 .mb-add textarea { grid-column: 1 / -1; resize: vertical; }
 .mb-add #mb-add { grid-column: 1 / -1; justify-self: start; }
 #mb-path { overflow-wrap: anywhere; }
+/* Skills library card (2026-12-10) */
+.mb-lib-ais { display: flex; flex-direction: column; gap: .375rem; }
+.mb-lib-ais .row { gap: .5rem; align-items: center; }
+.mb-lib-ais .mb-lib-where { font-size: var(--t-fs-xs, 12px); color: var(--muted); overflow-wrap: anywhere; }
+.mb-lib-new { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: .5rem; }
+.mb-lib-new textarea { grid-column: 1 / -1; resize: vertical; }
+.mb-lib-new #mb-lib-add { grid-column: 1 / -1; justify-self: start; }
+@media (max-width: 40rem) { .mb-lib-new { grid-template-columns: 1fr; } }
 .mb-opt { display: inline-flex; align-items: center; gap: .4rem; font-size: var(--t-fs-sm, 13px); color: var(--muted); }
 #mb-learned:empty { display: none; }
 #mb-learned { margin-bottom: .75rem; }
@@ -74,7 +95,8 @@
   .mb-head { top: .875rem; left: 1rem; }
   .mb-head input[type=search] { width: 12rem; }
   .mb-legend { top: auto; bottom: 4.25rem; right: .75rem; left: .75rem; max-width: none; justify-content: center; }
+  .mb-ctrls { right: 50%; transform: translateX(50%); bottom: .75rem; }
   .mb-hint { display: none; }
-  .mb-info { left: .75rem; right: .75rem; bottom: .75rem; width: auto; max-width: none; max-height: 70%; }
+  .mb-info { left: .75rem; right: .75rem; bottom: .75rem; width: auto; max-width: none; max-height: calc(100% - 11rem); }
   .mb-add { grid-template-columns: 1fr; }
 }

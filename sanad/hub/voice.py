@@ -39,7 +39,7 @@ def build_prompt(words: list[str], count_tokens=None) -> tuple[str, int, int]:
     """Command phrases + as many names as fit (most important first).
     Returns (prompt, tokens used, how many names fit)."""
     count = count_tokens or (lambda t: len(t) // 4 + 1)
-    prompt, used = WHISPER_PROMPT, 0
+    prompt = WHISPER_PROMPT
     names: list[str] = []
     for w in words:
         trial = prompt + " Names: " + ", ".join(names + [w]) + "."

@@ -12,13 +12,14 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .muted { color: var(--muted); }
 .sub { color: var(--muted); font-size: 13px; margin: 0; }
-code { font: 12.5px var(--t-mono); color: var(--text); }
+code { font: 13px var(--t-mono); color: var(--text); }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 .b { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: 999px;
      border: 1px solid rgba(255,255,255,.08); background: rgba(23,24,28,.9); color: var(--text); font: 600 14.5px var(--t-font); cursor: pointer;
      transition: transform var(--t-in) var(--t-ease), background var(--t-in); }
-.b:hover { transform: translateY(-1px); }
+/* the 1 px lift is for a mouse only: on a phone a tap left the button raised until the next tap */
+@media (hover: hover) and (pointer: fine) { .b:hover:not(:active) { transform: translateY(-1px); } }
 .b:active { transform: translateY(1px); }
 .b.primary { background: var(--blue); border-color: var(--blue); color: var(--ink); }
 .b.danger { background: rgba(255,138,128,.14); border-color: rgba(255,138,128,.4); color: var(--bad); }

@@ -109,7 +109,8 @@ body[data-page="overview"] main > .top .ttl, body[data-page="overview"] #subnav 
 #tab-overview .tile b { font-size: 0.875rem; font-weight: 600; }
 #tab-overview .tile > span { font-size: 0.75rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 #tab-overview .tile .t-state { font-weight: 400; font-size: 0.75rem; color: var(--dim); margin-left: 0.25rem; }
-#tab-overview .tile:hover { border-color: var(--accent-line); background: color-mix(in srgb, var(--accent) 6%, var(--s-control-well)); transform: translateY(-1px); }
+#tab-overview .tile:hover { border-color: var(--accent-line); background: color-mix(in srgb, var(--accent) 6%, var(--s-control-well)); }
+@media (hover: hover) and (pointer: fine) { #tab-overview .tile:hover:not(:active) { transform: translateY(-1px); } }
 #tab-overview .tile:active { transform: translateY(1px); }
 #tab-overview .tile.on { border-color: var(--accent-line); background: var(--accent-bg); }
 #tab-overview .tile.on .t-state { color: var(--accent-hi); }

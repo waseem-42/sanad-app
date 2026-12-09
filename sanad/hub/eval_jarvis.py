@@ -40,6 +40,10 @@ CASES = [
     ('ai-skills', 'show my hyperframes skill', {'ai_skills'}, {'memory'}),
     ('ai-skills', 'give my design skill to Codex', {'ai_skills'}, {'memory', 'ask_agent'}),
     ('ai-skills', 'copy graphify to my Claude default profile', {'ai_skills'}, {'memory', 'ask_agent'}),
+    ('ai-skills', "what's in my skills library", {'ai_skills'}, {'memory', 'sanad_inspect'}),
+    ('ai-skills', 'put all my skills in the library', {'ai_skills'}, {'memory'}),
+    ('ai-skills', 'use my skills library in Codex', {'ai_skills'}, {'memory', 'ask_agent'}),
+    ('ai-skills', 'add my design skill to the library', {'ai_skills'}, {'memory'}),
     # hub.log 2026-12-09: opened the app "it in"; with no search before it, nothing to open
     ("web", "Open it in the web.", {NONE, "web_search", "open_url"}, {"open_app"}),
     ("setup", "Which coding agents are installed?", {"agent_connections"}),
@@ -69,6 +73,9 @@ CASES = [
     ("github", "Is Sanad up to date on GitHub?", {"github", "sanad_update"}, {"open_app", "web_lookup"}),   # sanad_update routes "GitHub" to github in code
     ("github", "Upload Sanad to GitHub", {"github"}, {"open_app", "share", "drive"}),
     ("github", "Get the latest updates from GitHub", {"github"}, {"open_app", "web_lookup"}),
+    ("github-account", "Am I connected to GitHub?", {"github"}, {"open_app", "web_lookup"}),
+    ("github-account", "What's my GitHub username?", {"github", "memory"}, {"open_app", "web_lookup"}),
+    ("github-account", "Disconnect my GitHub account", {"github"}, {"open_app", "close_app"}),
     ("setup", "What's left to set up?", {"setup_guide"}, {"open_app", "web_lookup"}),
     ("setup", "Is Sanad fully set up?", {"setup_guide"}, {"open_app", "web_lookup"}),
     ("setup", "Is there a new version of Sanad?", {"sanad_update"}, {"open_app", "web_lookup"}),
@@ -329,6 +336,9 @@ def sandbox() -> None:
     import screen
     import tasklist
     tmp = Path(tempfile.mkdtemp(prefix="jarvis-eval-"))
+    import atexit
+    import shutil
+    atexit.register(shutil.rmtree, tmp, True)     # never leave the sandbox behind (2026-12-10: 4 were left)
     actions._keybd = lambda vk, flags: None
     actions._send_input = lambda inputs: None
     for name in list(actions.ACTIONS):
@@ -402,6 +412,12 @@ def sandbox() -> None:
     import github_sync                                          # GitHub: never the real git, pull, push or build
     github_sync._git = lambda *a, **k: (1, "git is off in the eval")
     github_sync._run = lambda cmd, **k: (1, "off in the eval")
+    import github_account                                       # your GitHub account: no token, no network, no delete
+
+    def no_github(path, tok):
+        raise github_account.GitHubError("GitHub is off in the eval.")
+    github_account._get = no_github
+    github_account.disconnect = lambda: {"text": "(eval) GitHub disconnect skipped"}
     import agent_registry
     agent_registry.connect = lambda *a: "(eval) agent connected"
     import setup_guide                                          # Setup page + updates: no downloads, installers, GitHub

@@ -209,6 +209,16 @@ def no_real_pc(monkeypatch, tmp_path_factory):
     import github_sync
     monkeypatch.setattr(github_sync, "_git", lambda *a, **k: (pressed.append(("git",) + a), (1, "git is off in tests"))[1])
     monkeypatch.setattr(github_sync, "_run", lambda cmd, **k: (pressed.append(("run", cmd[-1])), (1, "off in tests"))[1])
+    # your GitHub account (github_account.py): never the real saved token, the env variable or api.github.com
+    import github_account
+
+    def no_github(path, tok):
+        raise github_account.GitHubError("GitHub is off in tests.")
+    monkeypatch.setattr(github_account, "_get", no_github)
+    monkeypatch.setattr(github_account, "LOGIN_FILE", tmp_path_factory.mktemp("github") / "github_login.dat")
+    monkeypatch.delenv(github_account.ENV, raising=False)
+    monkeypatch.setattr(github_account, "_state", {**github_account._state, "ok": False, "login": "", "repos": None,
+                                                   "checked": 0.0, "error": ""})
     # Setup page (setup_guide.py) + updates (updates.py): no downloads, no installers, no Startup shortcut, no GitHub
     import providers
     import agent_registry

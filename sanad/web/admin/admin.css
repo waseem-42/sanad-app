@@ -389,7 +389,7 @@ textarea { width: 100%; resize: vertical; min-height: 4.5rem; font-family: inher
 .m img, .m video { width: 100%; height: 7.5rem; object-fit: cover; display: block; background: #000; }
 .m .n { font-size: 0.71875rem; color: var(--muted); padding: 0.375rem 0.5rem; display: flex; gap: 0.375rem; align-items: center; }
 .m .n span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m .tag { position: absolute; top: 0.375rem; left: 0.375rem; font-size: 0.625rem; background: rgba(0,0,0,.7); border-radius: 0.3125rem; padding: 1px 0.375rem; color: var(--muted); }
+.m .tag { position: absolute; top: 0.375rem; left: 0.375rem; font-size: 0.6875rem; background: rgba(0,0,0,.7); border-radius: 0.3125rem; padding: 1px 0.375rem; color: var(--muted); }
 .modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.625rem; }
 .mode { border: 1px solid var(--line2); border-radius: 0.625rem; padding: 0.75rem; cursor: pointer; background: var(--card2); }
 .mode.on { border-color: var(--accent); background: var(--accent-bg); }
@@ -458,7 +458,7 @@ textarea { width: 100%; resize: vertical; min-height: 4.5rem; font-family: inher
 #tab-saver .sv-m.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 #tab-saver .sv-th { position: relative; aspect-ratio: 16 / 9; background: #000; }
 #tab-saver .sv-th img, #tab-saver .sv-th video { width: 100%; height: 100%; object-fit: contain; display: block; }
-#tab-saver .sv-th .tag, #tab-saver .sv-th .pv { position: absolute; top: 0.375rem; font-size: 0.625rem; border-radius: 0.3125rem; padding: 1px 0.375rem; letter-spacing: 0.03em; }
+#tab-saver .sv-th .tag, #tab-saver .sv-th .pv { position: absolute; top: 0.375rem; font-size: 0.6875rem; border-radius: 0.3125rem; padding: 1px 0.375rem; letter-spacing: 0.03em; }
 #tab-saver .sv-th .tag { left: 0.375rem; background: rgba(0,0,0,.72); color: #c9ccd2; }
 #tab-saver .sv-th .pv { right: 0.375rem; background: var(--accent); color: #fff; display: none; }
 #tab-saver .sv-m.sel .pv { display: block; }

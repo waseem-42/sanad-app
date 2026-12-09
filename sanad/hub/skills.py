@@ -223,10 +223,13 @@ SKILLS: list[Skill] = [
     Skill("github", "Apps and the PC", "Sanad's own code on GitHub (the user's private repo). status: is it in sync, "
           "what is waiting. upload: save the edited files and send everything new to GitHub (it first checks that no "
           "key, password or private backup goes). update: get GitHub's newer version of Sanad (rebuilds the phone "
-          "app, restarts the hub if its code changed).", {"do": S("string", enum=["status", "upload", "update"])},
-          ["do"], info_do=("status",), help="upload Sanad to GitHub and get updates from it",
+          "app, restarts the hub if its code changed). account: the user's own GitHub account in the Brain (who they "
+          "are, how many repos). disconnect: forget the GitHub account.",
+          {"do": S("string", enum=["status", "upload", "update", "account", "disconnect"])},
+          ["do"], info_do=("status", "account"), help="upload Sanad to GitHub, get updates, your GitHub account",
           examples=("upload sanad to github", "is sanad on github up to date", "get the updates from github",
-                    "push my changes to github", "back up the project to github")),
+                    "push my changes to github", "back up the project to github", "am I connected to github",
+                    "what's my github username", "disconnect my github account")),
     Skill("setup_guide", "Apps and the PC", "What is left to set up in Sanad (Home -> Setup checklist: desk phone, "
           "panel, brain, microphone, voices, ffmpeg, start with Windows, optional extras).", {}, [],
           info=True, help="tell you what's left to set up",
@@ -341,13 +344,20 @@ SKILLS: list[Skill] = [
           examples=("unload the local model", "load Qwen on the PC", "free the GPU memory",
                     "which local models are loaded")),
     Skill('ai_skills', 'AI agents', "The user's AI skill folders (SKILL.md), distinct from personal abilities and "
-          "Jarvis tools: list the library, show a skill, or install a copy into an AI profile. "
-          "target: Codex, Agents, Antigravity, or Claude (profile name). Existing copies are kept.",
-          {'do': S('string', enum=['list', 'show', 'install']), 'name': S('string', 'skill name'),
-           'target': S('string', 'AI or Claude profile label')}, ['do'], info_do=('list', 'show'),
-          help='list, read and copy your AI skills between coding agents',
+          "Jarvis tools. list = every skill on the PC; show = read one; install = copy one into one AI. "
+          "The skills library is the user's one home for all skills: library = what's in it and which AIs use "
+          "it; add = put a skill in it (name 'all' = every skill); remove = take one out; connect = an AI uses "
+          "the whole library (kept up to date), disconnect = stops; sync = update the AIs now; new = write a new "
+          "skill (name + text = its instructions). target: Codex, Agents, Antigravity, or Claude (profile name).",
+          {'do': S('string', enum=['list', 'show', 'install', 'library', 'add', 'remove', 'connect', 'disconnect',
+                                   'sync', 'new']),
+           'name': S('string', 'skill name, or all'), 'target': S('string', 'AI or Claude profile label'),
+           'text': S('string', 'instructions of a new skill')}, ['do'], info_do=('list', 'show', 'library'),
+          help='your AI skills and your skills library: list, read, collect, write and share them with any AI',
           examples=('what AI skills do I have', 'show my hyperframes skill', 'give my design skill to Codex',
-                    'copy graphify to my Claude profile')),
+                    'copy graphify to my Claude profile', "what's in my skills library",
+                    'put all my skills in the library', 'use my skills library in Codex',
+                    'add my design skill to the library')),
     Skill("memory", "Me", "Your memory of the user (their Me folder): remember = save one fact (third person: "
           "'The user's car is a Camry.') in a category (kind); a person or a skill (steps the user teaches you) "
           "also gets a title; saving a skill only saves it, it doesn't run the steps. recall = look up a keyword "
@@ -436,6 +446,20 @@ KNOWLEDGE: list[dict] = [
              'up first. Local MCP clients can list and read the skills through sanad_skills and '
              'sanad_skill. Say: what AI skills '
              'do I have, show my hyperframes skill, or give my design skill to Codex.'},
+    {'topic': 'skills library', 'tab': 'brain',
+     'words': 'skills library one place all my skills any ai collect add all new skill write use connect sync '
+              'claude codex agents antigravity chatgpt chat',
+     'text': 'Admin > Brain > Skills library is one home for all your AI skills: the folder skills in your Me '
+             'folder (sanad/me/skills, one folder per skill with its SKILL.md). Add all my skills copies every '
+             'skill found on the PC into it (project-only skills stay in their project); a skill star has Add to '
+             'library / Remove from library; Write a new skill makes one from a name, when to use it and the '
+             'instructions. Switch on an AI (Claude profiles, Codex, Agents, Antigravity) and it gets a copy of '
+             'the whole library in its own skills folder, kept up to date after every change and every Brain scan. '
+             'Sanad only updates or removes copies it put there itself; a different skill of the same name in '
+             'that AI is left alone. Any other AI: MCP clients read the skills with sanad_skills / sanad_skill, '
+             'and for a chat AI click a skill star, Copy the whole skill, and paste it. Say: what is in my skills '
+             'library, put all my skills in the library, use my skills library in Codex, stop using the library '
+             'in Codex, add my design skill to the library.'},
     {"topic": "setup", "tab": "setup", "settings": ["setup", "updates"],
      "words": "setup set up install first start begin checklist steps get started onboarding new phone brain key "
               "groq voices ffmpeg autostart update updates version new release",
@@ -455,6 +479,14 @@ KNOWLEDGE: list[dict] = [
              "takes GitHub's newer version: a newer phone app is built (then Sanad on the phone offers Update now), "
              "and the hub restarts by itself if its code changed. Say: 'upload Sanad to GitHub', 'is Sanad up to date "
              "on GitHub', 'get the updates from GitHub'. On the PC: sanad/dev.ps1 publish / update."},
+    {"topic": "github account", "tab": "brain", "words": "github account connect connected disconnect username login "
+             "token personal access token pat my repos repositories profile",
+     "text": "Your own GitHub account lives in Admin → Brain → GitHub (not the Sanad upload above). Connect it with a "
+             "personal access token (github.com → Settings → Developer settings → Fine-grained tokens, read-only "
+             "Metadata, with an expiry): Sanad checks it with GitHub, keeps it encrypted on this PC, shows your "
+             "username and writes your repos to github.md in your Me folder so I know them. Check again re-reads "
+             "them, Disconnect forgets the token. An expired or deleted token shows 'Not working' with the reason. "
+             "Say: 'am I connected to GitHub', 'what's my GitHub username', 'disconnect my GitHub account'."},
     {"topic": "remote desktop", "tab": "remote", "settings": ["remote"],
      "words": "remote desktop control rustdesk pc from phone laptop anywhere away outside teamviewer anydesk "
               "screen mirror see my pc connected sessions id access toolbar bubble trackpad",

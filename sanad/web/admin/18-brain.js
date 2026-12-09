@@ -22,9 +22,19 @@ const mb = {
   data: null, all: [], g: null, off: new Set(), yaw: 0.4, pitch: 1.0, zoom: 1, target: [0, 0, 0], goal: null,
   vyaw: 0, vpitch: 0, paused: false, hover: -1, sel: -1, matches: new Set(), drag: null, ptrs: new Map(), pinch: 0,
   proj: null, sky: null, skyKey: "", sprites: {}, meteors: [], nextMeteor: 0, raf: 0, last: 0, t0: performance.now(),
-  homeRect: null, learnMode: "ask", targets: null, busy: false, W: 0, H: 0,
+  homeRect: null, learnMode: "ask", targets: null, busy: false, W: 0, H: 0, fs: 1, fitAt: 0,
   still: window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
 };
+/* a canvas font that follows the page's A- / A+ text size (mb.fs = root font size / 16) */
+const mbFont = (weight, px) => `${weight} ${(px * mb.fs).toFixed(1)}px 'Reddit Sans', sans-serif`;
+/* the sky fills the window below the page title. The title's height changes with A- / A+ and the window width, so a
+   fixed "100vh - 9rem" left the control bar under the window's edge (2026-12-09). brain.css reads --mb-top. */
+function mbFit() {
+  const sky = $("mb-sky"), top = Math.max(0, Math.round(sky.getBoundingClientRect().top + window.scrollY)) + "px";
+  if (!document.fullscreenElement && sky.style.getPropertyValue("--mb-top") !== top) sky.style.setProperty("--mb-top", top);
+  mb.fs = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
+}
+window.addEventListener("resize", () => { if (tab === "brain") mbFit(); });
 let learnedItems = [];                   /* facts Jarvis learned by himself, waiting for Keep / Skip (hub learn.py) */
 
 function mbCss(name, fallback) {
@@ -143,9 +153,10 @@ function mbSprites() {
     const cv = document.createElement("canvas"), px = 64;
     cv.width = cv.height = px;
     const q = cv.getContext("2d"), rgb = mbRgb(t), g = q.createRadialGradient(px / 2, px / 2, 0, px / 2, px / 2, px / 2);
-    g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.07, "rgba(255,255,255,0.98)");
-    g.addColorStop(0.13, mbA(rgb, 0.67)); g.addColorStop(0.3, mbA(rgb, 0.18));
-    g.addColorStop(0.6, mbA(rgb, 0.04)); g.addColorStop(1, mbA(rgb, 0));
+    /* a bigger white core than the dust, so an idea reads as a star at the first look (the core was 1 px) */
+    g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.1, "rgba(255,255,255,0.98)");
+    g.addColorStop(0.18, mbA(rgb, 0.75)); g.addColorStop(0.34, mbA(rgb, 0.22));
+    g.addColorStop(0.6, mbA(rgb, 0.05)); g.addColorStop(1, mbA(rgb, 0));
     q.fillStyle = g; q.fillRect(0, 0, px, px);
     mb.sprites[t] = cv;
   });
@@ -222,6 +233,7 @@ function mbStart() {
 function mbFrame(now) {
   mb.raf = 0;
   if (tab !== "brain" || document.hidden) return;     /* stops by itself when the page is left */
+  if (now - mb.fitAt > 500) { mb.fitAt = now; mbFit(); }
   mbStep(now);
   mbDraw(now);
   mb.raf = requestAnimationFrame(mbFrame);
@@ -264,16 +276,16 @@ function mbDraw(now) {
   const g = mb.g, R = mbRot();
   if (!g || !g.items.length) {
     mbHole(p, W / 2, H / 2, Math.min(W, H) * 0.05, t, accent);
-    p.fillStyle = "rgba(255,255,255,0.55)"; p.font = "14px 'Reddit Sans', sans-serif"; p.textAlign = "center";
+    p.fillStyle = "rgba(255,255,255,0.55)"; p.font = mbFont(400, 14); p.textAlign = "center";
     p.fillText(mb.data ? "Your Brain is still empty. Talk to Jarvis, or press Scan again below." : "Loading…", W / 2, H / 2 + Math.min(W, H) * 0.05 * 3 + 24);
     mb.proj = null;
     return;
   }
   /* dust */
   const nd = g.dustB.length, d = mbProject(g.dust, nd, R);
-  for (const [lo, hi, a] of [[0, 0.25, 0.25], [0.25, 0.5, 0.5], [0.5, 2, 0.85]]) {
+  for (const [lo, hi, a] of [[0, 0.25, 0.2], [0.25, 0.5, 0.38], [0.5, 2, 0.62]]) {   /* dimmer than the stars */
     p.fillStyle = `rgba(255,255,255,${a})`;
-    const sz = 1.1 + 0.6 * a;
+    const sz = 1 + 0.6 * a;
     for (let i = 0; i < nd; i++) {
       if (d.dep[i] <= 60) continue;
       const x = d.sx[i], y = d.sy[i];
@@ -297,7 +309,7 @@ function mbDraw(now) {
   for (let i = 0; i < n; i++) {
     vis[i] = s.dep[i] > 60 && s.sx[i] > -60 && s.sx[i] < W + 60 && s.sy[i] > -60 && s.sy[i] < H + 60 ? 1 : 0;
     fade[i] = Math.max(0.2, Math.min(1, 1.35 - s.dep[i] / (MB_D * 1.4)));
-    rad[i] = Math.max(5, Math.min(90, g.size[i] * s.s[i] * 24 * (1 + 0.18 * Math.sin(t * 1.7 + g.phase[i]))));
+    rad[i] = Math.max(9, Math.min(90, g.size[i] * s.s[i] * 24 * (1 + 0.18 * Math.sin(t * 1.7 + g.phase[i]))));
   }
   mb.proj = { sx: s.sx, sy: s.sy, rad, vis };
   const focus = mb.sel >= 0 ? mb.sel : mb.hover, lit = new Set(focus >= 0 ? [focus].concat(Array.from(g.adj[focus])) : []);
@@ -346,21 +358,21 @@ function mbDraw(now) {
   g.clusters.forEach((c, k) => {
     if (cp.dep[k] < 60) return;
     p.globalAlpha = Math.max(0.25, Math.min(1, 1.4 - cp.dep[k] / (MB_D * 1.3)));
-    p.font = "600 13.5px 'Reddit Sans', sans-serif"; p.fillStyle = "rgba(255,255,255,0.92)";
-    p.fillText(c.title, cp.sx[k], cp.sy[k] - 24);
-    p.font = "11.5px 'Reddit Sans', sans-serif"; p.fillStyle = "rgba(255,255,255,0.45)";
-    p.fillText(c.count + (c.count === 1 ? " idea" : " ideas"), cp.sx[k], cp.sy[k] - 8);
+    p.font = mbFont(600, 13.5); p.fillStyle = "rgba(255,255,255,0.92)";
+    p.fillText(c.title, cp.sx[k], cp.sy[k] - 24 * mb.fs);
+    p.font = mbFont(400, 11.5); p.fillStyle = "rgba(255,255,255,0.45)";
+    p.fillText(c.count + (c.count === 1 ? " idea" : " ideas"), cp.sx[k], cp.sy[k] - 8 * mb.fs);
   });
   p.globalAlpha = 1;
   /* "Home" under the black hole */
   mb.homeRect = null;
   if (o.dep[0] > 60) {
-    p.font = "500 12px 'Reddit Sans', sans-serif";
-    const bw = p.measureText("Home").width + 28, x = o.sx[0] - bw / 2, y = o.sy[0] + bhR * 1.9 + 1;
-    mbRound(p, x, y, bw, 26, 13); p.fillStyle = "rgba(26,26,29,0.85)"; p.fill();
+    p.font = mbFont(500, 12);
+    const ph = 26 * mb.fs, bw = p.measureText("Home").width + 28 * mb.fs, x = o.sx[0] - bw / 2, y = o.sy[0] + bhR * 1.9 + 1;
+    mbRound(p, x, y, bw, ph, ph / 2); p.fillStyle = "rgba(26,26,29,0.85)"; p.fill();
     p.strokeStyle = "rgba(255,255,255,0.16)"; p.lineWidth = 1; p.stroke();
-    p.fillStyle = "rgba(255,255,255,0.86)"; p.fillText("Home", o.sx[0], y + 17);
-    mb.homeRect = [x, y, bw, 26];
+    p.fillStyle = "rgba(255,255,255,0.86)"; p.fillText("Home", o.sx[0], y + ph * 0.65);
+    mb.homeRect = [x, y, bw, ph];
   }
   if (mb.hover >= 0 && mb.hover !== mb.sel && vis[mb.hover]) mbTooltip(p, mb.hover, s.sx[mb.hover], s.sy[mb.hover]);
 }
@@ -428,36 +440,43 @@ function mbMeteors(p, t, W, H) {
     return true;
   });
 }
-function mbWrap(p, text, width, maxLines) {
+/* text cut to maxLines lines of width px; the last line ends in "…" when anything was left out */
+function mbWrap(p, text, width, maxLines, cut) {
   const words = String(text).split(/\s+/), lines = [];
-  let line = "";
-  for (const wd of words) {
-    const tryLine = line ? line + " " + wd : wd;
-    if (p.measureText(tryLine).width > width && line) { lines.push(line); line = wd; if (lines.length === maxLines) break; }
+  let line = "", k = 0;
+  for (; k < words.length; k++) {
+    const tryLine = line ? line + " " + words[k] : words[k];
+    if (p.measureText(tryLine).width > width && line) { lines.push(line); line = words[k]; if (lines.length === maxLines) break; }
     else line = tryLine;
   }
   if (lines.length < maxLines && line) lines.push(line);
+  if ((k < words.length || cut) && lines.length) {
+    let last = lines[lines.length - 1];
+    while (last.length > 1 && p.measureText(last + "…").width > width) last = last.slice(0, -1);
+    lines[lines.length - 1] = last.replace(/[\s.,;:]+$/, "") + "…";
+  }
   return lines;
 }
 function mbTooltip(p, i, x, y) {
-  const g = mb.g, s = g.items[i], cl = g.clusters[g.cl[i]].title;
-  p.font = "600 12.5px 'Reddit Sans', sans-serif";
+  const g = mb.g, s = g.items[i], cl = g.clusters[g.cl[i]].title, f = mb.fs, maxW = 300 * f, lh = 16 * f, pad = 12 * f;
+  p.font = mbFont(600, 12.5);
   let title = s.title;
-  while (title.length > 4 && p.measureText(title).width > 300) title = title.slice(0, -2);
+  while (title.length > 4 && p.measureText(title).width > maxW) title = title.slice(0, -2);
   if (title !== s.title) title += "…";
-  p.font = "12px 'Reddit Sans', sans-serif";
-  const body = s.text && s.text !== s.title ? mbWrap(p, s.text.replace(/\s+/g, " ").slice(0, 180), 300, 4) : [];
+  p.font = mbFont(400, 12);
+  const text = s.text && s.text !== s.title ? s.text.replace(/\s+/g, " ") : "";
+  const body = text ? mbWrap(p, text.slice(0, 220), maxW, 4, text.length > 220) : [];
   const widths = [p.measureText(title).width].concat(body.map((l) => p.measureText(l).width));
-  const w = Math.max(120, Math.min(324, Math.max.apply(null, widths) + 24)), h = 46 + body.length * 16 + 18;
+  const w = Math.max(120 * f, Math.min(maxW + 2 * pad, Math.max.apply(null, widths) + 2 * pad)), h = 46 * f + body.length * lh + 18 * f;
   const bx = x + 16 + w < mb.W - 8 ? x + 16 : x - 16 - w, by = Math.min(Math.max(8, y - h / 2), mb.H - h - 8);
   mbRound(p, bx, by, w, h, 12); p.fillStyle = "rgba(11,11,13,0.92)"; p.fill();
   p.strokeStyle = "rgba(255,255,255,0.12)"; p.lineWidth = 1; p.stroke();
   p.textAlign = "left";
-  p.font = "600 10.5px 'Reddit Sans', sans-serif"; p.fillStyle = mbA(mbRgb(g.tints[i]), 0.85); p.fillText(cl.toUpperCase(), bx + 12, by + 19);
-  p.font = "600 12.5px 'Reddit Sans', sans-serif"; p.fillStyle = "#e9ebf1"; p.fillText(title, bx + 12, by + 38);
-  p.font = "12px 'Reddit Sans', sans-serif"; p.fillStyle = "rgba(233,235,241,0.75)";
-  body.forEach((l, k) => p.fillText(l, bx + 12, by + 56 + k * 16));
-  p.font = "11px 'Reddit Sans', sans-serif"; p.fillStyle = "rgba(233,235,241,0.45)"; p.fillText(s.meta || "", bx + 12, by + h - 9);
+  p.font = mbFont(600, 10.5); p.fillStyle = mbA(mbRgb(g.tints[i]), 0.85); p.fillText(cl.toUpperCase(), bx + pad, by + 19 * f);
+  p.font = mbFont(600, 12.5); p.fillStyle = "#e9ebf1"; p.fillText(title, bx + pad, by + 38 * f);
+  p.font = mbFont(400, 12); p.fillStyle = "rgba(233,235,241,0.75)";
+  body.forEach((l, k) => p.fillText(l, bx + pad, by + 56 * f + k * lh));
+  p.font = mbFont(400, 11); p.fillStyle = "rgba(233,235,241,0.45)"; p.fillText(s.meta || "", bx + pad, by + h - 9 * f);
 }
 
 /* ---------------------------------------------------------------- input */
@@ -512,6 +531,10 @@ const mbOnHome = (x, y) => { const r = mb.homeRect; return !!r && x >= r[0] && x
     mb.ptrs.delete(e.pointerId);
     if (mb.ptrs.size < 2) mb.pinch = 0;
     const d = mb.drag;
+    if (d && mb.ptrs.size === 1) {       /* a pinch ended with one finger still down: turn from where that finger is */
+      const rest = Array.from(mb.ptrs.values())[0];
+      d.x = rest[0]; d.y = rest[1]; d.moved = 99;
+    }
     if (!d || mb.ptrs.size) return;
     mb.drag = null;
     c.classList.remove("drag");
@@ -560,6 +583,7 @@ const mbOnHome = (x, y) => { const r = mb.homeRect; return !!r && x >= r[0] && x
   };
   $("mb-search").addEventListener("input", mbSearch);
   $("mb-search").addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && e.target.value) { e.preventDefault(); e.stopPropagation(); e.target.value = ""; mbSearch(); return; }
     if (e.key !== "Enter") return;
     e.preventDefault();
     const m = Array.from(mb.matches).sort((a, b) => a - b);
@@ -600,6 +624,9 @@ function mbSelect(i) {
     + (s.file ? `<button class="b sm primary" type="button" data-a="read">Read it</button>` : "")
     + `<button class="b sm" type="button" data-a="copy">Copy for an agent</button>`
     + (s.path ? `<button class="b sm" type="button" data-a="folder">${MB_OPEN[s.c] || "Open folder"}</button><button class="b sm" type="button" data-a="code">VS Code</button>` : "")
+    + (s.c === "skills" && s.file ? `<button class="b sm" type="button" data-a="full" title="The whole SKILL.md, to paste into a chat AI">Copy the whole skill</button>` : "")
+    + (s.c === "skills" ? (s.lib ? `<button class="b sm danger" type="button" data-a="unlib">Remove from library</button>`
+        : `<button class="b sm primary" type="button" data-a="lib" title="Put it in your skills library: every AI that uses the library gets it">Add to library</button>`) : "")
     + `</div>`
     + (s.c === "skills" ? `<div class="mb-give"><select id="mb-give" aria-label="Give a copy of this skill to"><option value="">Give a copy to…</option></select><button class="b sm" type="button" data-a="give">Copy</button></div>` : "");
   box.setAttribute("aria-label", cl.title + ": " + s.title);
@@ -619,6 +646,28 @@ $("mb-info").addEventListener("click", async (e) => {
     b.disabled = true;
     try { const r = await api("GET", "/api/admin/me/file?path=" + encodeURIComponent(s.file)); pre.textContent = r.text; pre.hidden = false; b.textContent = "Hide"; }
     catch (err) { toast(err.message, "err"); } finally { b.disabled = false; }
+    return;
+  }
+  if (a === "full") {
+    try {
+      const r = await api("GET", "/api/admin/me/file?path=" + encodeURIComponent(s.file));
+      logCopy(`Use this skill ("${s.title}") when it fits what I ask:\n\n` + r.text)
+        .then(() => toast("Copied the whole skill: paste it into any AI", "ok"), () => toast("Couldn't copy here. Use Read it and select the text.", "err"));
+    } catch (err) { toast(err.message, "err"); }
+    return;
+  }
+  if (a === "lib" || a === "unlib") {
+    const go = async () => {
+      b.disabled = true;
+      try {
+        const sid = encodeURIComponent(s.id.slice(2));
+        const r = a === "lib" ? await api("POST", "/api/admin/aiskills/" + sid + "/install", { target: "library" })
+          : await api("DELETE", "/api/admin/aiskills/" + sid + "/library");
+        toast(r.text || "Done", r.ok ? "ok" : "err");
+        if (r.ok) { await loadBrain(); const i = mb.g ? mb.g.items.findIndex((x) => x.id === s.id) : -1; mbSelect(i); }
+      } catch (err) { toast(err.message, "err"); } finally { b.disabled = false; }
+    };
+    if (a === "unlib") armed(b, "Sure?", go); else go();
     return;
   }
   if (a === "give") {
@@ -681,8 +730,83 @@ async function mbSend(promise, done, keep) {
 /* ---------------------------------------------------------------- data + the cards under the sky */
 async function loadBrain() {
   mbStart();
+  mbGitHubLoad();
+  mbLibLoad();
   try { mbApply(await api("GET", "/api/admin/me")); }
   catch (e) { $("mb-counts").textContent = "Couldn't load the Brain: " + e.message; }
+}
+/* the Skills library card (hub/aiskills.py, 2026-12-10): one folder for every skill, a switch per AI that gets a copy */
+async function mbLibLoad() {
+  try { mbLib(await api("GET", "/api/admin/skill-library")); }
+  catch (e) { $("mb-lib-ais").innerHTML = `<span class="muted">Couldn't load the library: ${esc(e.message)}</span>`; }
+}
+function mbLib(d) {
+  mb.lib = d;
+  $("mb-lib-path").textContent = d.folder;
+  $("mb-lib-count").textContent = d.count + (d.count === 1 ? " skill" : " skills");
+  $("mb-lib-ais").innerHTML = d.ais.length ? d.ais.map((a) => `<div class="row"><label class="switch"><input type="checkbox" data-ai="${esc(a.id)}"${a.on ? " checked" : ""} aria-label="Use the library in ${esc(a.label)}"><span></span></label>`
+      + `<span><b>${esc(a.label)}</b> <span class="mb-lib-where">${esc(a.path)}</span></span></div>`).join("")
+    : '<span class="muted">No AI with a skills folder was found on this PC (Claude Code, Codex, Agents or Antigravity).</span>';
+}
+async function mbLibDo(body, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api("POST", "/api/admin/skill-library", body);
+    toast(r.text, "ok");
+    mbLib(r.library);
+    loadBrain();
+    return r;
+  } catch (e) { toast(e.message, "err"); mbLibLoad(); return null; }
+  finally { if (btn) btn.disabled = false; }
+}
+(function mbLibCard() {
+  $("mb-lib-all").onclick = () => mbLibDo({ do: "collect" }, $("mb-lib-all"));
+  $("mb-lib-sync").onclick = () => mbLibDo({ do: "sync" }, $("mb-lib-sync"));
+  $("mb-lib-open").onclick = () => mb.lib && mbOpen(mb.lib.folder, "folder");
+  $("mb-lib-ais").addEventListener("change", async (e) => {
+    const box = e.target.closest("input[data-ai]");
+    if (!box) return;
+    const ai = (mb.lib.ais || []).find((x) => x.id === box.dataset.ai) || { label: box.dataset.ai };
+    if (!box.checked && !await confirmDialog(`${ai.label} stops using your library. The copies Sanad put in its skills folder are removed (ones you changed there stay). Your library keeps every skill.`, { title: "Stop using the library here?", ok: "Stop" })) {
+      box.checked = true;
+      return;
+    }
+    box.disabled = true;
+    await mbLibDo({ do: box.checked ? "connect" : "disconnect", target: box.dataset.ai });
+  });
+  $("mb-lib-add").onclick = async () => {
+    const name = $("mb-lib-name").value.trim(), text = $("mb-lib-text").value.trim();
+    if (!name || !text) { toast("Give it a name and its instructions first.", "err"); (name ? $("mb-lib-text") : $("mb-lib-name")).focus(); return; }
+    const r = await mbLibDo({ do: "create", name, description: $("mb-lib-desc").value.trim(), text }, $("mb-lib-add"));
+    if (r) { $("mb-lib-name").value = ""; $("mb-lib-desc").value = ""; $("mb-lib-text").value = ""; }
+  };
+})();
+/* the GitHub card (hub/github_account.py): status, connect with a token, disconnect. The token is never shown again. */
+async function mbGitHubLoad() {
+  try { mbGitHub(await api("GET", "/api/admin/github-account")); }
+  catch (e) { mbGitHub(null, "Couldn't ask the hub: " + e.message); }
+}
+function mbGitHub(s, err) {
+  const pill = $("mb-gh-pill"), who = $("mb-gh-who"), box = $("mb-gh-err");
+  const on = !!(s && s.connected), ok = on && s.ok;
+  pill.className = "pill " + (ok ? "ok" : on ? "bad" : "");
+  pill.innerHTML = "<i></i>" + (ok ? "Connected" : on ? "Not working" : s ? "Not connected" : "Unknown");
+  if (ok) {
+    who.innerHTML = `Signed in as <b>${esc(s.login)}</b>${s.name ? " (" + esc(s.name) + ")" : ""}` +
+      (s.repos != null ? ` · ${s.repos} repos in <b>github.md</b>` : "") +
+      (s.expires ? ` · token expires ${esc(s.expires)}` : "") +
+      (s.source === "env" ? ` · from the <code>${esc(s.env)}</code> environment variable` : "") +
+      (s.checked ? ` · checked ${ago(s.checked)}` : "");
+    $("mb-gh-open").href = s.url;
+  } else if (on) {
+    who.textContent = "A GitHub token is saved but it isn't working. Check again, or paste a new token.";
+  }
+  const msg = err || (s && s.error) || "";
+  box.textContent = msg; box.hidden = !msg;
+  $("mb-gh-connect").hidden = ok;
+  $("mb-gh-acts").hidden = !on;
+  $("mb-gh-open").hidden = !ok;
+  $("mb-gh-off").hidden = s && s.source === "env";
 }
 function mbApply(d) {
   if (!d || !d.stars) return;
@@ -693,6 +817,10 @@ function mbApply(d) {
   mb.sel = -1;
   if (selId) { const i = g.items.findIndex((s) => s.id === selId); if (i >= 0) mbSelect(i); else mbSelect(-1); }
   $("mb-counts").textContent = `${g.items.length} ideas · ${g.edges.length / 2} links · ${g.clusters.length} constellations`;
+  /* "Me" is the galaxy's point: while it's empty, say so and show the way to fill it */
+  const noMe = !mb.all.some((x) => x.c === "me");
+  $("mb-tell").textContent = noMe ? "Me is empty: tell Jarvis about you" : "Tell Jarvis something new";
+  $("mb-tell").classList.toggle("empty", noMe);
   mbSearch();
   /* the constellation chips */
   $("mb-legend").innerHTML = MB_CL.map((c) => {
@@ -754,6 +882,10 @@ $("mb-learned").addEventListener("click", async (e) => {
     mbSelect(-1);
     if (mb.data) mbApply(mb.data);
   });
+  $("mb-tell").onclick = () => {
+    $("mb-text").scrollIntoView({ behavior: mb.still ? "auto" : "smooth", block: "center" });
+    $("mb-text").focus({ preventScroll: true });
+  };
   $("mb-kind").onchange = mbKindHint;
   $("mb-add").onclick = async () => {
     const text = $("mb-text").value.trim();
@@ -789,6 +921,29 @@ $("mb-learned").addEventListener("click", async (e) => {
     catch (e) { toast(e.message, "err"); }
   };
   $("mb-journal").onchange = (e) => saveSettings({ memory: { journal: e.target.checked } }, true);
+  $("mb-gh-go").onclick = async () => {
+    const b = $("mb-gh-go"), input = $("mb-gh-token"), token = input.value.trim();
+    if (!token) { mbGitHub(null, "Paste a token first."); input.focus(); return; }
+    b.disabled = true; b.textContent = "Checking with GitHub…";
+    try {
+      const r = await api("POST", "/api/admin/github-account", { token });
+      input.value = "";
+      mbGitHub(r); toast(r.text, "ok"); loadBrain();
+    } catch (e) { $("mb-gh-err").textContent = e.message; $("mb-gh-err").hidden = false; }
+    finally { b.disabled = false; b.textContent = "Connect GitHub"; }
+  };
+  $("mb-gh-token").addEventListener("keydown", (e) => { if (e.key === "Enter") $("mb-gh-go").click(); });
+  $("mb-gh-check").onclick = async () => {
+    const b = $("mb-gh-check");
+    b.disabled = true;
+    try { mbGitHub(await api("POST", "/api/admin/github-account", { check: true })); }
+    catch (e) { mbGitHub(null, e.message); } finally { b.disabled = false; }
+  };
+  $("mb-gh-off").onclick = async () => {
+    if (!await confirmDialog("Sanad forgets your GitHub token and the repo list. You can connect again any time.", { title: "Disconnect GitHub?", ok: "Disconnect", danger: true })) return;
+    try { const r = await api("DELETE", "/api/admin/github-account"); mbGitHub(r); toast(r.text, "ok"); loadBrain(); }
+    catch (e) { toast(e.message, "err"); }
+  };
   $("mb-journal-clear").onclick = async () => {
     if (!await confirmDialog("Every past conversation in Jarvis's diary is deleted. This can't be undone.", { title: "Clear the diary?", ok: "Clear", danger: true })) return;
     try { const r = await api("DELETE", "/api/admin/brain/journal"); toast(r.text, "ok"); loadBrain(); }

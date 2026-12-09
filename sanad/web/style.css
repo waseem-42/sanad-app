@@ -60,7 +60,7 @@ header {
 
 .section-title {
   display: flex; align-items: baseline; justify-content: space-between;
-  font-size: 11px; letter-spacing: 1px; text-transform: uppercase;
+  font-size: 13px; font-weight: 600;
   color: var(--muted); margin: 0 2px 5px;
 }
 .section-title > span:first-child { border-left: 2px solid #355f94; padding-left: 6px; }
@@ -270,7 +270,7 @@ header {
 .heard-row { display: flex; align-items: center; min-width: 0; }
 .heard-row .heard { flex: 1; min-width: 0; }
 .live-tag { display: none; flex: 0 0 auto; margin-right: 6px; padding: 1px 7px 1px 15px; border-radius: 999px;
-  position: relative; background: var(--s-bad); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .06em; }
+  position: relative; background: var(--s-bad); color: #fff; font-size: 13px; font-weight: 700; }
 .live-tag::before { content: ""; position: absolute; left: 6px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px;
   border-radius: 50%; background: #fff; animation: live-blink 1.6s ease-in-out infinite; }
 @keyframes live-blink { 50% { opacity: .25; } }
@@ -313,7 +313,7 @@ header {
          background: #0d1117; border: 1px solid #263042; border-radius: 14px; padding: 8px 8px 8px 14px; }
 .learn.on { display: flex; }
 .ln-body { flex: 1; min-width: 0; }
-.ln-k { font-size: 11px; color: #7fb2ff; letter-spacing: .4px; text-transform: uppercase; }
+.ln-k { font-size: 13px; font-weight: 600; color: #7fb2ff; }
 .ln-more { color: var(--muted); margin-left: 8px; text-transform: none; }
 .ln-text { font-size: 15px; color: var(--text); margin-top: 2px; overflow: hidden; display: -webkit-box;
            -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -369,7 +369,7 @@ header {
 .saver.clock-compact .sc-time { font-size: 28px; }
 .saver.clock-compact .sc-time small { font-size: 13px; }
 .saver.no-media.clock-compact .sclock { opacity: .28; }
-.rest-ai { font-size: 12px; margin-top: 3px; color: inherit; }
+.rest-ai { font-size: var(--g-fs-min, 13px); margin-top: 3px; color: inherit; }
 
 /* idle: dim (still readable) instead of black — less AMOLED wear, screen never goes dark */
 #sleep {
@@ -666,25 +666,25 @@ header { height: 40px; }
 .session .name { font-size: var(--g-fs-body, 16px); }
 .session .sub { font-size: var(--g-fs-min, 13px); }
 .session .state { font-size: var(--g-fs-label, 14px); }
-.session .ago { font-size: var(--t-fs-xs, 12px); }
+.session .ago { font-size: var(--t-fs-xs, 13px); }
 .session.waiting .state { font-size: var(--g-fs-body, 16px); }
 .more { font-size: var(--g-fs-label, 14px); }
 .more span { font-size: var(--g-fs-min, 13px); }
 .empty { font-size: var(--g-fs-label, 14px); }
-.app { font-size: var(--t-fs-xs, 12px); }
-.q { font-size: var(--t-fs-xs, 12px); }
+.app { font-size: var(--t-fs-xs, 13px); }
+.q { font-size: var(--t-fs-xs, 13px); }
 
 .md-title { font-size: var(--t-fs-md, 15px); }
 .md-sub { font-size: var(--g-fs-min, 13px); }
 
 .heard { font-size: var(--g-fs-body, 16px); }
 .reply { font-size: var(--g-fs-body, 16px); line-height: 1.25; }
-.source-chip { font-size: var(--t-fs-xs, 12px); }
+.source-chip { font-size: var(--t-fs-xs, 13px); }
 .screen-look { font-size: var(--g-fs-label, 14px); }
 .pcaud { font-size: var(--g-fs-label, 14px); }
 
-.ml { font-size: var(--t-fs-xs, 12px); }
-.ms { font-size: var(--t-fs-xs, 12px); }
+.ml { font-size: var(--t-fs-xs, 13px); }
+.ms { font-size: var(--t-fs-xs, 13px); }
 .mv { font-size: 22px; }
 
 #toast { font-size: var(--g-fs-body, 16px); padding: 11px 20px; border-radius: 24px; }
@@ -704,7 +704,7 @@ header { height: 40px; }
 .ap-hint, .pr-hint { color: var(--s-dim, #858b9b); font-size: var(--g-fs-label, 14px); }
 .ap-desc { font-size: var(--t-fs-md, 15px); }
 .ap-head { font-size: var(--t-fs-md, 15px); }
-.ap-al { font-size: var(--t-fs-xs, 12px); }
+.ap-al { font-size: var(--t-fs-xs, 13px); }
 
 /* the moving sky pauses while an overlay covers the whole panel (less work for the J6's GPU) */
 body.rest .sky-track, body.rest .sky-c { animation-play-state: paused; }
@@ -779,8 +779,8 @@ body.nobtn #side { display: flex; flex-direction: column; flex: 0 1 auto; min-he
 body.nobtn #side > * { flex: none; }
 body.nobtn #side #quota { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 0 0 8px; }
 body.nobtn #side #quota::-webkit-scrollbar { width: 0; height: 0; }
-body.nobtn #side #quota:not(:empty)::before { content: "Claude usage"; display: block; font-size: 13px; letter-spacing: 1px;
-  text-transform: uppercase; color: var(--muted); margin: 0 2px 2px; padding-left: 6px; border-left: 2px solid #355f94; }
+body.nobtn #side #quota:not(:empty)::before { content: "Claude usage"; display: block; font-size: 13px; font-weight: 600;
+  color: var(--muted); margin: 0 2px 2px; padding-left: 6px; border-left: 2px solid #355f94; }
 body.nobtn #side #apps { margin: 0 0 8px; }
 body.nobtn #side #media { margin-top: auto; }
 body.nobtn #side #pc { margin-bottom: 0; }

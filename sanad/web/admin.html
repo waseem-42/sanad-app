@@ -184,6 +184,7 @@
           <p class="mb-counts" id="mb-counts" role="status">Loading…</p>
           <input type="search" id="mb-search" dir="auto" autocomplete="off" placeholder="Search ideas…" aria-label="Search the Brain (Enter jumps to the next match)">
           <p class="mb-found" id="mb-found" role="status"></p>
+          <button type="button" class="mb-tell" id="mb-tell" title="Go to Tell Jarvis something, under the galaxy">Tell Jarvis about you</button>
         </div>
         <div class="mb-legend" id="mb-legend" role="group" aria-label="Constellations: click one to hide or show it"></div>
         <div class="mb-info" id="mb-info" role="region" hidden></div>
@@ -216,6 +217,29 @@
           </div>
           <p class="hint">Or say “Hey Jarvis, remember that …”. You can also edit <b>Folder structure.md</b> by hand: a <code>## Heading</code> you add becomes a section.</p>
         </article>
+        <article class="workspace-card" id="mb-lib-card">
+          <!-- Skills library (2026-12-10, hub/aiskills.py, /api/admin/skill-library): one home for every AI skill
+               (sanad\me\skills); each AI switched on gets a copy of the whole library, kept up to date. -->
+          <div class="workspace-toolbar"><h2>Skills library</h2><span class="muted" id="mb-lib-count" role="status"></span></div>
+          <p class="hint">One place for all your AI skills: <code id="mb-lib-path">sanad\me\skills</code>, one folder per skill with its <b>SKILL.md</b>.
+            Every AI you switch on below gets the whole library in its own skills folder, kept up to date. Sanad only changes the copies it put there.</p>
+          <div class="row mb-acts">
+            <button class="b sm primary" id="mb-lib-all" type="button" title="Copy every skill found on this PC into the library (skills that only belong to one project stay there)">Add all my skills</button>
+            <button class="b sm" id="mb-lib-sync" type="button" title="Copy the library to every AI that uses it now (it also happens after every change and every scan)">Update the AIs now</button>
+            <button class="b sm" id="mb-lib-open" type="button">Open folder</button>
+          </div>
+          <h3 class="mb-sub">Use the library in</h3>
+          <div class="mb-lib-ais" id="mb-lib-ais" role="group" aria-label="AIs that use your skills library"><span class="muted">Loading…</span></div>
+          <h3 class="mb-sub">Write a new skill</h3>
+          <div class="mb-lib-new">
+            <input id="mb-lib-name" maxlength="64" autocomplete="off" placeholder="Name, e.g. weekly-report" aria-label="Skill name">
+            <input id="mb-lib-desc" maxlength="300" autocomplete="off" placeholder="When should an AI use it? e.g. When I ask for my weekly report" aria-label="When to use it">
+            <textarea id="mb-lib-text" rows="4" maxlength="40000" placeholder="The instructions, e.g.&#10;1. Read my tasks for this week&#10;2. Write three short paragraphs" aria-label="The skill's instructions"></textarea>
+            <button class="b primary" id="mb-lib-add" type="button">Add to library</button>
+          </div>
+          <p class="hint">Any other AI: MCP clients on this PC read your skills with <b>sanad_skills</b> and <b>sanad_skill</b>. For a chat AI, click a skill's star, press <b>Copy the whole skill</b> and paste it in.
+            Or say “Hey Jarvis, use my skills library in Codex”.</p>
+        </article>
         <article class="workspace-card" id="mb-learn-card">
           <div class="workspace-toolbar"><h2>Learning by himself</h2></div>
           <div class="field"><label>New facts from your talks</label><div class="seg" id="mb-learn"><button type="button" data-v="off">Off</button><button type="button" data-v="ask">Ask me first</button><button type="button" data-v="auto">Keep without asking</button></div></div>
@@ -224,6 +248,25 @@
             <div class="row mb-acts"><select id="mb-backups"></select><button class="b sm" id="mb-restore" type="button">Restore</button></div></div>
           <div class="row mb-acts"><label class="mb-opt"><input type="checkbox" id="mb-journal"> Keep a diary of our conversations (60 days, this PC only)</label>
             <button class="b sm danger" id="mb-journal-clear" type="button">Clear it</button></div>
+        </article>
+        <article class="workspace-card" id="mb-gh-card">
+          <!-- Your GitHub account in the Brain (2026-12-09, hub/github_account.py, /api/admin/github-account). A personal
+               access token, checked with GitHub, saved encrypted on this PC; never sent back to this page. -->
+          <div class="workspace-toolbar"><h2>GitHub</h2><span class="pill" id="mb-gh-pill"><i></i>Checking…</span></div>
+          <p class="hint" id="mb-gh-who" role="status">Connect your GitHub account so the Brain knows your repos (<b>github.md</b> in your Me folder) and Jarvis can answer about them.</p>
+          <p class="hint" id="mb-gh-err" role="alert" hidden></p>
+          <div id="mb-gh-connect">
+            <div class="field"><label for="mb-gh-token">Personal access token</label>
+              <input id="mb-gh-token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_… or ghp_…" aria-describedby="mb-gh-how"></div>
+            <p class="hint" id="mb-gh-how">On github.com: Settings → Developer settings → Personal access tokens → <b>Fine-grained tokens</b> → Generate. Give it an expiry, “All repositories” (or the ones you pick) and read-only <b>Metadata</b>. It's checked with GitHub, then kept encrypted for this Windows user only.</p>
+            <div class="row mb-acts"><button class="b sm primary" id="mb-gh-go" type="button">Connect GitHub</button>
+              <a class="b sm" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Make a token</a></div>
+          </div>
+          <div class="row mb-acts" id="mb-gh-acts" hidden>
+            <a class="b sm" id="mb-gh-open" href="#" target="_blank" rel="noopener">Open profile</a>
+            <button class="b sm" id="mb-gh-check" type="button" title="Ask GitHub again and refresh the repo list">Check again</button>
+            <button class="b sm danger" id="mb-gh-off" type="button">Disconnect</button>
+          </div>
         </article>
       </div>
     </section>

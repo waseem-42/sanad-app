@@ -145,6 +145,25 @@ class ToolsMixin:
                 if do == 'list':
                     return await asyncio.to_thread(aiskills.listing)
                 skill_name = str(args.get('name') or '').strip()
+                # the skills library (2026-12-10): one home for every skill, copied into each AI switched on
+                if do == 'library':
+                    return await asyncio.to_thread(aiskills.library_listing)
+                if do in ('connect', 'disconnect'):
+                    result = await asyncio.to_thread(getattr(aiskills, do), str(args.get('target') or ''))
+                    return result['text']
+                if do == 'sync':
+                    r = await asyncio.to_thread(aiskills.sync)
+                    return ('Updated.' + aiskills._sync_note(r)) if r['ais'] else \
+                        'No AI uses your skills library yet. Say: use my skills library in Codex.'
+                if do == 'new':
+                    result = await asyncio.to_thread(aiskills.create, skill_name, '', str(args.get('text') or ''))
+                    if result['ok']:
+                        await asyncio.to_thread(me.scan, True)
+                    return result['text']
+                if do == 'add' and skill_name.casefold() in ('', 'all', 'everything', 'all skills', 'all of them'):
+                    result = await asyncio.to_thread(aiskills.collect)
+                    await asyncio.to_thread(me.scan, True)
+                    return result['text']
                 rows = await asyncio.to_thread(aiskills.scan)
                 matches = [r for r in rows if skill_name.casefold() in (r['id'].casefold(), r['name'].casefold())]
                 matches = matches or [r for r in rows if skill_name and skill_name.casefold() in r['name'].casefold()]
@@ -165,7 +184,13 @@ class ToolsMixin:
                         return 'Choose an AI profile: ' + ', '.join(r['label'] for r in choices)
                     result = await asyncio.to_thread(aiskills.install, sid, matches[0]['id'])
                     return result['text']
-                return 'Choose list, show or install for AI skills.'
+                if do in ('add', 'remove'):
+                    result = await asyncio.to_thread(aiskills.install, sid, 'library') if do == 'add' \
+                        else await asyncio.to_thread(aiskills.remove, sid)
+                    if result['ok']:
+                        await asyncio.to_thread(me.scan, True)
+                    return result['text']
+                return 'Choose list, show, install, library, add, remove, connect, disconnect, sync or new.'
             except (ValueError, OSError):
                 return 'This AI skill could not be read. List your skills and choose a name.'
         if name == "memory":                     # the Me folder (me.py): what Jarvis knows + projects + AI skills
@@ -240,7 +265,7 @@ class ToolsMixin:
             return await self.hub.sanad_update("install" if args.get("do") == "install" else "status")
         if name == "github":
             do = str(args.get("do") or "status")
-            return await self.hub.github(do if do in ("upload", "update") else "status")
+            return await self.hub.github(do if do in ("upload", "update", "account", "disconnect") else "status")
         if name == "phone_alerts":          # aialerts.py: a phone notification when an AI asks the user
             on = args.get("on")
             if on is None or str(on).lower() in ("", "none", "status"):

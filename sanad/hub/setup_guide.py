@@ -153,6 +153,14 @@ def steps(f: dict, settings: dict) -> list[dict]:
              "Then Jarvis → Settings → Brain → Talks with → Gemini Live, and pick a voice."],
         go="voice", action=None if f.get("gemini_ready") else
         {"do": "gemini_key", "label": "Save Gemini key", "input": "AIza… or AQ.…"})
+    add("github", "Your GitHub account in the Brain", False, f.get("github_ready"),
+        "Connect GitHub so the Brain knows your repos and Jarvis can answer about them." if not f.get("github_ready")
+        else "GitHub is connected. Brain → GitHub shows your account, Check again and Disconnect.",
+        how=["On github.com: Settings → Developer settings → Personal access tokens → Fine-grained tokens → "
+             "Generate (an expiry, read-only Metadata).",
+             "Paste it below or in Brain → GitHub. It's checked with GitHub, then kept encrypted on this PC."],
+        go="brain", action=None if f.get("github_ready") else
+        {"do": "github_token", "label": "Connect GitHub", "input": "github_pat_… or ghp_…"})
     add("pocket", "Sanad Pocket on your main phone", False, f.get("pocket_seen"),
         "Send files and notes between your phone and the PC, ask Jarvis, use the buttons and control the PC.",
         how=[f"On your main phone (same Wi-Fi), open {f.get('pocket_url') or 'http://<PC IP>:8765/pocket.apk'} "
@@ -293,6 +301,12 @@ async def act(do: str, body: dict, settings: dict, save) -> str:
     if do == "gemini_key":
         import gemini_live
         return gemini_live.save_key(str(body.get("key") or ""))
+    if do == "github_token":
+        import github_account
+        try:
+            return (await asyncio.to_thread(github_account.connect, str(body.get("key") or "")))["text"]
+        except github_account.GitHubError as e:
+            raise ValueError(str(e)) from None
     if do == "voices":
         return download_voices()
     if do == "ffmpeg":

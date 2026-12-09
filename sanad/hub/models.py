@@ -202,7 +202,6 @@ async def list_models(url: str, key: str = "", timeout: float = 15.0) -> list[st
     """The model names an OpenAI-compatible service offers (GET /models). Embedding models left out."""
     url = _check_url(url)
     import httpx
-    import httpssl
     try:
         async with _client(timeout) as c:
             r = await c.get(url + "/models", headers={"Authorization": "Bearer " + key} if key else {})
@@ -225,7 +224,6 @@ async def test(url: str, key: str, model: str) -> str:
     if not model:
         raise ValueError("Pick a model first.")
     import httpx
-    import httpssl
     t0 = time.time()
     try:
         async with _client(30) as c:
