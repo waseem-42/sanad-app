@@ -26,7 +26,7 @@ The phone panel JavaScript stays plain ES2017: no optional chaining, nullish coa
 or modules. Keep Sanad's colours. Admin dialogs use `confirmDialog`, never native
 `alert`, `confirm`, or `prompt`.
 
-For new features, update Jarvis's skill and knowledge in `hub/skills.py`, its handler,
+For new features, update Jarvis's skill and knowledge in `hub/jarvis/skills.py`, its handler,
 and the Setup guide if installation is needed. Add focused tests and explain validation
 in the pull request. Prefer small changes that address one concrete problem.
 

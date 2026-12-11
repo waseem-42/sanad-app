@@ -452,6 +452,8 @@ header {
 .q .ql.hot .qv { color: #ff6b6b; }
 .q .qr { color: #8a929d; margin-left: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .q.err .qe { flex: 1; color: #b39a68; margin-left: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a note, not a problem (2026-12-10): e.g. "signed in through the Claude app" (its usage shows in that app) */
+.q.err.note .qe { color: #8a929d; }
 
 /* Now playing on the PC */
 .media { display: flex; align-items: center; background: var(--card); border-radius: 12px; padding: 6px 6px 6px 12px; margin-bottom: 8px; }
@@ -779,7 +781,7 @@ body.nobtn #side { display: flex; flex-direction: column; flex: 0 1 auto; min-he
 body.nobtn #side > * { flex: none; }
 body.nobtn #side #quota { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 0 0 8px; }
 body.nobtn #side #quota::-webkit-scrollbar { width: 0; height: 0; }
-body.nobtn #side #quota:not(:empty)::before { content: "Claude usage"; display: block; font-size: 13px; font-weight: 600;
+body.nobtn #side #quota:not(:empty)::before { content: "AI usage"; display: block; font-size: 13px; font-weight: 600;
   color: var(--muted); margin: 0 2px 2px; padding-left: 6px; border-left: 2px solid #355f94; }
 body.nobtn #side #apps { margin: 0 0 8px; }
 body.nobtn #side #media { margin-top: auto; }

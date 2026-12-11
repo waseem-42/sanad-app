@@ -47,7 +47,7 @@ function renderSetup(r) {
       ${r.steps.filter((s) => s.group === group).map(suStep).join("")}</details>`).join("");
   $("su-path").innerHTML = r.steps.filter((s) => s.required).map((s, i) =>
     `<li class="${s.done ? "done" : ""}"${r.next && r.next.id === s.id ? ' aria-current="step"' : ""}>
-      <a href="#su-${esc(s.id)}"><span>${s.done ? "✓" : i + 1}</span>${["Connect", "Open", "Try"][i]}</a></li>`).join("");
+      <a href="#su-${esc(s.id)}"><span>${s.done ? "✓" : i + 1}</span>${esc(s.short || s.title)}</a></li>`).join("");
   $$("#su-path a").forEach((link) => { link.onclick = (event) => {
     event.preventDefault();
     const card = $(link.getAttribute("href").slice(1));
@@ -55,10 +55,22 @@ function renderSetup(r) {
   }; });
   const pct = r.required ? Math.round(100 * r.required_done / r.required) : 100;
   $("su-bar").style.width = pct + "%";
-  setPill("su-pill", r.complete ? "ok" : "warn", r.complete ? "Panel ready" : "Let's get started");
+  const remote = r.mode === "remote";
+  /* how Sanad is used (setup_guide.mode): asked until chosen; switching back and forth is always allowed */
+  $$("#su-mode [data-mode]").forEach((b) => {
+    const on = !!r.mode_chosen && b.dataset.mode === r.mode;
+    b.setAttribute("aria-pressed", String(on));
+    b.classList.toggle("primary", on);
+    b.onclick = () => { b.dataset.id = b.dataset.mode; setupDo("mode", b); };
+  });
+  $("su-mode").classList.toggle("ask", !r.mode_chosen);
+  $("su-req-h").textContent = remote ? "Control this PC from your laptop" : "Your first button";
+  setPill("su-pill", r.complete ? "ok" : "warn", r.complete ? (remote ? "Remote ready" : "Panel ready") : "Let's get started");
   $("su-lead").textContent = r.complete
-    ? "Your phone panel is ready. Add Jarvis or extras any time below."
-    : "Connect the phone, open the panel, then try a button. AI is optional. This page updates by itself.";
+    ? (remote ? "Your laptop can control this PC. Add Tailscale to reach it from anywhere, and extras below."
+      : "Your phone panel is ready. Add Jarvis or extras any time below.")
+    : (remote ? "Set a password, let your devices in, then open the link on your laptop. No phone needed. This page updates by itself."
+      : "Connect the phone, open the panel, then try a button. AI is optional. This page updates by itself.");
   const next = r.next;
   $("su-next").hidden = !next;
   $("su-next-label").textContent = next ? `${next.required ? "Next" : "Optional next"}: ${next.title}` : "You're ready";

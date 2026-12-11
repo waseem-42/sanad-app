@@ -133,7 +133,7 @@
        in my phone with any model I want from my PC"; same evening: "make it exactly like Claude in the phone ... let me
        see my old chats"). Like the Claude app: a slim top bar (chats ☰, title, new chat), Jarvis's replies as plain text
        with Copy / Retry under them, a round message box with + (photo, file, PC actions), the model picker and send.
-       Chats are kept on the PC. Script: pocket-chat.js; API: hub/routes_chat.py + pocket_chat.py. -->
+       Chats are kept on the PC. Script: pocket-chat.js; API: hub/routes/routes_chat.py + pocket_chat.py. -->
   <section class="tab chat-tab" id="tab-jarvis" aria-label="Jarvis">
     <div class="ct-top">
       <button class="icon-b ct-menu" id="chat-menu" type="button" aria-label="Chats" aria-controls="chat-drawer" aria-expanded="false">
@@ -181,7 +181,7 @@
   <!-- ======================================================== Network (2026-12-07, user: "add the same thing from the
        PC app"): Admin → PC → Network on the phone. Wi-Fi devices + Blocked websites need the router login (the same
        session as the PC's page, the password stays on the PC); Open ports works through UPnP without one.
-       Script: pocket-net.js; API: hub/routes_net.py (the same endpoints /admin uses). -->
+       Script: pocket-net.js; API: hub/routes/routes_net.py (the same endpoints /admin uses). -->
   <section class="tab" id="tab-network" aria-label="Network" data-sec="devices">
     <div class="nseg" id="nt-sec" role="group" aria-label="Network sections">
       <button type="button" data-v="devices" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true" data-icon="wifi"></svg>Devices<i class="count" id="nt-n-devices"></i></button>

@@ -8,7 +8,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import reminders
+from jarvis import reminders
 from conftest import ask
 
 BASE = datetime(2026, 11, 22, 14, 10)          # Sunday 2:10 PM
@@ -117,7 +117,7 @@ def test_admin_cancel_timers_calls_timer_handler_directly(monkeypatch):
     ui = SimpleNamespace(cancel_timers=AsyncMock(return_value="2 timers cancelled."))
     hub = SimpleNamespace(ui=ui)
     monkeypatch.setitem(sys.modules, "server", hub)
-    import routes_admin
+    from routes import routes_admin
 
     monkeypatch.setattr(routes_admin, "S", hub)
     app = FastAPI()

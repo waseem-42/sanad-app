@@ -353,7 +353,10 @@ function connectWs() {
     else if (m.type === "media") { status.media = m.media; renderSessions(); }
     else if (m.type === "onair") { status.onair = { mic: m.mic || [], cam: m.cam || [] }; renderSessions(); }
     else if (m.type === "vars" || m.type === "button_states") onDeckLive(m);   /* live button values / states (03-buttons.js) */
-    else if (m.type === "pc") $("pcload").textContent = `CPU ${m.cpu}%` + (m.gpu != null ? ` · GPU ${m.gpu}% ${m.gpu_temp}°C` : "");
+    else if (m.type === "pc") {
+      $("pcload").textContent = `CPU ${m.cpu}%` + (m.gpu != null ? ` · GPU ${m.gpu}% ${m.gpu_temp}°C` : "");
+      if (typeof homeCpu === "function") homeCpu(m.cpu);    /* Home → Health's live CPU line (25-alive.js) */
+    }
   };
 }
 setInterval(() => { if (ws && ws.readyState === 1) ws.send("ping"); }, 25000);

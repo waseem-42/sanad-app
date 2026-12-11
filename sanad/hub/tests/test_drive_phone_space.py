@@ -2,8 +2,8 @@
 put it all the storage so I can put how much I would")."""
 import pytest
 
-import phonestore
-import routes_net
+from drive import phonestore
+from routes import routes_net
 import server as S
 
 

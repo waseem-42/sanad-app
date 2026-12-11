@@ -5,8 +5,8 @@ import time
 
 import pytest
 
-import brain
-import screen
+from jarvis import brain
+from jarvis import screen
 from conftest import FakeHub, ask
 
 

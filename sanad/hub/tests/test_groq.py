@@ -1,13 +1,12 @@
 """Groq as Jarvis's brain (2026-12-03): switching by voice, the per-model rate limit, and falling back without
 doing anything twice. Groq is faked here: conftest points groq.KEY_FILE at an empty temp folder."""
-from pathlib import Path
 
 import httpx
 import pytest
 
-import brain
-import groq
-from conftest import FakeHub, ask
+from jarvis import brain
+from jarvis import groq
+from conftest import HUB_CODE, FakeHub, ask, hub_file
 
 
 def _with_key(monkeypatch, tmp_path):
@@ -123,10 +122,10 @@ def test_key_never_in_the_status(monkeypatch, tmp_path):
     """/admin and the phone get only whether a key exists: the key is read in groq.py and only the brain's (brain*.py)
     request to api.groq.com sends it (as a header)."""
     _with_key(monkeypatch, tmp_path)
-    hub = Path(groq.__file__).parent
-    pages = "".join((hub / f).read_text(encoding="utf-8") for f in ("routes_admin.py", "routes_phone.py", "server.py"))
+    files = ["routes_admin.py", "routes_phone.py", "server.py", "loops.py"] + [f.name for f in HUB_CODE if f.name.startswith("ui_")]
+    pages = "".join(hub_file(f).read_text(encoding="utf-8") for f in files)          # UIHub's ui_*.py: split 2026-12-10
     assert "groq.key()" not in pages and "groq.headers()" not in pages
-    used = "".join(f.read_text(encoding="utf-8") for f in sorted(hub.glob("brain*.py")))   # split 2026-12-09
+    used = "".join(f.read_text(encoding="utf-8") for f in HUB_CODE if f.name.startswith("brain"))   # split 2026-12-09
     sends = [ln for ln in used.splitlines() if "groq.headers()" in ln]
     # the tool loop and the quiet one-shot (learning, 2026-12-05): both only on a request to api.groq.com
     assert "groq.key()" not in used and len(sends) == 2 and all("groq.URL" in ln for ln in sends)
@@ -168,8 +167,8 @@ async def test_learning_without_groq_key_uses_the_old_way(jarvis, monkeypatch):
 def test_groq_gets_every_tool_but_only_the_matching_ones_in_full():
     """2026-12-05: one Groq round was ~5.4k tokens (3.2k of them the tools) against a 7-8k a minute free plan."""
     import json
-    import brain
-    import skills
+    from jarvis import brain
+    from jarvis import skills
     b = brain.Brain(FakeHub())
     _, local = b.build_request("remind me at 5 to call mom")
     _, cloud = b.build_request("remind me at 5 to call mom", cloud=True)
@@ -186,7 +185,7 @@ def test_groq_gets_every_tool_but_only_the_matching_ones_in_full():
 
 
 def test_groq_how_to_keeps_the_info_tools():
-    import brain
+    from jarvis import brain
     b = brain.Brain(FakeHub())
     _, local = b.build_request("how do I use the soundboard")
     _, cloud = b.build_request("how do I use the soundboard", cloud=True)

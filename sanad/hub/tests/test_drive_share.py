@@ -1,8 +1,8 @@
 """The public share server: the plain-HTTP port once HTTPS is on (Let's Encrypt check, redirect), and unfinished uploads."""
 import asyncio
 
-import drive
-import tls_ip
+from drive import drive
+from drive import tls_ip
 
 
 def call(app, path, client, qs=b""):

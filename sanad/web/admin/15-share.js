@@ -65,7 +65,7 @@ function shRender() {
    thinking, asleep when voice is off or night mode is on; a Share event takes over for a moment, then it goes back. */
 let brandMoodT = 0, brandRest = "idle";
 function brandMood(m, ms) {
-  const cs = ["brand-cloud", "mchip-cloud"].map($).filter(Boolean);    /* the sidebar cloud + the top bar's Jarvis chip */
+  const cs = ["brand-cloud", "mchip-cloud", "hm-cloud"].map($).filter(Boolean);    /* the sidebar cloud + the top bar's Jarvis chip */
   if (!cs.length) return;
   cs.forEach((c) => c.setAttribute("class", "cloud m-" + m));
   clearTimeout(brandMoodT); brandMoodT = 0;
@@ -76,7 +76,7 @@ function brandVoice(st, night, mood) {
   const m = mood || (night ? "sleep" : ({ recording: "listen", dictating: "listen", call: "listen", thinking: "think", off: "sleep", loading: "sleep" }[st] || "idle"));
   if (m === brandRest) return;
   brandRest = m;
-  ["brand-cloud", "mchip-cloud"].forEach((id) => { const c = $(id); if (c && !brandMoodT) c.setAttribute("class", "cloud m-" + m); });
+  ["brand-cloud", "mchip-cloud", "hm-cloud"].forEach((id) => { const c = $(id); if (c && !brandMoodT) c.setAttribute("class", "cloud m-" + m); });
   const t = $("brand-cloud-t");
   if (t) t.textContent = "Sanad · Jarvis " + ((VOICE_LABEL[st] || st) + "").toLowerCase();
 }

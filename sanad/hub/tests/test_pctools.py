@@ -7,9 +7,9 @@ import time
 
 import pytest
 
-import actions
-import pcstats
-import pctools
+from pc import actions
+from pc import pcstats
+from pc import pctools
 from conftest import ask
 
 GB = 2**30
@@ -203,7 +203,7 @@ async def test_why_slow_is_instant(jarvis, said):
 
 
 async def test_jarvis_end_task_asks_first(monkeypatch):
-    import brain
+    from jarvis import brain
     from conftest import FakeHub
     fake_groups(monkeypatch, [{"name": "chrome", "pids": [7]}, {"name": "explorer", "protected": True}])
     killed = []

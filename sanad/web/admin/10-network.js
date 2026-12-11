@@ -462,7 +462,7 @@ $("pf-list").addEventListener("change", async (e) => {
   c.disabled = false; pfFinishAction();
 });
 
-/* ================================================================ blocked sites (router parental control, hub/sitefilter.py) */
+/* ================================================================ blocked sites (router parental control, hub/net/sitefilter.py) */
 let stForce = "";
 async function stApi(cmd, body) {
   const r = await netFetch("/api/admin/sites/" + cmd, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });

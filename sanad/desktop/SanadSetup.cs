@@ -3,8 +3,10 @@
 // What it does, in order (each step is written to the window and to %LOCALAPPDATA%\Sanad\setup.log):
 //  1. Stops a running Sanad from this install folder (the hub and the window).
 //  2. Unpacks the embedded payload.zip (the `sanad/` folder: hub, web pages, Windows app, Pocket APK) into
-//     %LOCALAPPDATA%\Programs\Sanad\sanad. The user's own files (settings, buttons, commands, ports) are never
-//     overwritten by an update; everything else is.
+//     %LOCALAPPDATA%\Programs\Sanad\sanad. The user's own files are never overwritten by an update: everything
+//     the hub keeps is in sanad\data (settings, buttons, keys, Drive...; since 2026-12-10; never in the payload, and
+//     an entry for it would be skipped) and an older install's sanad\settings.json, buttons.json, commands.json,
+//     ports.json are kept (the hub moves them into sanad\data on its next start); everything else is replaced.
 //  3. uv (Astral's Python manager): the one on PATH, else downloads uv.exe into ...\Sanad\tools.
 //  4. `uv sync --frozen --no-dev` in sanad\hub: Python 3.12 + every package (a few GB with the NVIDIA speech libraries).
 //  5. Jarvis's voices (Kokoro, Piper) into sanad\models, and Android platform-tools (adb) into
@@ -214,7 +216,8 @@ static class SanadSetup
 
         Step(6, "Unpacking Sanad");
         Directory.CreateDirectory(root);
-        bool firstInstall = !File.Exists(Path.Combine(App, "settings.json")) && !File.Exists(Path.Combine(App, "VERSION"));
+        bool firstInstall = !File.Exists(Path.Combine(App, "data", "settings.json"))
+                            && !File.Exists(Path.Combine(App, "settings.json")) && !File.Exists(Path.Combine(App, "VERSION"));
         // Silent updates preserve the installed startup choice.
         if (auto && !firstInstall)
             startWithWindows = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Sanad.lnk"));
@@ -224,7 +227,9 @@ static class SanadSetup
         string uv = FindUv();
 
         Step(20, "Installing Python 3.12 and Sanad's packages (the longest step: a few GB the first time)");
-        int code = Exec(uv, "sync --frozen --no-dev", Hub);
+        // --python 3.12: without it uv takes the newest Python on the PC (a laptop with Python 3.15 failed on
+        // pyvirtualcam, which has no cp315 wheel). 3.12 is what Sanad is tested on; uv downloads it if missing.
+        int code = Exec(uv, "sync --frozen --no-dev --python 3.12", Hub);
         if (code != 0) throw new Exception("uv sync failed (exit " + code + "). Check your internet connection and run Setup again.");
 
         if (downloadVoices)
@@ -397,6 +402,8 @@ static class SanadSetup
                     string rel = e.FullName.Replace('/', Path.DirectorySeparatorChar);
                     string target = Path.GetFullPath(Path.Combine(root, rel));
                     if (!target.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
+                    // sanad\data = the user's own state (config.DATA_DIR): an update never writes there
+                    if (target.StartsWith(Path.Combine(App, "data") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
                     if (e.FullName.EndsWith("/")) { Directory.CreateDirectory(target); continue; }
                     bool userFile = Path.GetDirectoryName(target).Equals(App, StringComparison.OrdinalIgnoreCase)
                                     && KeepFiles.Contains(Path.GetFileName(target), StringComparer.OrdinalIgnoreCase);

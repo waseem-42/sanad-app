@@ -1,7 +1,8 @@
 """Add Sanad hooks to every Claude Code profile and to Codex, next to existing hooks:
 status pings (async) + a blocking PermissionRequest hook so prompts can be answered on the phone (Claude only).
 
-Usage:  uv run --project hub python install_hooks.py [--remove]
+Usage:  uv run --project hub python install_hooks.py [--remove] [--agent claude|codex] [--only <profile>|codex]
+--only: one Claude profile ("default", "work") or "codex" (hub/aitools/aisync.py adds / removes one account at a time).
 Backups of each file go to sanad/backups/ before any change. Re-running is safe (idempotent).
 """
 import os
@@ -18,8 +19,10 @@ APPROVAL_MARK = "/api/hooks/permission"   # the blocking Allow / Deny hook (Clau
 APPROVAL_WAIT = 620          # seconds; the hub gives up first (approvals.timeout_seconds, max 600)
 
 TARGETS = {
-    "default": Path(os.environ.get("CLAUDE_CONFIG_DIR") or HOME / ".claude") / "settings.json",
-    **{p.name[8:]: p / "settings.json" for p in HOME.glob(".claude-*") if p.is_dir()},
+    # always ~/.claude, never CLAUDE_CONFIG_DIR: run from inside a profile's session (or a hub started from one) it
+    # pointed "default" at that profile, so ~/.claude got no hooks (2026-12-11)
+    "default": HOME / ".claude" / "settings.json",
+    **{p.name[8:]: p / "settings.json" for p in sorted(HOME.glob(".claude-*")) if p.is_dir()},
     "codex": Path(os.environ.get("CODEX_HOME") or HOME / ".codex") / "hooks.json",
 }
 
@@ -82,8 +85,18 @@ def update(src: str, path: Path, remove: bool) -> None:
     print(f"{'removed' if remove else 'installed'} {src}: {path}")
 
 
+def _arg(name: str) -> str | None:
+    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv[:-1] else None
+
+
 if __name__ == "__main__":
     remove = "--remove" in sys.argv
+    agent, only = _arg("--agent"), _arg("--only")
+    if only is not None and only not in TARGETS:
+        print(f"no such profile: {only}")
+        sys.exit(1)
     for src, path in TARGETS.items():
-        if "--agent" not in sys.argv or sys.argv[-1] == ("codex" if src == "codex" else "claude"):
+        if only is not None and src != only:
+            continue
+        if agent is None or agent == ("codex" if src == "codex" else "claude"):
             update(src, path, remove)

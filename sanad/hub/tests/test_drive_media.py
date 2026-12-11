@@ -9,9 +9,9 @@ import time
 import pytest
 from starlette.testclient import TestClient
 
-import drive
-import drive_media as media
-import phonestore
+from drive import drive
+from drive import drive_media as media
+from drive import phonestore
 
 HAS_FFMPEG = bool(media.FFMPEG)
 

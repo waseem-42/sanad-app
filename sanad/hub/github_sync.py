@@ -5,13 +5,16 @@ easily"). The project is the private repo waseem-42/sanad-app (git remote "origi
   anything leaves the PC a guard reads what would go: file names (keys, router login, signing key, EFS/IMEI backups,
   memory, root-tools...) and contents (API-token shapes, private-key blocks, and the exact values of this PC's own key
   files). Anything found = nothing is sent, and the reply names the file but never the secret.
+  Then the unit tests run (review step 2.4, 2026-12-10) when the outgoing commits touch code (`needs_tests`): a
+  failing test = nothing is sent, so a broken commit can't reach GitHub from /admin, Jarvis or the command line.
 - update() ("Get updates"): takes GitHub's newer commits (rebase, local changes kept aside and put back), then does
   what they need: a newer phone app is rebuilt (the phone then offers "Update now"), changed hub code restarts the hub,
   web pages need nothing (served no-cache). A Windows app change is only reported (Sanad.exe is running).
 - /admin -> PC -> System -> GitHub (routes_admin /api/admin/github*), Jarvis tool "github", and on the command line
   `sanad/dev.ps1 publish | update | github` (= `python github_sync.py upload|update|status`).
 
-Tests never run git or push: they replace _git / _run (conftest.no_real_pc, eval_jarvis.sandbox)."""
+Tests never run git, push or the test suite: they replace _git / _run / _run_tests (conftest.no_real_pc,
+eval_jarvis.sandbox)."""
 import logging
 import re
 import socket
@@ -20,8 +23,10 @@ import sys
 import json
 import threading
 import time
+from pathlib import Path
 
-from config import APP_DIR
+import secret_file
+from config import APP_DIR, DATA_DIR
 
 log = logging.getLogger("github")
 ROOT = APP_DIR.parent                      # the git repo (C:\Projects\Sanad)
@@ -31,7 +36,7 @@ _lock = threading.Lock()
 
 # never leaves the PC, whatever .gitignore says (a second line of defence)
 FORBIDDEN = re.compile(
-    r"((^|/)providers/|\.key$|\.dat$|\.p12$|\.jks$|\.keystore$|\.pem$|(^|/)signing/|password\.txt$|(^|/)\.env(\.|$)|"
+    r"((^|/)sanad/data/|(^|/)providers/|\.key$|\.dat$|\.p12$|\.jks$|\.keystore$|\.pem$|(^|/)signing/|password\.txt$|(^|/)\.env(\.|$)|"
     r"remote_devices\.json$|(^|/)sanad/memory\.json$|(^|/)sanad/brain_box/|tasks\.sqlite3$|(^|/)root-tools/|"
     r"(^|/)sanad/brain_backups/|memory_vectors\.json$|memory_learn\.json$|journal\.jsonl$|sanad-brain-\d+\.json$|"
     r"backup-efs|(^|/)(efs|cpefs|m9kefs)[^/]*$|imei)", re.I)
@@ -60,6 +65,41 @@ def _run(cmd: list[str], timeout: float = 600) -> tuple[int, str]:
     return p.returncode, (p.stdout + p.stderr).decode("utf-8", "replace").rstrip()
 
 
+# what the unit tests cover: an upload that touches one of these runs them first (docs alone don't)
+TESTED = ("sanad/hub/", "sanad/web/", "sanad/phone/")
+TESTS_TIMEOUT = 420
+
+
+def needs_tests(names: list[str]) -> bool:
+    return any(n.startswith(TESTED) or n.endswith(("pyproject.toml", "uv.lock")) for n in names)
+
+
+def _python() -> str:
+    """The hub's own Python, with a console (the hub runs as Sanad.exe = pythonw, which has none)."""
+    exe = Path(sys.executable)
+    console = exe.with_name("python.exe")
+    return str(console if console.exists() else exe)
+
+
+def _run_tests(timeout: float = TESTS_TIMEOUT) -> tuple[bool, str]:
+    """The unit tests (pytest in sanad/hub; they never act on the PC): (passed, a short summary). Replaced in tests."""
+    try:
+        p = subprocess.run([_python(), "-m", "pytest", "-q", "-x"], cwd=APP_DIR / "hub", capture_output=True,
+                           timeout=timeout, creationflags=CREATE_NO_WINDOW)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, f"the tests didn't finish ({type(e).__name__})"
+    return p.returncode == 0, summarize_tests((p.stdout + p.stderr).decode("utf-8", "replace"))
+
+
+def summarize_tests(out: str) -> str:
+    """pytest -q output -> "1 failed, 2074 passed (first: tests/test_x.py::test_y)"."""
+    lines = [ln.strip().strip("=").strip() for ln in out.splitlines() if ln.strip()]
+    last = next((ln for ln in reversed(lines) if re.search(r"\b(passed|failed|error|errors|no tests ran)\b", ln)),
+                lines[-1][:200] if lines else "no output")
+    first = re.search(r"^(?:FAILED|ERROR) (\S+)", out, re.M)
+    return last + (f" (first: {first.group(1)})" if first else "")
+
+
 def _out(*args: str, timeout: float = 60) -> str:
     code, out = _git(*args, timeout=timeout)
     return out if code == 0 else ""
@@ -68,18 +108,16 @@ def _out(*args: str, timeout: float = 60) -> str:
 def _local_secrets() -> list[str]:
     """The values of this PC's own key files (never logged or returned): a copy of one anywhere = stop."""
     vals = []
-    for path in (APP_DIR / "providers").glob("*"):
+    # the data folder (config.DATA_DIR, 2026-12-10) and the old place, for a copy that wasn't moved yet
+    for path in [*(DATA_DIR / "providers").glob("*"), *(APP_DIR / "providers").glob("*")]:
         try:
             value = json.loads(path.read_text(encoding="utf-8")).get("key")
             if value:
                 vals.append(value)
         except (ValueError, OSError):
             pass
-    for f in [*APP_DIR.glob("*.key"), APP_DIR / "android" / "signing" / "password.txt"]:
-        try:
-            text = f.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
+    for f in [*DATA_DIR.glob("*.key"), *APP_DIR.glob("*.key"), APP_DIR / "android" / "signing" / "password.txt"]:
+        text = secret_file.read(f)            # groq.key / gemini.key are encrypted (DPAPI): the guard needs the value
         vals += [ln.strip() for ln in text.splitlines() if len(ln.strip()) >= 8]
     return vals
 
@@ -195,6 +233,12 @@ def upload(save_changes: bool = True, message: str = "") -> dict:
         if problems:
             return {"ok": False, "text": "Nothing was uploaded: " + "; ".join(problems[:3]) + ". Ask Claude to take it "
                     "out of those commits.", "status": status(False)}
+        if needs_tests(names):
+            passed, summary = _run_tests()
+            log.info("github: tests before upload: %s", summary)
+            if not passed:
+                return {"ok": False, "text": f"Nothing was uploaded: the tests fail ({summary}). Fix them (or ask "
+                        "Claude), then upload again.", "status": status(False)}
         code, out = _git("push", "origin", f"{BRANCH}:{BRANCH}", timeout=180)
         if code:
             return {"ok": False, "text": "GitHub refused the upload: " + (out.splitlines() or [""])[-1][:200],

@@ -9,10 +9,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import brain
-import pocket_chat
+from jarvis import brain
+from jarvis import pocket_chat
 import server  # noqa: F401  (first: routes_chat imports it)
-import routes_chat
+from routes import routes_chat
 
 
 class Bionic:

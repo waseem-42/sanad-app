@@ -12,9 +12,9 @@ from unittest.mock import AsyncMock
 import pytest
 
 import server  # noqa: I001  (before routes_chat: they import each other)
-import pocket_chat
-import routes_chat
-from brain import Brain
+from jarvis import pocket_chat
+from routes import routes_chat
+from jarvis.brain import Brain
 
 WEB = Path(__file__).resolve().parents[2] / "web"
 BRAIN = NS(local_name=lambda: "Qwen")
@@ -124,7 +124,7 @@ def test_old_chats_delete_themselves_after_the_set_days(monkeypatch):
     assert asyncio.run(hub.old_chats(7)).startswith("Chats not used for 7 days will be deleted")
     assert server.settings["chats"]["delete_after_days"] == 7
     assert asyncio.run(hub.old_chats("soon")) == "Say a number of days, or never."
-    import routes_admin
+    from routes import routes_admin
     assert routes_admin._bad_settings({"chats": {"delete_after_days": -1}})
     assert routes_admin._bad_settings({"chats": {"delete_after_days": 30}}) is None
     assert 'id="v-chatdays"' in (WEB / "admin.html").read_text(encoding="utf-8")

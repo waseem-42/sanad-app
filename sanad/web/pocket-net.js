@@ -8,7 +8,7 @@
    - Ports: the outside address, open a port (games list, TCP / UDP / Both, another device, Windows Firewall), each
      rule's state in one sentence, Copy address / Test TCP / Allow in firewall / open-closed switch / Remove.
    Devices + Websites need the router login (the hub's one session: the password never leaves the PC, "Remember"
-   keeps it encrypted there). The same endpoints as /admin (hub/routes_net.py), so nothing new is open to the network.
+   keeps it encrypted there). The same endpoints as /admin (hub/routes/routes_net.py), so nothing new is open to the network.
    Plain ES2017 like pocket.js (the borrowed helpers come from window.SanadPocket); confirmations use the sheet. */
 (function () {
   var P = window.SanadPocket;

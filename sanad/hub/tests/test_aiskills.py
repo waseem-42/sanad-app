@@ -7,13 +7,13 @@ import urllib.parse
 import httpx
 import pytest
 
-import aiskills
+from aitools import aiskills
 import agent_bridge
-import brain
+from jarvis import brain
 import config
-import me
+from jarvis import me
 import server
-import routes_admin
+from routes import routes_admin  # noqa: F401 (import order: routes_admin before the tests patch it)
 from conftest import FakeHub
 
 
@@ -50,7 +50,7 @@ def link(path, target):
 def test_scan_groups_copies_and_content_changes():
     assert aiskills.install('design', 'claude:default')['ok']
     row = next(r for r in aiskills.scan() if r['id'] == 'design')
-    assert row.keys() == {'id', 'name', 'description', 'icon', 'where', 'project'}
+    assert row.keys() == {'id', 'name', 'description', 'category', 'own_category', 'icon', 'where', 'project'}
     assert row['icon'] == 'image' and len(row['where']) == 2
     assert all(r['same'] for r in row['where'])
     assert row['where'][0].keys() == {'root', 'label', 'agent', 'path', 'files', 'bytes', 'same'}

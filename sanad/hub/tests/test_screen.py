@@ -2,8 +2,8 @@
 conftest fakes screen.capture and Claude: no real screenshot, no real Claude call."""
 import pytest
 
-import brain
-import screen
+from jarvis import brain
+from jarvis import screen
 from conftest import FakeHub, ask
 
 MON = (0, 0, 2560, 1440)
@@ -89,7 +89,7 @@ async def test_codex_says_let_me_look_first(monkeypatch, tmp_path):
 
 
 async def test_look_when_claude_is_out(monkeypatch, tmp_path):
-    import claude_live
+    from jarvis import claude_live
     shot = tmp_path / "shot.jpg"
     shot.write_bytes(b"jpg")
     monkeypatch.setattr(screen, "capture", lambda region="full": (str(shot), "the whole screen", False))
@@ -163,7 +163,7 @@ async def test_local_reads_when_picked(monkeypatch, tmp_path):
 
 
 async def test_the_next_one_answers_when_the_pick_fails(monkeypatch, tmp_path):
-    import claude_live
+    from jarvis import claude_live
     # free first: the local model before Codex when Claude is out (93 % of the Claude week was used)
     out, order = await _look(monkeypatch, tmp_path, "claude", claude_live.LimitReached("x", 1_900_000_000),
                              "codex says", local="local says")
@@ -175,7 +175,7 @@ async def test_the_next_one_answers_when_the_pick_fails(monkeypatch, tmp_path):
 
 
 async def test_all_fail(monkeypatch, tmp_path):
-    import claude_live
+    from jarvis import claude_live
     out, order = await _look(monkeypatch, tmp_path, "claude", claude_live.LimitReached("x", 1_900_000_000), None)
     assert order == ["claude", "local", "codex"]
     assert out.startswith("Screen look failed: Claude's limit is used up") and "Local didn't answer" in out
@@ -255,7 +255,7 @@ async def test_local_answer_is_spoken_as_it_comes(monkeypatch, tmp_path):
       "The small arrows show they only launch the programs.", "Double-click one to open it."]),
 ])
 def test_split_for_speech(text, pieces):
-    import tts
+    from jarvis import tts
     assert tts.split_for_speech(text) == pieces
 
 

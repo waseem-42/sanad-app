@@ -81,7 +81,8 @@ def test_groq_key_is_checked_and_never_echoed(tmp_path, monkeypatch):
         setup_guide.save_groq_key("not a key")
     key = "gsk_" + "A1b2" * 10
     text = setup_guide.save_groq_key(key)
-    assert key_file.read_text(encoding="utf-8").strip() == key and key not in text
+    import secret_file                                  # saved encrypted for this Windows user (review step 2.7)
+    assert secret_file.read(key_file) == key and key.encode() not in key_file.read_bytes() and key not in text
 
 
 def test_actions_save_settings_and_never_touch_the_pc():

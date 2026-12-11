@@ -8,8 +8,8 @@ import urllib.parse
 
 import pytest
 
-import router as R
-import sitefilter as SF
+from net import router as R
+from net import sitefilter as SF
 
 TPL = "InternetGatewayDevice.X_HW_Security.ParentalCtrl.Templates"
 MAC = "InternetGatewayDevice.X_HW_Security.ParentalCtrl.MAC"
@@ -332,13 +332,16 @@ def client(fake, monkeypatch):
 
     async def event(kind, text):
         events.append((kind, text))
-    import phonestore                    # routes_net sets these from settings when imported; put them back after
+    from drive import phonestore                    # routes_net sets these from settings when imported; put them back after
     for k in ("QUOTA", "QUOTA_AUTO", "ENCRYPT_CARD"):
         monkeypatch.setattr(phonestore, k, getattr(phonestore, k))
     monkeypatch.setitem(sys.modules, "server", types.SimpleNamespace(ui=types.SimpleNamespace(event=event),
                                                                      settings={"drive": {}}))
-    monkeypatch.delitem(sys.modules, "routes_net", raising=False)
-    rn = importlib.import_module("routes_net")
+    import routes                                   # a fresh routes.routes_net on the stub; the real one comes back after
+    had = "routes_net" in vars(routes)
+    monkeypatch.delattr(routes, "routes_net", raising=False)
+    monkeypatch.delitem(sys.modules, "routes.routes_net", raising=False)
+    rn = importlib.import_module("routes.routes_net")
     monkeypatch.setattr(R.router, "logged_in", True)
     monkeypatch.setattr(R, "saved_user", lambda: "root")
     app = FastAPI()
@@ -346,7 +349,9 @@ def client(fake, monkeypatch):
     c = TestClient(app)
     c.events = events
     yield c
-    sys.modules.pop("routes_net", None)
+    sys.modules.pop("routes.routes_net", None)
+    if not had:
+        vars(routes).pop("routes_net", None)
 
 
 def test_routes_block_and_list(client, fake):

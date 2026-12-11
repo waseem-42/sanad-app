@@ -2,7 +2,7 @@
 /* Sanad Pocket → Jarvis (2026-12-08, user: "make in the app (S22) a panel so I can type for Jarvis in my phone with any
    model I want from my PC"; same evening: "make the UI like the one in Claude ... let me see my old chats, make it
    exactly like Claude in the phone, even the models, make it look good when I choose one"). Chats with Jarvis, kept on
-   the PC (hub/pocket_chat.py, API hub/routes_chat.py), laid out like the Claude app (in Sanad's colours):
+   the PC (hub/jarvis/pocket_chat.py, API hub/routes/routes_chat.py), laid out like the Claude app (in Sanad's colours):
    - top bar: ☰ the chat list (search, New chat, the chats by day; ⋯ = rename / delete), the chat's
      title (tap = rename / delete), New chat;
    - Jarvis's replies are plain text (Markdown) with Copy, Retry (the last one) and which model answered + how long;

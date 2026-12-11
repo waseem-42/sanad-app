@@ -1,27 +1,53 @@
 """Shared fixtures: a Brain whose tools, hub and app index are fakes, so tests never touch the PC, the phone,
 Bionic or Claude, and never write to the user's real memory / task / command files."""
 import asyncio
+import atexit
 import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
 
 HUB = Path(__file__).resolve().parent.parent
 os.environ["SANAD_TESTS"] = "1"     # server.py: no handler on the real logs/hub.log
+# tmp_path folders live in sanad/hub/.pytest-tmp/ (gitignored), not %TEMP%\pytest-of-<user>: a sandboxed run can't
+# write %TEMP% and every test errored before starting (review step 1.4). pytest reads this lazily and still makes
+# numbered pytest-N folders, so two runs at once don't clash (a fixed --basetemp would wipe the other run's files).
+os.environ.setdefault("PYTEST_DEBUG_TEMPROOT", str(HUB / ".pytest-tmp"))
+(HUB / ".pytest-tmp").mkdir(exist_ok=True)
+# the data folder (config.DATA_DIR: settings, buttons, keys, Drive...; review step 3.4b) is an empty temp folder for the
+# whole run, set before any hub module is imported: no test can read or write the real sanad/data or the old sanad/*
+# files (the old place is DATA_DIR's parent, here an empty temp folder too). Subprocesses inherit it.
+_DATA_ROOT = Path(tempfile.mkdtemp(prefix="data-", dir=HUB / ".pytest-tmp"))
+os.environ["SANAD_DATA_DIR"] = str(_DATA_ROOT / "sanad" / "data")
+(_DATA_ROOT / "sanad" / "data").mkdir(parents=True)
+atexit.register(shutil.rmtree, _DATA_ROOT, True)
 sys.path.insert(0, str(HUB))
+# the hub's code: the flat core (main.py, server.py, config.py...) + every package (jarvis/, phone/, drive/...; review
+# step 3.4a). Source-scanning tests use these, never HUB.glob("*.py") (that misses the packages).
+PACKAGES = sorted(p.parent.name for p in HUB.glob("*/__init__.py"))
+HUB_CODE = sorted(HUB.glob("*.py")) + sorted(p for pkg in PACKAGES for p in (HUB / pkg).glob("*.py"))
 
-import actions  # noqa: E402
-import assist  # noqa: E402
-import brain  # noqa: E402
-import groq  # noqa: E402
-import gemini_live  # noqa: E402
-import me  # noqa: E402
-import journal  # noqa: E402
-import tasklist  # noqa: E402
-import reminders  # noqa: E402
-import screen  # noqa: E402
-import remote_view  # noqa: E402
+
+def hub_file(name: str) -> Path:
+    """The hub's source file called `name` ("brain.py", "drive_routes.py"), wherever its package is."""
+    hits = [p for p in HUB_CODE if p.name == name]
+    assert len(hits) == 1, f"{name}: {hits or 'not found'}"
+    return hits[0]
+
+from pc import actions  # noqa: E402
+from jarvis import assist  # noqa: E402
+from jarvis import brain  # noqa: E402
+from jarvis import groq  # noqa: E402
+from jarvis import gemini_live  # noqa: E402
+from jarvis import me  # noqa: E402
+from jarvis import journal  # noqa: E402
+from jarvis import tasklist  # noqa: E402
+from jarvis import reminders  # noqa: E402
+from jarvis import screen  # noqa: E402
+from pc import remote_view  # noqa: E402
 
 # Apps "installed" on the fake PC (lower-case name -> (display name, path))
 APPS = {n.lower(): (n, f"C:/fake/{n}.lnk") for n in [
@@ -138,7 +164,7 @@ def no_real_pc(monkeypatch, tmp_path_factory):
         return "(test) local eyes answer"
     monkeypatch.setattr(brain.Brain, "_see_local", no_local_eyes)
 
-    async def no_local_text(self, prompt, speak=None):
+    async def no_local_text(self, prompt, speak=None, max_tokens=400, quiet=False):
         return "(test) local text answer"
     monkeypatch.setattr(brain.Brain, "_text_local", no_local_text)
     monkeypatch.setattr(brain.Brain, "warm_eyes", lambda self: None)     # never a real kept-open Claude in tests
@@ -149,7 +175,7 @@ def no_real_pc(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(me, "BACKUP_DIR", tmp_path_factory.mktemp("me_backups"))
     monkeypatch.setattr(me, "PROJECTS_DIR", tmp_path_factory.mktemp("projects"))
     monkeypatch.setattr(me, "_last_scan", {"ts": 0.0, "projects": [], "skills": []})
-    import aiskills
+    from aitools import aiskills
     skills_root = tmp_path_factory.mktemp('ai-skills')
     for name in ('design', 'graphify'):
         folder = skills_root / 'codex' / name
@@ -163,12 +189,12 @@ def no_real_pc(monkeypatch, tmp_path_factory):
              project=False, install=True)])
     monkeypatch.setattr(aiskills, '_cache', None)
     monkeypatch.setattr(journal, "FILE", tmp_path_factory.mktemp("journal") / "journal.jsonl")   # never the real diary
-    import share                       # the shelf lives in Drive's folder now: never the real share.json / folders
+    from drive import share                       # the shelf lives in Drive's folder now: never the real share.json / folders
     sh = tmp_path_factory.mktemp("share")
     monkeypatch.setattr(share, "SHARE_DIR", sh / "drive")
     monkeypatch.setattr(share, "OLD_SHARE_DIR", sh / "old")
     monkeypatch.setattr(share, "INDEX", sh / "share.json")
-    import pocket_chat                 # Sanad Pocket → Jarvis chat (2026-12-08): never the real thread or photos
+    from jarvis import pocket_chat                 # Sanad Pocket → Jarvis chat (2026-12-08): never the real thread or photos
     pc = tmp_path_factory.mktemp("pocket_chat")
     monkeypatch.setattr(pocket_chat, "FILE", pc / "pocket_chat.json")
     monkeypatch.setattr(pocket_chat, "DIR", pc / "chats")
@@ -195,7 +221,7 @@ def no_real_pc(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(remote_view, "_fails", [])
     # PC sound (pcaudio.py; the panel's "sound on the phone" and Sanad Remote's Sound button): never the real
     # loopback capture, never the real PC mute
-    import pcaudio
+    from phone import pcaudio
     monkeypatch.setattr(pcaudio.PCAudio, "_open", lambda self: (setattr(self, "_stream", "fake"),
                                                                  pressed.append(("audio", "open"))))
     monkeypatch.setattr(pcaudio.PCAudio, "_close", lambda self: (setattr(self, "_stream", None),
@@ -203,14 +229,15 @@ def no_real_pc(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(pcaudio, "_mute", lambda on: pressed.append(("mute", on)) and False)
     monkeypatch.setattr(pcaudio, "FLAG", tmp_path_factory.mktemp("pcaudio") / "pcaudio_muted.flag")
     # the phone's storage in Drives / "how much free space" (pcstats.phone_disks): never the real phone over adb
-    import pcstats
+    from pc import pcstats
     monkeypatch.setattr(pcstats, "phone_disks", lambda max_age=60: [])
     # GitHub (github_sync.py): never the real git (a test must not commit, pull or push the real repo) or a build
     import github_sync
     monkeypatch.setattr(github_sync, "_git", lambda *a, **k: (pressed.append(("git",) + a), (1, "git is off in tests"))[1])
     monkeypatch.setattr(github_sync, "_run", lambda cmd, **k: (pressed.append(("run", cmd[-1])), (1, "off in tests"))[1])
+    monkeypatch.setattr(github_sync, "_run_tests", lambda **k: (pressed.append(("tests",)), (True, "faked"))[1])
     # your GitHub account (github_account.py): never the real saved token, the env variable or api.github.com
-    import github_account
+    from jarvis import github_account
 
     def no_github(path, tok):
         raise github_account.GitHubError("GitHub is off in tests.")
@@ -220,10 +247,10 @@ def no_real_pc(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(github_account, "_state", {**github_account._state, "ok": False, "login": "", "repos": None,
                                                    "checked": 0.0, "error": ""})
     # Setup page (setup_guide.py) + updates (updates.py): no downloads, no installers, no Startup shortcut, no GitHub
-    import providers
-    import agent_registry
+    from jarvis import providers
+    from aitools import agent_registry
     monkeypatch.setattr(providers, "PROVIDER_DIR", tmp_path_factory.mktemp("private-providers"))
-    import models            # the AI models page's "Today" counts: never the real model_usage.json
+    from jarvis import models            # the AI models page's "Today" counts: never the real model_usage.json
     monkeypatch.setattr(models, "USAGE_FILE", tmp_path_factory.mktemp("model-usage") / "model_usage.json")
     monkeypatch.setattr(models, "_usage", None)
     monkeypatch.setattr(agent_registry, "_run", lambda cmd: pressed.append(("connect", cmd[-1])))
@@ -232,6 +259,10 @@ def no_real_pc(monkeypatch, tmp_path_factory):
     import updates
     monkeypatch.setattr(setup_guide, "_run", lambda cmd, **k: (pressed.append(("setup", cmd[-1])), 0)[1])
     monkeypatch.setattr(setup_guide, "_download", lambda url, target: pressed.append(("download", url)))
+    # Windows Firewall (net/firewall.py): never read or change the real rules, never a UAC prompt
+    from net import firewall
+    monkeypatch.setattr(firewall, "_ps", lambda script, **k: (pressed.append(("firewall", script[:40])), 0, "")[1:])
+    monkeypatch.setattr(firewall, "_cache", {"at": 0.0, "value": None})
     monkeypatch.setattr(updates, "_fetch", lambda: {"tag_name": "v0.0.0", "assets": []})
     monkeypatch.setattr(updates, "_download", lambda url, target: pressed.append(("download", url)))
     monkeypatch.setattr(updates, "_launch", lambda exe: pressed.append(("launch", str(exe))))

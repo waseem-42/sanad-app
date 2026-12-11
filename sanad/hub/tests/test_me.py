@@ -4,8 +4,8 @@ from pathlib import Path
 
 import httpx
 
-import actions
-import me
+from pc import actions
+from jarvis import me
 import server  # noqa: F401  (registers routes_admin)
 from conftest import FakeHub
 
@@ -165,7 +165,7 @@ def test_voice_quick_phrases():
 
 
 async def test_memory_tool():
-    import brain
+    from jarvis import brain
     brain_obj = brain.Brain(FakeHub())
     make_project("Qassa", {"README.md": "# Q\n\nA local video editor driven by Claude through MCP tools, quick.\n"})
     assert "Scanned: 1 projects" in await brain_obj.call_tool("memory", {"do": "scan"})

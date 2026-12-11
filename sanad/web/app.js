@@ -247,14 +247,29 @@
     $("shift").style.transform = "translate(" + x + "px," + y + "px)";
   }, SHIFT_EVERY_MS);
 
-  /* fullscreen needs a user gesture */
-  document.addEventListener("click", function goFull() {
+  /* fullscreen needs a user gesture: try on every tap while out of it, and re-arm on load / reconnect /
+     visibilitychange (after quick hub restarts the page once stayed windowed until a tap). Never spams:
+     one attempt per gesture, at most one per 400 ms. */
+  var fullTried = 0;
+  function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function goFull() {
+    if (isFull()) return;
+    var now = Date.now();
+    if (now - fullTried < 400) return;
+    fullTried = now;
     var d = document.documentElement;
     var fn = d.requestFullscreen || d.webkitRequestFullscreen;
-    if (fn && !(document.fullscreenElement || document.webkitFullscreenElement)) {
-      try { var p = fn.call(d); if (p && p.catch) p.catch(function () {}); } catch (e) {}
-    }
-  });
+    if (!fn) return;
+    try { var p = fn.call(d); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+  }
+  document.addEventListener("click", goFull);
+  document.addEventListener("touchstart", goFull, { passive: true });
+  document.addEventListener("fullscreenchange", function () { if (!isFull()) fullTried = 0; });
+  document.addEventListener("webkitfullscreenchange", function () { if (!isFull()) fullTried = 0; });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { fullTried = 0; goFull(); } });
+  window.addEventListener("pageshow", function () { fullTried = 0; goFull(); });
+  window.sanadTryFullscreen = function () { fullTried = 0; goFull(); };   /* try right away when the browser allows */
+  goFull();
   /* in fullscreen, "landscape" = sensorLandscape: either side up, flips with the phone (auto-rotate is on,
      kiosk.py; outside fullscreen the page turns to portrait too) */
   function lockLandscape() {
@@ -1425,7 +1440,7 @@
   $("ln-keep").addEventListener("click", function () { decideLearned("keep"); });
   $("ln-skip").addEventListener("click", function () { decideLearned("skip"); });
 
-  /* Claude usage (5-hour / weekly) per profile */
+  /* AI usage (5-hour / weekly) per account: Claude Code profiles, Codex (hub/aitools/quota.py, Check for AI) */
   function untilText(ms) {
     if (!ms) return "";
     var m = Math.max(0, Math.round((ms - pcNow()) / 60000));
@@ -1438,7 +1453,7 @@
     var html = "";
     quotaData.forEach(function (p) {
       if (!p.limits || !p.limits.length) {
-        html += '<div class="q err"><span class="qn">' + esc(p.profile) + '</span><span class="qe">' + esc(p.error || "") + "</span></div>";
+        html += '<div class="q err' + (p.error ? "" : " note") + '"><span class="qn">' + esc(p.profile) + '</span><span class="qe">' + esc(p.error || p.note || "") + "</span></div>";
         return;
       }
       html += '<div class="q"><span class="qn">' + esc(p.profile) + "</span>";
@@ -1751,6 +1766,7 @@
     ws = sock;
     clearTimeout(openTimer);
     openTimer = setTimeout(function () { if (!linkUp) linkDown(sock); }, 8000);
+    sock.onopen = function () { if (ws === sock && window.sanadTryFullscreen) window.sanadTryFullscreen(); };
     sock.onmessage = function (e) {
       if (ws === sock) onUiMessage(e.data);
     };

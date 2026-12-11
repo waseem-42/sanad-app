@@ -17,16 +17,17 @@ import httpx
 import numpy as np
 import pytest
 
-import brain
-import night
-import phrases
-import voice
-from conftest import FakeHub
+from jarvis import brain
+from phone import night
+from jarvis import phrases
+from jarvis import voice
+from conftest import FakeHub, hub_file
 
 HUB = Path(__file__).resolve().parent.parent
 FILES = ["brain.py", "brain_words.py", "brain_reply.py", "brain_tools.py", "brain_local.py", "brain_screen.py",
          "brain_quick.py", "phrases.py", "prayer.py", "night.py", "soundboard.py", "tts.py", "voice.py", "learn.py",
-         "sitefilter.py", "main.py", "drive.py"]
+         "sitefilter.py", "main.py", "drive.py", "drive_pin.py", "drive_links.py", "drive_requests.py",
+         "drive_trash.py", "drive_photos.py", "drive_routes.py", "drive_server.py", "drive_phone.py"]
 ARABIC = re.compile(r"[؀-ۿ]")
 NOT_NAJDI = re.compile(r"\b(?:لسا|شو|بدي|هلق|[اإ]زاي|عايز)\b")
 DIACRITICS = re.compile(r"[\u064b-\u065f\u0670]")
@@ -62,14 +63,14 @@ def _user_facing(path: Path) -> list[tuple[int, str]]:
 
 @pytest.mark.parametrize("name", FILES)
 def test_user_facing_arabic_is_najdi(name):
-    bad = [(line, text) for line, text in _user_facing(HUB / name)
+    bad = [(line, text) for line, text in _user_facing(hub_file(name))
            if NOT_NAJDI.search(DIACRITICS.sub("", text))]
     assert not bad, f"{name}: not Saudi/Najdi wording: {bad}"
 
 
 def test_the_scan_sees_the_drive_pages():
     """The scanner really finds the public Drive page's Arabic (so the test above isn't empty by mistake)."""
-    texts = " ".join(t for _, t in _user_facing(HUB / "drive.py"))
+    texts = " ".join(t for _, t in _user_facing(hub_file("drive_routes.py")))
     assert "رقم سري" in texts and "الحين" in texts
 
 
@@ -289,6 +290,21 @@ async def test_spoken_bye(speech, unsure, expected):
     assert said == [expected]
 
 
+@pytest.mark.parametrize("speech,unsure", [(True, False), (False, True)])
+async def test_no_clear_speech_makes_the_words_a_guess(speech, unsure):
+    """hub.log 2026-12-05..09: every transcript after "no clear speech after wake word" (14 of 14) was noise
+    ("Thank you.", "And the 500 you can.") that the model answered out loud. The brain gets them as unsure."""
+    v, said, _ = _voice("And the 500 you can.")
+    v._turn_speech = speech
+    seen = []
+
+    async def on_text(text):
+        seen.append((text, v.unsure))
+    v.on_text = on_text
+    await v._process(np.zeros(1600, dtype=np.float32))
+    assert seen == [("And the 500 you can.", unsure)] and v.unsure is False
+
+
 async def test_voice_recovers_from_transcription_error():
     v, said, states = _voice("")
 
@@ -312,7 +328,7 @@ async def test_voice_survives_a_failing_hub():
 
 def test_text_booleans_become_real_bools():
     """A small model writes {"on": "false"}: it must mean off, not True (and not a refusal)."""
-    import brain
+    from jarvis import brain
     assert brain.numbers_from_text("webcam_mode", {"on": "false"}) == {"on": False}
     assert brain.numbers_from_text("webcam_mode", {"on": " TRUE "}) == {"on": True}
     assert brain.numbers_from_text("webcam_mode", {"on": "maybe"}) == {"on": "maybe"}

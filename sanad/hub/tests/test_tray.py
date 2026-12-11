@@ -1,5 +1,5 @@
 """tray.desktop_args: the tray opens any /admin section in the Sanad window with --page=<section>."""
-import tray
+from pc import tray
 
 
 def test_sections_become_page_arguments():
@@ -47,6 +47,6 @@ def test_look_colours_status_lines():
 
 
 def test_dark_menu_uses_the_app_colours():
-    import traymenu
+    from pc import traymenu
     assert traymenu.PALETTE["bg"] == "#0e0f12" and traymenu.PALETTE["accent"] == "#4c9aff"
     assert traymenu._hex("#4c9aff") == 0xff9a4c

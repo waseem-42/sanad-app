@@ -2,7 +2,7 @@
 copying it took a screenshot). conftest fakes the clipboard and the local model."""
 import pytest
 
-import assist
+from jarvis import assist
 from conftest import ask
 from test_skills import real_brain  # noqa: F401  (fixture)
 

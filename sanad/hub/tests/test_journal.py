@@ -3,8 +3,8 @@ import json
 import time
 from datetime import datetime, timedelta
 
-import brain
-import journal
+from jarvis import brain
+from jarvis import journal
 from conftest import FakeHub
 
 
@@ -75,7 +75,7 @@ async def test_jarvis_keeps_the_diary_and_answers_from_it(tmp_path, monkeypatch)
 
 async def test_admin_diary():
     import server  # noqa: F401  (first: routes_admin is imported by server)
-    import routes_admin
+    from routes import routes_admin
     _put("How do I reset my router?", "Hold reset for 10 s.", time.time() - 5)
     _put("What's 2+2?", "4.", time.time())
     r = await routes_admin.admin_brain_journal("")

@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-import tray
+from pc import tray
 
 CS = (Path(__file__).resolve().parents[2] / "desktop" / "SanadDesktop.cs").read_text(encoding="utf-8")
 

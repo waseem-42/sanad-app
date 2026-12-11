@@ -4,7 +4,7 @@ Run: cd sanad/hub && uv run pytest
 """
 import pytest
 
-import brain
+from jarvis import brain
 from conftest import ask
 
 NOT_UNDERSTOOD = brain.NOT_UNDERSTOOD
@@ -66,7 +66,33 @@ TOOLS = [
     ("tell me when claude is done", "tell_when_ai_done", {}),
     ("What does the cloud logo in the Jarvis bar do?", "sanad_help", {}),
     ("What does the Windows tray icon show during dictation?", "sanad_help", {}),
+    # hub.log 2026-12-05..08: "Explain" heard as "Explore" / "Explained", "clipboard" as "club board": the model
+    # answered from an old clipboard read instead of reading it again
+    ("Explore the thing in my clipboard.", "read_clipboard", {}),
+    ("Explore to me the thing in the clipboard.", "read_clipboard", {}),
+    ("Explore the first thing in my club board.", "read_clipboard", {}),
+    ("Explained the stuff in my clipboard, the first one.", "read_clipboard", {}),
+    ("Explore the thing I copy.", "read_clipboard", {}),
+    ("Explain my club board.", "read_clipboard", {}),
+    ("Tick a clipboard.", "read_clipboard", {}),
+    ("I copy a huge pack of texts in your clipboard.", "read_clipboard", {}),
+    ("Explore this word in my screen.", "look_at_screen", {}),
+    ("Bows.", "media", {"key": "play_pause"}),             # 2026-12-09, a video playing
 ]
+
+
+@pytest.mark.parametrize("said,fixed", [
+    ("Explained ITL for me.", "Explain ITL for me."),
+    ("Explore the city of Paris.", "Explore the city of Paris."),     # no clipboard / screen: a real "explore"
+    ("Copy hello to my club board.", "Copy hello to my clipboard."),
+])
+def test_explain_and_clipboard_misheard(said, fixed):
+    assert brain.fix_heard(said) == fixed
+
+
+async def test_copy_to_clipboard_is_not_a_read(jarvis):
+    reply, tools, hub = await ask(jarvis, "I copied it to the clipboard for you.")
+    assert "read_clipboard" not in tools
 
 
 @pytest.mark.parametrize("said,tool,args", TOOLS)
@@ -381,7 +407,7 @@ async def test_other_stops_are_not_shut_up(jarvis, said):
     assert "stop_speaking" not in hub, (said, reply, hub)
 
 
-@pytest.mark.parametrize("said", ["Sup.", "Stop.", "Stop it.", "Okay, stop.", "Enough.", "خلاص"])
+@pytest.mark.parametrize("said", ["Sup.", "Sob.", "Stop.", "Stop it.", "Okay, stop.", "Enough.", "خلاص"])
 async def test_stop_right_after_a_barge_in_hushes(jarvis, said):
     """hub.log 2026-11-26 16:47: "Jarvis" cut him off, then "stop" was heard as "Sup." and the AI said "Sup!"."""
     import time

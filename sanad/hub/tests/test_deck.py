@@ -8,8 +8,8 @@ import types
 
 import pytest
 
-import actions
-import deck
+from pc import actions
+from pc import deck
 
 ALLOWED = sorted([*actions.ACTIONS, "webcam_mode", "dictation", "phone_audio", "soundboard", "play_sound", "stop_sounds"])
 
@@ -179,7 +179,7 @@ def phone(tmp_path, monkeypatch):
         stub = types.ModuleType("server")
         stub.IS_TEST_STUB = True
         monkeypatch.setitem(sys.modules, "server", stub)
-    import routes_phone
+    from routes import routes_phone
     monkeypatch.setattr(routes_phone, "S", stub)
     monkeypatch.setattr(stub, "settings", {}, raising=False)            # Setup's "Try a button" latch
     monkeypatch.setattr(stub, "save_settings", lambda s: None, raising=False)
@@ -267,3 +267,24 @@ async def test_get_buttons_view(phone):
 async def test_unknown_button(phone):
     r = await phone.press_button("nope")
     assert r.status_code == 404
+
+
+# ---------------------------------------------------------------- buttons.json is read again only when it changed
+def test_buttons_file_read_only_when_changed(tmp_path, monkeypatch):
+    import os
+    from routes import routes_phone
+    f = tmp_path / "buttons.json"
+    f.write_text('[{"id": "a", "label": "A"}]', encoding="utf-8")
+    monkeypatch.setattr(routes_phone, "BUTTONS_FILE", f)
+    monkeypatch.setattr(routes_phone, "_buttons_cache", None)
+    reads = []
+    real = type(f).read_text
+    monkeypatch.setattr(type(f), "read_text", lambda self, *a, **k: (reads.append(self.name), real(self, *a, **k))[1])
+    first = routes_phone.load_buttons()
+    first[0]["label"] = "changed by a caller"            # a copy: the cache isn't touched
+    assert routes_phone.load_buttons()[0]["label"] == "A"
+    assert reads == ["buttons.json"]
+    f.write_text('[{"id": "a", "label": "B"}]', encoding="utf-8")
+    os.utime(f, ns=(1, 2_000_000_000))                    # a new mtime even on a coarse clock
+    assert routes_phone.load_buttons()[0]["label"] == "B"
+    assert len(reads) == 2

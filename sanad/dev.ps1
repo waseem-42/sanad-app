@@ -12,12 +12,13 @@
 #   build-phone   Sanad Pocket: android\build\Sanad-Pocket.apk (extra args go to android\build.ps1)
 #   build         both builds
 #   graph         refresh the code graph ("the brain"): graphify update . at the repo root
-#   check         tests + both builds (stops at the first failure)
+#   lint          ruff with the project's bug-finding rules (hub\pyproject.toml [tool.ruff]); extra args go to it
+#   check         lint + tests + both builds (stops at the first failure)
 #   tokens        Claude Code usage for this project: which sessions, files and tools cost the most
 #                 (hub\token_report.py). Extra args go to it:  dev.ps1 tokens --days 7
 #   github        is this PC in sync with GitHub (the private repo)?
-#   publish       tests, then upload to GitHub: saves edited files as a commit, checks that no key, password or
-#                 backup goes, pushes (hub\github_sync.py; /admin -> PC -> System -> GitHub does the same)
+#   publish       upload to GitHub: saves edited files as a commit, checks that no key, password or backup goes,
+#                 runs the tests when code changed, pushes (hub\github_sync.py; /admin -> PC -> System -> GitHub)
 #   update        get GitHub's newer version (rebuilds the phone app if it changed; restart the hub after)
 #   public        the PUBLIC copy (waseem-42/sanad-app): tests, the Windows app build, then hub\public_repo.py
 #                 publish (it uses the last Sanad Pocket build: run build-phone first for a new APK).
@@ -84,6 +85,10 @@ function Invoke-Test([string[]]$Extra) {
     return (Invoke-Python (@('-m', 'pytest', '-q') + $Extra))
 }
 
+function Invoke-Lint([string[]]$Extra) {
+    return (Invoke-Python (@('-m', 'ruff', 'check', '.') + $Extra))
+}
+
 function Invoke-Eval([string[]]$Extra) {
     return (Invoke-Python (@('eval_jarvis.py', '--repeat', '3') + $Extra))
 }
@@ -129,9 +134,10 @@ switch ($Command.ToLowerInvariant()) {
     'build'       { $code = Invoke-Steps @({ Invoke-BuildPc }, { Invoke-BuildPhone @() }) }
     'graph'       { $code = Invoke-Graph }
     'tokens'      { $code = Invoke-Python (@('token_report.py') + $Rest) }
-    'check'       { $code = Invoke-Steps @({ Invoke-Test $Rest }, { Invoke-BuildPc }, { Invoke-BuildPhone @() }) }
+    'lint'        { $code = Invoke-Lint $Rest }
+    'check'       { $code = Invoke-Steps @({ Invoke-Lint @() }, { Invoke-Test $Rest }, { Invoke-BuildPc }, { Invoke-BuildPhone @() }) }
     'github'      { $code = Invoke-Python @('github_sync.py', 'status') }
-    'publish'     { $code = Invoke-Steps @({ Invoke-Test @() }, { Invoke-Python @('github_sync.py', 'upload') }) }
+    'publish'     { $code = Invoke-Python @('github_sync.py', 'upload') }      # it runs the tests itself (step 2.4)
     'update'      { $code = Invoke-Python @('github_sync.py', 'update') }
     'public'      { $code = Invoke-Steps @({ Invoke-Test @() }, { Invoke-BuildPc }, { Invoke-Python (@('public_repo.py', 'publish') + $Rest) }) }
     default {

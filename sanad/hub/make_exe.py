@@ -142,7 +142,7 @@ def _resources(k, exe: Path, rtype: int) -> list[tuple[object, int]]:
         k.EnumResourceNamesW(mod, rtype, name_proc(on_name), None)
         for name in names:
             ref = name if isinstance(name, int) else ctypes.c_wchar_p(name)
-            k.EnumResourceLanguagesW(mod, rtype, ref, lang_proc(lambda m, t, n, lang, p: found.append((name, lang)) or True), None)
+            k.EnumResourceLanguagesW(mod, rtype, ref, lang_proc(lambda m, t, n, lang, p: found.append((name, lang)) or True), None)  # noqa: B023 (the callback runs right here)
     finally:
         k.FreeLibrary(mod)
     return found

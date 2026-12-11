@@ -5,8 +5,8 @@ import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-import aialerts
-import routes_share
+from aitools import aialerts
+from routes import routes_share
 
 
 @pytest.fixture(autouse=True)
@@ -15,6 +15,7 @@ def fresh(monkeypatch):
     monkeypatch.setattr(aialerts, "_open", {})
     monkeypatch.setattr(aialerts, "_seq", 0)
     monkeypatch.setattr(aialerts, "_event", None)
+    monkeypatch.setattr(aialerts, "_last_poll", 0.0)   # else an earlier poll makes "no phone" wait the full 30 s
     monkeypatch.setattr(aialerts, "_get_settings", lambda: {"approvals": {}})
 
 
@@ -85,7 +86,7 @@ async def test_jarvis_turns_it_on_and_off(jarvis_real):
 
 @pytest.fixture
 def jarvis_real(tmp_path, monkeypatch):
-    import brain
+    from jarvis import brain
     from conftest import FakeHub
     return brain.Brain(FakeHub())
 
@@ -122,13 +123,13 @@ class _Req:
 def hook(monkeypatch, tmp_path):
     import sys
     import types
-    import approvals
+    from aitools import approvals
     stub = sys.modules.get("server")
     if stub is None or not getattr(stub, "IS_TEST_STUB", False):
         stub = types.ModuleType("server")
         stub.IS_TEST_STUB = True
         monkeypatch.setitem(sys.modules, "server", stub)
-    import routes_phone
+    from routes import routes_phone
     monkeypatch.setattr(routes_phone, "S", stub)
     stub.settings = {"approvals": {"enabled": True, "rules": False, "timeout_seconds": 30}}
     stub.ui = _UI()

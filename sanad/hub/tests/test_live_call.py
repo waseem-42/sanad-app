@@ -1,15 +1,16 @@
 """A live call with Gemini (gemini_live.LiveCall, 2026-12-08): "Hey Jarvis, live" -> the mic goes straight to Gemini,
 no wake word, until bye. Nothing here talks to Google: the session is fake (conftest also hides the real key)."""
 import asyncio
+import time
 from types import SimpleNamespace as NS
 
 import numpy as np
 import pytest
 
-import brain
-import gemini_live
-import skills
-import voice as voice_mod
+from jarvis import brain
+from jarvis import gemini_live
+from jarvis import skills
+from jarvis import voice as voice_mod
 from conftest import ask
 
 
@@ -68,10 +69,14 @@ class Session:
         self.wait_tools = wait_tools
         self.audio: list[bytes] = []
         self.tool_responses: list = []
+        self.frames: list = []
         self.more = asyncio.Event()
 
-    async def send_realtime_input(self, audio=None, **kw):
-        self.audio.append(audio.data)
+    async def send_realtime_input(self, audio=None, video=None, **kw):
+        if video is not None:
+            self.frames.append(video)
+        else:
+            self.audio.append(audio.data)
 
     async def send_tool_response(self, **kw):
         self.tool_responses.append(kw)
@@ -116,7 +121,7 @@ class Brain:
     def __init__(self):
         self.calls = []
 
-    def system(self, cloud=False):
+    def system(self, cloud=False, think=None):
         return "You are Jarvis, think with Gemma running locally."
 
     def state_line(self):
@@ -172,6 +177,19 @@ async def test_a_call_streams_the_mic_answers_runs_tools_and_ends_on_bye(monkeyp
     assert hub.turns == [("Open Chrome.", "Done, Chrome is open."), ("Okay, bye.", "Bye!")]
     assert hub.played[0][0] == b"\x01\x00" * 24000
     assert hub.ended == ["you said bye"] and not call.active
+
+
+async def test_a_tool_turn_without_words_is_saved_with_the_next_turn(monkeypatch):
+    fc = NS(id="1", name="open_app", args={"name": "chrome"})
+    s = Session([
+        [_msg(heard="Open Chrome."), _msg(tool=[fc]), _msg(done=True)],               # tool call: no reply yet
+        [_msg(audio=b"\x01\x00" * 100, said="Chrome is open."), _msg(done=True)],
+        [_msg(heard="Okay, bye."), _msg(done=True)],                                  # no reply, then the call ends
+    ])
+    call, hub, b, _ = _call(monkeypatch, s)
+    await call.start()
+    await _until(lambda: hub.ended)
+    assert hub.turns == [("Open Chrome.", "Chrome is open."), ("Okay, bye.", "")]
 
 
 async def test_gemini_hangs_up_with_the_live_call_tool(monkeypatch):
@@ -346,7 +364,7 @@ def _said(text):
 async def test_end_hangs_up_at_once_even_while_a_slow_tool_runs(monkeypatch):
     monkeypatch.setattr(gemini_live, "HANGUP_WAIT_S", 0.01)
     monkeypatch.setattr(gemini_live, "PAUSE_S", -1)          # the fake says it all at once: every piece is a new sentence
-    fc = NS(id="1", name="look_at_screen", args={"question": "what game"})
+    fc = NS(id="1", name="ask_agent", args={"prompt": "what game", "agent": "claude"})
     s = Session([[_msg(heard="What game am I playing?"), _msg(tool=[fc]), _msg(heard="end.")]], wait_tools=False)
     call, hub, b, _ = _call(monkeypatch, s)
     slow = asyncio.Event()
@@ -376,3 +394,83 @@ async def test_end_inside_a_longer_sentence_does_not_hang_up(monkeypatch):
     await asyncio.sleep(0.05)
     assert call.active and hub.turns == [("End of the movie was sad.", "It was.")]
     await call.stop()
+
+
+# ------------------------------------------------------------------ 2026-12-10: she sees the screen, helps me study
+async def _wait(cond, s=5.0):
+    """Like _until, by the clock: a real JPEG is made in a thread (asyncio.sleep(0.01) returns at once on Windows)."""
+    end = time.monotonic() + s
+    while not cond():
+        if time.monotonic() > end:
+            raise AssertionError("timed out")
+        await asyncio.sleep(0.02)
+
+
+@pytest.mark.parametrize("said, on", [("Share my screen.", True), ("Hey Jarvis, share my screen with Gemini.", True),
+                                      ("Watch my screen.", True), ("Can you watch my screen and help me study?", True),
+                                      ("Stop sharing.", False),
+                                      ("Stop sharing my screen.", False)])
+async def test_share_screen_words(jarvis, said, on):
+    _, tools, _ = await ask(jarvis, said)
+    assert tools == ["share_screen"] and jarvis.tools[-1][1] == {"on": on}
+
+
+def test_share_screen_is_a_skill_with_a_manual_entry():
+    assert "share_screen" in {s.name for s in skills.SKILLS}
+    assert any(k["topic"] == "screen sharing" for k in skills.KNOWLEDGE)
+
+
+async def test_a_look_in_a_call_is_one_frame_gemini_sees_itself(monkeypatch):
+    """In a call, look_at_screen gives Gemini ONE screenshot to read itself (no Claude round trip of ~40 s)."""
+    fc = NS(id="1", name="look_at_screen", args={"question": "what is this", "region": "top"})
+    s = Session([[_msg(heard="What's on my screen?"), _msg(tool=[fc]), _msg(said="A math page."), _msg(done=True)],
+                 [_msg(heard="Bye."), _msg(said="Bye."), _msg(done=True)]])
+    call, hub, b, _ = _call(monkeypatch, s)
+    looks = []
+
+    async def screen_look(active):
+        looks.append(active)
+    hub.screen_look = screen_look
+    await call.start()
+    await _wait(lambda: hub.ended)
+    answer = s.tool_responses[0]["function_responses"][0]
+    pic = answer.parts[0].inline_data                         # the picture rides in the tool answer (read right live)
+    assert pic.mime_type == "image/jpeg" and pic.data[:2] == bytes([0xFF, 0xD8]) and "attached" in answer.response["result"]
+    assert b.calls == [] and not s.frames and looks == [True, False]
+
+
+async def test_sharing_sends_frames_until_stopped_and_ends_with_the_call(monkeypatch):
+    monkeypatch.setattr(gemini_live, "SHARE_EVERY_S", 0.01)
+    monkeypatch.setattr(gemini_live, "SHARE_KEEP_S", 0.0)       # a still screen is re-sent every time here
+    s = Session([])                                             # an open line: the user is quiet, reading
+    call, hub, _, _ = _call(monkeypatch, s)
+    looks = []
+
+    async def screen_look(active):
+        looks.append(active)
+    hub.screen_look = screen_look
+    assert "live call" in await call.share(True)                 # not in a call: nothing is shared
+    await call.start()
+    assert (await call.share(True)).startswith("Sharing") and call.sharing
+    await _wait(lambda: len(s.frames) >= 3)
+    assert "already" in await call.share(True)
+    await call.stop("hung up")
+    n = len(s.frames)
+    await asyncio.sleep(0.05)
+    assert not call.sharing and len(s.frames) == n and looks == [True, False]
+
+
+async def test_a_still_screen_is_not_sent_again_every_second(monkeypatch):
+    monkeypatch.setattr(gemini_live, "SHARE_EVERY_S", 0.01)
+    s = Session([])
+    call, hub, _, _ = _call(monkeypatch, s)
+    await call.start()
+    await call.share(True)
+    await asyncio.sleep(0.1)
+    assert len(s.frames) == 1                                    # the same picture: sent once (SHARE_KEEP_S later again)
+    await call.stop("hung up")
+
+
+async def test_sharing_keeps_a_quiet_call_open_longer(monkeypatch):
+    assert gemini_live.SHARE_IDLE_S > gemini_live.CALL_IDLE_S
+    assert "STUDYING" in gemini_live.CALL_STYLE and "share_screen" in gemini_live.CALL_STYLE

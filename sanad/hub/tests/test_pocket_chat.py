@@ -14,11 +14,11 @@ import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-import groq
-import pocket_chat
+from jarvis import groq
+from jarvis import pocket_chat
 import server  # noqa: F401  (first: routes_chat imports it)
-import routes_chat
-import skills
+from routes import routes_chat
+from jarvis import skills
 
 WEB = Path(__file__).resolve().parents[2] / "web"
 JPEG = b"\xff\xd8\xff\xe0" + b"0" * 64
@@ -342,7 +342,7 @@ def test_claude_refuses_pc_tools_when_actions_are_off():
 
 
 def test_models_list_every_kind(monkeypatch, groq_ready):
-    import providers
+    from jarvis import providers
 
     class Resp:
         def json(self):

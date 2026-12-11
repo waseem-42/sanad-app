@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 import brand
-import drive
+from drive import drive
 
 WEB = Path(__file__).resolve().parents[2] / "web"
 
@@ -54,7 +54,7 @@ def test_theme_fonts_are_served_by_drive_too():
     css = (WEB / "theme.css").read_text(encoding="utf-8")
     fonts = set(re.findall(r"url\(/(fonts/[\w.-]+\.woff2)\)", css))
     assert len(fonts) >= 6
-    src = Path(drive.__file__).read_text(encoding="utf-8")
+    src = (Path(drive.__file__).parent / "drive_routes.py").read_text(encoding="utf-8")
     for f in fonts:
         assert (WEB / f).is_file(), f
-        assert f'"{f}"' in src, f"add {f} to drive.py theme_files"
+        assert f'"{f}"' in src, f"add {f} to drive.py theme_files (drive_routes.py)"

@@ -4,9 +4,9 @@ from pathlib import Path
 
 import httpx
 
-import aiskills
-import brain
-import me
+from aitools import aiskills
+from jarvis import brain
+from jarvis import me
 import server
 from conftest import FakeHub
 
@@ -149,7 +149,8 @@ async def test_admin_endpoints():
     assert got['ok'] and (claude() / 'design').is_dir()
     got = (await request('/api/admin/skill-library', 'POST', json={'do': 'sync'})).json()
     assert got['ok'] and 'already up to date' in got['text']
-    got = await request('/api/admin/skill-library', 'POST', json={'do': 'create', 'name': 'a b', 'text': 'Do it.'})
+    got = await request('/api/admin/skill-library', 'POST', json={'do': 'create', 'name': 'a b', 'description': 'Use when testing.',
+                                                                         'text': 'Do it.'})
     assert got.status_code == 200 and (claude() / 'a-b').is_dir()
     assert (await request('/api/admin/aiskills/a-b/library', 'DELETE')).json()['ok']
     assert not (claude() / 'a-b').exists()
@@ -160,6 +161,24 @@ async def test_admin_endpoints():
     assert got['ok'] and not (claude() / 'design').exists()
 
 
+async def test_add_list_delete_flow():
+    """The library card: add a skill, see it listed with its description, delete it, see it gone."""
+    add = lambda **body: request('/api/admin/skill-library', 'POST', json={'do': 'create', **body})
+    got = (await add(name='Weekly Report', description='When I ask for my weekly report', text='Read my tasks.')).json()
+    assert got['ok'] and {'id': 'weekly-report', 'name': 'weekly-report',
+                          'description': 'When I ask for my weekly report'} in got['library']['skills']
+    dup = await add(name='weekly report', description='Again', text='x')               # same name, other spelling
+    assert dup.status_code == 400 and 'already exists' in dup.json()['text']
+    no_desc = await add(name='other', description='  ', text='x')
+    assert no_desc.status_code == 400 and 'short description' in no_desc.json()['text']
+    assert (await request('/api/admin/aiskills/weekly-report/library', 'DELETE')).json()['ok']
+    listed = (await request('/api/admin/skill-library')).json()['skills']
+    assert all(s['id'] != 'weekly-report' for s in listed)
+    assert (await request('/api/admin/skill-library')).json()['count'] == len(listed)
+    gone = await request('/api/admin/aiskills/weekly-report/library', 'DELETE')         # deleting twice is refused
+    assert gone.status_code == 400 and 'Unknown' in gone.json()['text']
+
+
 async def test_jarvis_uses_the_library():
     b = brain.Brain(FakeHub())
     assert 'No AI uses it yet' in await b.call_tool('ai_skills', {'do': 'library'})
@@ -168,7 +187,111 @@ async def test_jarvis_uses_the_library():
     assert 'now uses your skills library' in await b.call_tool('ai_skills', {'do': 'connect', 'target': 'my Claude default'})
     assert 'Used by: Claude (default)' in await b.call_tool('ai_skills', {'do': 'library'})
     assert 'already up to date' in await b.call_tool('ai_skills', {'do': 'sync'})
-    assert 'Added movie-night' in await b.call_tool('ai_skills', {'do': 'new', 'name': 'movie night', 'text': 'Dim the lights.'})
+    assert 'Added movie-night' in await b.call_tool('ai_skills', {'do': 'new', 'name': 'movie night', 'description': 'When I say movie night', 'text': 'Dim the lights.'})
     assert (claude() / 'movie-night').is_dir()
     assert 'Took graphify out' in await b.call_tool('ai_skills', {'do': 'remove', 'name': 'graphify'})
     assert 'no longer uses' in await b.call_tool('ai_skills', {'do': 'disconnect', 'target': 'Claude default'})
+
+
+def test_skills_by_category_best_first(monkeypatch, tmp_path):
+    """Your skills under the galaxy (2026-12-10): every skill by category, the best of each first."""
+    extra = tmp_path / 'more'
+    write(extra / 'hyperframes', '---\nname: hyperframes\ndescription: Make any video with HyperFrames.\n---\nx')
+    write(extra / 'hyperframes-audio', '---\nname: hyperframes-audio\ndescription: Mix audio and music.\n---\nx')
+    write(extra / 'hyperframes-cli', '---\nname: hyperframes-cli\ndescription: The CLI: render, preview.\n---\nx')
+    write(extra / 'edit-tool', '---\nname: edit-tool\ndescription: مونتاج المقاطع\n---\nx')
+    write(extra / 'logo', '---\nname: logo\ndescription: Design a brand logo.\n---\nx')
+    write(extra / 'notes', '---\nname: notes\ndescription: Something else.\ncategory: Design\n---\nx')
+    write(extra / 'pankey-channel', '---\nname: pankey-channel\ndescription: Run my YouTube channel.\n---\nx')
+    roots = aiskills.ROOTS()
+    monkeypatch.setattr(aiskills, 'ROOTS', lambda: roots + [dict(id='more', label='More', agent='claude', path=extra,
+                                                                 project=False, install=False)])
+    aiskills._cache = None
+    aiskills.install('logo', 'library')                                   # in the library: ranks above notes
+    cats = {c['id']: [s['name'] for s in c['skills']] for c in aiskills.by_category()}
+    assert cats['video'][0] == 'hyperframes'                              # the head of the family first
+    assert 'hyperframes-audio' in cats['video'] and 'audio' not in cats   # a family stays together
+    assert 'edit-tool' in cats['video']                                   # Arabic words count too
+    assert cats['design'] == ['design', 'logo', 'notes'] or cats['design'][-1] == 'notes'
+    assert 'graphify' in cats['code'] and cats['content'] == ['pankey-channel']
+    order = [c['id'] for c in aiskills.by_category()]
+    assert order == sorted(order, key=[c[0] for c in aiskills.CATEGORIES].index)
+    d = aiskills.library()
+    assert d['total'] == sum(len(g['skills']) for g in d['groups'])
+    tile = next(s for g in d['groups'] for s in g['skills'] if s['name'] == 'logo')
+    assert tile['lib'] and not next(s for g in d['groups'] for s in g['skills'] if s['name'] == 'notes')['lib']
+    assert aiskills.listing().startswith('Video & editing (') and '- hyperframes: ' in aiskills.listing()
+
+
+def test_favorites_come_first_and_are_kept():
+    """The star on a tile (2026-12-10): a favorite leads its category, and stays after a rescan."""
+    first = lambda cid: [s['name'] for c in aiskills.by_category() if c['id'] == cid for s in c['skills']]
+    assert aiskills.favorite('design', True)['ok']
+    assert 'already' in aiskills.favorite('design', True)['text']
+    assert aiskills.favorites() == ['design']
+    aiskills._cache = None
+    tile = next(s for g in aiskills.library()['groups'] for s in g['skills'] if s['name'] == 'design')
+    assert tile['fav']
+    assert first('design')[0] == 'design'
+    assert 'design (favorite)' in aiskills.listing()
+    assert aiskills.favorite('design', False)['ok'] and aiskills.favorites() == []
+    assert not aiskills.favorite('nope', True)['ok']
+
+
+def test_the_local_ai_sorts_and_a_bad_answer_is_refused():
+    rows = aiskills.scan()
+    assert all(r['id'] in aiskills.ai_prompt() for r in rows)
+    bad = aiskills.apply_ai('I think these are great skills!', 'qwen')
+    assert not bad['ok'] and 'kept the old order' in bad['text'] and not aiskills.sorted_by()['ai']
+    got = aiskills.apply_ai('Here you go:\n- **writing**: graphify, design\nnonsense: x', 'qwen')
+    assert got['ok'] and '2 of 2' in got['text']
+    cats = {c['id']: [s['name'] for s in c['skills']] for c in aiskills.by_category()}
+    assert cats == {'writing': ['graphify', 'design']}                     # the AI's category and order
+    assert aiskills.sorted_by() == {'ai': True, 'model': 'qwen', 'ts': aiskills.sorted_by()['ts']}
+    aiskills.favorite('design', True)
+    assert [s['name'] for s in aiskills.by_category()[0]['skills']] == ['design', 'graphify']
+    assert aiskills.by_category()[0]['skills'][1]['best']                  # Best stays the AI's first, not the favorite
+    assert aiskills.clear_ai()['ok'] and not aiskills.sorted_by()['ai']
+
+
+async def test_admin_favorite_and_sort_use_the_local_model_only(monkeypatch):
+    got = (await request('/api/admin/skill-library', 'POST', json={'do': 'favorite', 'name': 'graphify', 'on': True})).json()
+    assert got['ok'] and got['library']['groups'][0]['skills'][0]['fav'] or \
+        any(s['fav'] for g in got['library']['groups'] for s in g['skills'] if s['name'] == 'graphify')
+    asked = []
+
+    async def local(self, prompt, speak=None, max_tokens=400, quiet=False):
+        asked.append((quiet, max_tokens))
+        return 'code: graphify, design'
+    monkeypatch.setattr(brain.Brain, '_text_local', local)
+    got = (await request('/api/admin/skill-library', 'POST', json={'do': 'sort'})).json()
+    assert got['ok'] and got['library']['sorted_by']['ai'] and asked == [(True, 1500)]   # quiet: nothing spoken
+
+    async def closed(self, prompt, speak=None, max_tokens=400, quiet=False):
+        return None
+    monkeypatch.setattr(brain.Brain, '_text_local', closed)
+    r = await request('/api/admin/skill-library', 'POST', json={'do': 'sort'})
+    assert r.status_code == 503 and 'Bionic' in r.json()['text']
+    assert (await request('/api/admin/skill-library', 'POST', json={'do': 'unsort'})).json()['ok']
+    assert (await request('/api/admin/skill-library', 'POST', json={'do': 'favorite', 'name': 'x', 'on': 'yes'})).status_code == 400
+
+
+async def test_jarvis_stars_and_sorts():
+    b = brain.Brain(FakeHub())
+    assert 'favorite now' in await b.call_tool('ai_skills', {'do': 'favorite', 'name': 'graphify'})
+    assert 'no longer a favorite' in await b.call_tool('ai_skills', {'do': 'unfavorite', 'name': 'graphify'})
+    assert 'kept the old order' in await b.call_tool('ai_skills', {'do': 'sort'})   # conftest's fake model: no lines
+
+
+def test_the_ai_cannot_split_a_family(monkeypatch, tmp_path):
+    extra = tmp_path / 'fam'
+    write(extra / 'hyperframes', '---\nname: hyperframes\ndescription: Make any video.\n---\nx')
+    write(extra / 'hyperframes-core', '---\nname: hyperframes-core\ndescription: The composition contract.\n---\nx')
+    roots = aiskills.ROOTS()
+    monkeypatch.setattr(aiskills, 'ROOTS', lambda: roots + [dict(id='fam', label='Fam', agent='claude', path=extra,
+                                                                 project=False, install=False)])
+    aiskills._cache = None
+    assert '[now video]' in aiskills.ai_prompt()
+    assert aiskills.apply_ai('video: hyperframes\ndesign: hyperframes-core, design\ncode: graphify')['ok']
+    cats = {c['id']: [s['name'] for s in c['skills']] for c in aiskills.by_category()}
+    assert cats['video'] == ['hyperframes', 'hyperframes-core'] and cats['design'] == ['design']

@@ -3,12 +3,12 @@ from datetime import date
 
 import pytest
 
-import brain
-import commands
-import prayer
-from phrases import (ALLOW, CANT_HEAR, DENY, DICTATE_AGAIN, DICTATE_OFF, DICTATE_OFF_AR, PC_AUDIO_OFF, PC_AUDIO_ON, REPEAT, SPEAK_PC, SPEAK_PHONE,
+from jarvis import brain
+from jarvis import commands
+from jarvis import prayer
+from jarvis.phrases import (ALLOW, CANT_HEAR, DENY, DICTATE_AGAIN, DICTATE_OFF, DICTATE_OFF_AR, PC_AUDIO_OFF, PC_AUDIO_ON, REPEAT, SPEAK_PC, SPEAK_PHONE,
                      dictation_request, dictation_request_lang, format_dictation, split_phone_suffix)
-from brain import fix_heard
+from jarvis.brain import fix_heard
 
 
 @pytest.mark.parametrize("said", ["Sound on Phone", "Sound and Phone.", "play the sound on the phone",

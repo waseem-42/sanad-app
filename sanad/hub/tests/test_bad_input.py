@@ -17,15 +17,15 @@ from fastapi import FastAPI, HTTPException
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.testclient import TestClient
 
-import pcaudio
-import remote_view
+from phone import pcaudio
+from pc import remote_view
 import server
-import routes_admin
-import routes_net
-import routes_phone
-import routes_remote
-import routes_share
-import share
+from routes import routes_admin
+from routes import routes_net
+from routes import routes_phone
+from routes import routes_remote
+from routes import routes_share
+from drive import share
 
 
 # ------------------------------------------------------------------ a test app with the hub's real routes + guards

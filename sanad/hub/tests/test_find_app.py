@@ -1,5 +1,5 @@
 """actions._find_app / find_app: which Start-menu entry "open X" launches (no real launches here)."""
-import actions
+from pc import actions
 
 PF = "{6D809377-6AF0-444B-8957-A3773F02200E}"      # FOLDERID_ProgramFilesX64
 

@@ -2,10 +2,18 @@
 backup-*/
 root-tools/
 
-# Secrets / machine-local state
+# Secrets / machine-local state: all of it lives in sanad/data/ since 2026-12-10 (sanad/hub/datadir.py moves it there;
+# settings.json, buttons.json and ports.json were in git until then). The old sanad/<name> lines below stay for safety.
+sanad/data/
+sanad/settings.json
+sanad/buttons.json
+sanad/ports.json
 sanad/router_login.dat
 sanad/github_login.dat
 sanad/github_login.tmp
+# config.read_json keeps a damaged state file as <name>.bad; atomic writes use <name>.<pid>.<thread>.tmp
+sanad/*.bad
+sanad/*.tmp
 sanad/router_names.json
 sanad/blocked_sites.json
 sanad/drive_links.json
@@ -17,7 +25,7 @@ sanad/drive_trash.json
 sanad/inbox/
 sanad/logs/
 sanad/.jarvis/
-# the Me folder (hub/me.py): everything about the user, for Jarvis and any AI on this PC (never in git)
+# the Me folder (hub/jarvis/me.py): everything about the user, for Jarvis and any AI on this PC (never in git)
 sanad/me/
 sanad/me_backups/
 # the old Brain (before 2026-12-08; moved to sanad/backups/old-brain-*)

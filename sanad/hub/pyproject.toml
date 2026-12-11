@@ -1,14 +1,14 @@
 [project]
 name = "sanad-hub"
 version = "0.1.0"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.15"
 dependencies = [
-    "cryptography>=50.0.2",
-    "fastapi>=0.163.2",
+    "cryptography>=51.0.1",
+    "fastapi>=0.166.0",
     "faster-whisper>=1.2.1",
-    "google-genai>=1.30,<3",
+    "google-genai>=3.9",
     "hijridate>=2.6.0",
-    "httpx>=0.28.1",
+    "httpx>=0.29.0",
     "kokoro-onnx>=0.6.1",
     "numpy>=2.5.5",
     "nvidia-cublas-cu12<12.9",
@@ -19,12 +19,11 @@ dependencies = [
     "psutil>=7.2.2",
     "pyaudiowpatch>=0.2.12.9",
     "pycaw>=20260927",
-    "pypdf>=7.2.0",
     "pystray>=0.19.5",
     "pyvirtualcam>=0.15.0",
     "pywin32>=312",
     "sounddevice>=0.5.6",
-    "uvicorn[standard]>=0.54.0",
+    "uvicorn[standard]>=0.56.0",
     "winrt-runtime>=4.2.0",
     "winrt-windows-foundation>=4!10.0.28000.2957",
     "winrt-windows-media-control>=4!10.0.28000.2957",
@@ -37,6 +36,7 @@ environments = ["sys_platform == 'win32'"]
 dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "ruff>=0.17",
 ]
 
 [tool.pytest.ini_options]
@@ -44,6 +44,22 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
+# Lint (review step 2.5, 2026-12-10): only rules that find bugs, so a new warning stands out. `ruff check .` must be
+# clean (tests/test_lint.py; dev.ps1 lint). Style rules stay off on purpose.
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+extend-exclude = [".pytest-tmp"]
+
+[tool.ruff.lint]
+select = ["F", "B", "ASYNC", "E9"]
+ignore = [
+    "F403", "F405",     # the brain's parts share names through `from brain_words import *` on purpose
+    "B007", "B008", "B034", "B904", "B905",   # style: unused loop names, raise-from, zip(strict=)...
+    "ASYNC109",         # a `timeout` parameter on an async function is fine here
+]
+
 [tool.ruff.lint.per-file-ignores]
 # brain_words re-exports the modules the brain_*.py parts get with `from brain_words import *` (not unused)
-"brain_words.py" = ["F401"]
+"jarvis/brain_words.py" = ["F401"]
+"tests/*" = ["ASYNC110"]   # tests may poll with asyncio.sleep

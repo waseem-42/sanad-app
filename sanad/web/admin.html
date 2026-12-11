@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="/admin/brain.css">
 <link rel="stylesheet" href="/admin/models.css">
 <link rel="stylesheet" href="/admin/jarvis.css">
+<link rel="stylesheet" href="/admin/alive.css">
 </head>
 <body>
 <noscript><p style="padding:1rem">Sanad's admin page needs JavaScript. Turn it on for this page and reload.</p></noscript>
@@ -35,13 +36,13 @@
       <div><span class="word">sanad</span> <span class="ar">سند</span></div></div>
     <button class="b" id="menubtn" type="button" aria-expanded="false" aria-controls="nav"><span id="menulabel">Home</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <nav id="nav" aria-label="Main navigation">
-      <a data-tab="overview" data-group="home"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Home</span></a>
-      <a data-tab="buttons" data-group="buttons"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg><span>Buttons</span><span class="badge" id="nav-dirty">●</span></a>
-      <a data-tab="voice" data-group="jarvis"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Jarvis</span></a>
-      <a data-tab="brain" data-group="brain"><svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="6.5" r="2"/><circle cx="17.5" cy="5" r="2"/><circle cx="12" cy="12.5" r="2.3"/><circle cx="5.5" cy="18.5" r="2"/><circle cx="18" cy="18" r="2"/><path d="M7.6 7.9l2.7 3M16.4 6.7l-3.2 3.9M10.3 14.1l-3.3 3M13.7 14l2.8 2.6"/></svg><span>Brain</span></a>
-      <a data-tab="phone" data-group="phone"><svg class="i" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg><span>Phone</span></a>
-      <a data-tab="share" data-group="files"><svg class="i" viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.2l2 2h8.8A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><path d="M12 11v5M9.5 13.5L12 11l2.5 2.5"/></svg><span>Files</span><span class="badge" id="nav-share">●</span></a>
-      <a data-tab="system" data-group="pc"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span>PC</span></a>
+      <a data-tab="overview" data-group="home"><svg class="i" viewBox="0 0 24 24" data-ic="nav_home"></svg><span>Home</span></a>
+      <a data-tab="buttons" data-group="buttons"><svg class="i" viewBox="0 0 24 24" data-ic="nav_buttons"></svg><span>Buttons</span><span class="badge" id="nav-dirty">●</span></a>
+      <a data-tab="voice" data-group="jarvis"><svg class="i" viewBox="0 0 24 24" data-ic="nav_jarvis"></svg><span>Jarvis</span></a>
+      <a data-tab="brain" data-group="brain"><svg class="i" viewBox="0 0 24 24" data-ic="nav_brain"></svg><span>Brain</span></a>
+      <a data-tab="phone" data-group="phone"><svg class="i" viewBox="0 0 24 24" data-ic="nav_phone"></svg><span>Phone</span></a>
+      <a data-tab="share" data-group="files"><svg class="i" viewBox="0 0 24 24" data-ic="nav_files"></svg><span>Files</span><span class="badge" id="nav-share">●</span></a>
+      <a data-tab="system" data-group="pc"><svg class="i" viewBox="0 0 24 24" data-ic="nav_pc"></svg><span>PC</span></a>
     </nav>
     <div class="foot">
       <div class="row" style="gap:0.375rem" title="Page size (saved in this browser)">
@@ -176,7 +177,7 @@
     </section>
     <section class="tab" id="tab-brain">
       <!-- Brain (2026-12-08, rebuilt after Mila's brain page, github.com/Faris372/Mila): the user as a galaxy. Data:
-           GET /api/admin/me (hub/me.py). Script: admin/18-brain.js. Styles: admin/brain.css. -->
+           GET /api/admin/me (hub/jarvis/me.py). Script: admin/18-brain.js. Styles: admin/brain.css. -->
       <div class="mb-sky" id="mb-sky">
         <canvas id="mb-canvas" tabindex="0" aria-label="Everything about you as a galaxy: Me, Projects, AI skills, Conversations and Plans. Drag to turn, right-drag to move, scroll to zoom, click a star. Search above it finds a star by name."></canvas>
         <div class="mb-head">
@@ -198,10 +199,47 @@
         <p class="mb-hint" aria-hidden="true">Drag to turn · right-drag to move · scroll to zoom · click a star</p>
       </div>
       <div class="mb-below">
+        <article class="workspace-card" id="mb-lib-card">
+          <!-- Your skills + Skills library, ONE card first under the galaxy (2026-12-10, user: keep them together in
+               the same box, easier to use). Your skills = every skill on this PC by category, best first
+               (aiskills.by_category); Skills library = sanad\data\me\skills, copied into every AI switched on.
+               Data: /api/admin/skill-library (groups, skills, ais). -->
+          <div class="workspace-toolbar"><h2>Your skills</h2><span class="muted" id="mb-sk-count" role="status"></span></div>
+          <p class="hint">Every AI skill on this PC, by category, your favorites (<b>★</b>) then the best first. Click a name to read, copy or give it. Skills in your <b>library</b> go to every AI you switch on below.</p>
+          <div class="row mb-acts">
+            <button class="b sm primary" id="mb-lib-new-btn" type="button" aria-expanded="false" aria-controls="mb-lib-new">New skill</button>
+            <button class="b sm" id="mb-lib-all" type="button" title="Copy every skill found on this PC into the library (skills that only belong to one project stay there)">Add all to library</button>
+            <span class="mb-sk-sort"><span class="muted" id="mb-sk-sorted" role="status"></span>
+              <button class="b sm" id="mb-sk-ai" type="button" title="Your local model in Bionic places every skill in a category and orders them, best first (never a cloud AI; ~10-30 s)">Sort with my local AI</button>
+              <button class="b sm" id="mb-sk-unsort" type="button" title="Forget the local AI's order and use the built-in sort" hidden>Built-in sort</button></span>
+          </div>
+          <div class="mb-lib-new" id="mb-lib-new" role="group" aria-labelledby="mb-lib-new-h" hidden>
+            <h3 class="mb-sub" id="mb-lib-new-h">Write a new skill</h3>
+            <label class="mb-lbl">Name<input id="mb-lib-name" maxlength="64" autocomplete="off" placeholder="e.g. weekly-report"></label>
+            <label class="mb-lbl">When should an AI use it?<input id="mb-lib-desc" maxlength="300" autocomplete="off" placeholder="e.g. When I ask for my weekly report" required></label>
+            <label class="mb-lbl">Instructions<textarea id="mb-lib-text" rows="4" maxlength="40000" placeholder="e.g.&#10;1. Read my tasks for this week&#10;2. Write three short paragraphs"></textarea></label>
+            <div class="row mb-acts"><button class="b primary" id="mb-lib-add" type="button">Add to library</button><button class="b" id="mb-lib-cancel" type="button">Cancel</button></div>
+          </div>
+          <div class="mb-sk-tools">
+            <input class="mb-lib-find" id="mb-lib-find" type="text" role="searchbox" autocomplete="off" placeholder="Find a skill" aria-label="Find a skill (Esc clears)" aria-controls="mb-sk-list">
+            <div class="seg" id="mb-sk-show" role="group" aria-label="Show"><button type="button" data-v="all" aria-pressed="true">All</button><button type="button" data-v="in" aria-pressed="false">In library</button><button type="button" data-v="out" aria-pressed="false">Not in library</button><button type="button" data-v="fav" aria-pressed="false">★ Favorites</button></div>
+          </div>
+          <div class="mb-sk-list" id="mb-sk-list" aria-label="Your skills by category"><p class="muted">Loading…</p></div>
+          <h3 class="mb-sub">Skills library <span class="muted" id="mb-lib-count"></span></h3>
+          <div class="mb-lib-head">
+            <code class="mb-pathline" id="mb-lib-path">sanad\data\me\skills</code>
+            <button class="b sm" id="mb-lib-open" type="button">Open folder</button>
+            <button class="b sm" id="mb-lib-sync" type="button" title="Copy the library to every AI that uses it now (it also happens after every change and every scan)">Update the AIs now</button>
+          </div>
+          <p class="hint">Use the library in <span class="muted" id="mb-lib-on"></span> (each AI gets a copy, kept up to date; Sanad only changes the copies it put there):</p>
+          <div class="mb-lib-ais" id="mb-lib-ais" role="group" aria-label="AIs that use your skills library"><span class="muted">Loading…</span></div>
+          <p class="hint">Any other AI: MCP clients on this PC read your skills with <b>sanad_skills</b> and <b>sanad_skill</b>. For a chat AI, click a skill's name, press <b>Copy the whole skill</b> and paste it in.
+            Or say “Hey Jarvis, use my skills library in Codex”.</p>
+        </article>
         <article class="workspace-card" id="mb-folder-card">
           <div class="workspace-toolbar"><h2>Your Me folder</h2><span class="muted" id="mb-scanned" role="status"></span></div>
           <p class="hint">Everything here is also plain files in your <b>Folder structure</b> format, so any AI can read you for free:
-            <code id="mb-path">sanad\me</code> holds <b>Folder structure.md</b> (who you are, your rules, where everything is), <b>projects.md</b> and <b>skills.md</b>.</p>
+            <code id="mb-path">sanad\data\me</code> holds <b>Folder structure.md</b> (who you are, your rules, where everything is), <b>projects.md</b> and <b>skills.md</b>.</p>
           <div class="row mb-acts">
             <button class="b sm primary" id="mb-scan" type="button" title="Read your projects folder and every AI skill again (files only, free)">Scan again</button>
             <button class="b sm" id="mb-open" type="button">Open folder</button>
@@ -217,40 +255,17 @@
           </div>
           <p class="hint">Or say “Hey Jarvis, remember that …”. You can also edit <b>Folder structure.md</b> by hand: a <code>## Heading</code> you add becomes a section.</p>
         </article>
-        <article class="workspace-card" id="mb-lib-card">
-          <!-- Skills library (2026-12-10, hub/aiskills.py, /api/admin/skill-library): one home for every AI skill
-               (sanad\me\skills); each AI switched on gets a copy of the whole library, kept up to date. -->
-          <div class="workspace-toolbar"><h2>Skills library</h2><span class="muted" id="mb-lib-count" role="status"></span></div>
-          <p class="hint">One place for all your AI skills: <code id="mb-lib-path">sanad\me\skills</code>, one folder per skill with its <b>SKILL.md</b>.
-            Every AI you switch on below gets the whole library in its own skills folder, kept up to date. Sanad only changes the copies it put there.</p>
-          <div class="row mb-acts">
-            <button class="b sm primary" id="mb-lib-all" type="button" title="Copy every skill found on this PC into the library (skills that only belong to one project stay there)">Add all my skills</button>
-            <button class="b sm" id="mb-lib-sync" type="button" title="Copy the library to every AI that uses it now (it also happens after every change and every scan)">Update the AIs now</button>
-            <button class="b sm" id="mb-lib-open" type="button">Open folder</button>
-          </div>
-          <h3 class="mb-sub">Use the library in</h3>
-          <div class="mb-lib-ais" id="mb-lib-ais" role="group" aria-label="AIs that use your skills library"><span class="muted">Loading…</span></div>
-          <h3 class="mb-sub">Write a new skill</h3>
-          <div class="mb-lib-new">
-            <input id="mb-lib-name" maxlength="64" autocomplete="off" placeholder="Name, e.g. weekly-report" aria-label="Skill name">
-            <input id="mb-lib-desc" maxlength="300" autocomplete="off" placeholder="When should an AI use it? e.g. When I ask for my weekly report" aria-label="When to use it">
-            <textarea id="mb-lib-text" rows="4" maxlength="40000" placeholder="The instructions, e.g.&#10;1. Read my tasks for this week&#10;2. Write three short paragraphs" aria-label="The skill's instructions"></textarea>
-            <button class="b primary" id="mb-lib-add" type="button">Add to library</button>
-          </div>
-          <p class="hint">Any other AI: MCP clients on this PC read your skills with <b>sanad_skills</b> and <b>sanad_skill</b>. For a chat AI, click a skill's star, press <b>Copy the whole skill</b> and paste it in.
-            Or say “Hey Jarvis, use my skills library in Codex”.</p>
-        </article>
         <article class="workspace-card" id="mb-learn-card">
           <div class="workspace-toolbar"><h2>Learning by himself</h2></div>
           <div class="field"><label>New facts from your talks</label><div class="seg" id="mb-learn"><button type="button" data-v="off">Off</button><button type="button" data-v="ask">Ask me first</button><button type="button" data-v="auto">Keep without asking</button></div></div>
           <div class="memlist" id="mb-learned"></div>
           <div class="field"><label for="mb-backups">Copies (one before every change)</label>
             <div class="row mb-acts"><select id="mb-backups"></select><button class="b sm" id="mb-restore" type="button">Restore</button></div></div>
-          <div class="row mb-acts"><label class="mb-opt"><input type="checkbox" id="mb-journal"> Keep a diary of our conversations (60 days, this PC only)</label>
-            <button class="b sm danger" id="mb-journal-clear" type="button">Clear it</button></div>
+          <div class="row mb-acts mb-diary"><label class="mb-opt"><input type="checkbox" id="mb-journal"> Keep a diary of our conversations (60 days, this PC only)</label>
+            <button class="b sm danger" id="mb-journal-clear" type="button">Clear diary</button></div>
         </article>
         <article class="workspace-card" id="mb-gh-card">
-          <!-- Your GitHub account in the Brain (2026-12-09, hub/github_account.py, /api/admin/github-account). A personal
+          <!-- Your GitHub account in the Brain (2026-12-09, hub/jarvis/github_account.py, /api/admin/github-account). A personal
                access token, checked with GitHub, saved encrypted on this PC; never sent back to this page. -->
           <div class="workspace-toolbar"><h2>GitHub</h2><span class="pill" id="mb-gh-pill"><i></i>Checking…</span></div>
           <p class="hint" id="mb-gh-who" role="status">Connect your GitHub account so the Brain knows your repos (<b>github.md</b> in your Me folder) and Jarvis can answer about them.</p>
@@ -283,6 +298,11 @@
       <div class="card setup-head">
         <h2>Set up Sanad <span class="pill right" id="su-pill"><i></i>Checking…</span></h2>
         <p class="muted" id="su-lead">Connect the phone, open the panel, then try a button. AI is optional.</p>
+        <!-- 2026-12-11: with a desk phone, or without one (a laptop or phone controls this PC: setup_guide.mode) -->
+        <div class="row setup-mode" id="su-mode" role="group" aria-labelledby="su-mode-q">
+          <span id="su-mode-q">How will you use Sanad?</span>
+          <button class="b sm" type="button" data-mode="panel" aria-pressed="false">With a desk phone</button>
+          <button class="b sm" type="button" data-mode="remote" aria-pressed="false">No phone: control this PC from my laptop</button></div>
         <ol class="setup-path" id="su-path" aria-label="Your first steps"></ol>
         <p id="su-next-label" class="setup-next-label">Finding your next step…</p>
         <button class="b primary setup-next" id="su-next" type="button" hidden>Next</button>
@@ -291,10 +311,18 @@
           <button class="b sm" id="su-recheck" type="button">Check again</button><span class="muted" id="su-ver"></span>
           <button class="b sm" id="su-update" type="button">Check for updates</button></div>
       </div>
-      <h3 class="setup-h">Your first button</h3>
+      <h3 class="setup-h" id="su-req-h">Your first button</h3>
       <div id="su-required"></div>
       <h3 class="setup-h">Optional</h3>
       <div id="su-optional"></div>
+      <h3 class="setup-h">AI on this PC</h3>
+      <!-- Check for AI (2026-12-10): every AI tool found on this PC + its sign-in; one click adds it to Usage or AI
+           Sessions. Script: admin/24-aifind.js, hub: aidetect.py (add a new AI = one CATALOG entry). -->
+      <article class="card workspace-card" id="ai-found-card">
+        <div class="row"><button class="b sm primary" id="ai-check">Check for AI</button>
+          <label class="switch"><input type="checkbox" id="ai-auto" aria-label="Add new AIs to Usage and AI Sessions automatically"><span></span></label><span>Add new ones to Usage and AI Sessions automatically</span></div>
+        <div id="ai-found" role="status"></div>
+      </article>
       <h3 class="setup-h">AI agents</h3>
       <article class="card workspace-card" id="setup-agents"><div id="workspace-agents" role="status">Checking installed agents…</div></article>
     </section>
@@ -308,33 +336,48 @@
         <div id="o-approvals"></div>
       </div>
 
-      <div class="hm-ask" role="search">
-        <span class="hm-ask-ic" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" data-ic="mic"></svg></span>
-        <label class="sr-only" for="o-ask">Ask Jarvis</label>
-        <input id="o-ask" dir="auto" placeholder="Ask Jarvis anything: open Chrome, timer 5 minutes…" autocomplete="off">
-        <div class="hm-modes" role="radiogroup" aria-label="What to do with the text">
-          <button type="button" class="hm-mode on" data-mode="ask" role="radio" aria-checked="true" title="Jarvis does it and answers">Ask</button>
-          <button type="button" class="hm-mode" data-mode="say" role="radio" aria-checked="false" title="Jarvis says this out loud">Say</button>
-          <button type="button" class="hm-mode" data-mode="show" role="radio" aria-checked="false" title="Show this on the phone screen">Show</button>
-        </div>
-        <button class="b primary hm-go" id="o-ask-go" type="button" aria-label="Send"><svg class="i hm-send" viewBox="0 0 24 24" data-ic="back"></svg></button>
-      </div>
-
-      <div class="hm-bar">
-        <span class="muted" id="hm-hint" role="status">Jarvis's answer shows here. Press ↑ for the last one.</span>
-        <a class="b sm" href="#setup">Setup</a>
-      </div>
-      <div class="hm-grid" id="hm-grid">
+      <!-- 2026-12-10 ("the desk at night", docs/mockups/admin-home.html): the clock and Jarvis side by side; Jarvis's card holds
+           the Ask bar and his last answer as chat bubbles (22-home.js homeBubble). Life layer: admin/alive.css + 25-alive.js. -->
+      <div class="hm-hero">
         <article class="card gadget g-hello" data-g="hello" data-name="Clock">
           <div class="hm-greet" id="hm-greet">Hello</div>
-          <div class="hm-clock" id="hm-clock">—</div>
-          <div class="hm-date" id="hm-date"></div>
+          <div class="hm-time"><div class="hm-clock" id="hm-clock">—</div><span class="hm-sec" id="hm-sec" aria-hidden="true"></span></div>
+          <div class="hm-date"><span id="hm-date"></span><span class="hm-date-ar" id="hm-date-ar" lang="ar"></span></div>
           <div class="hm-prayer" id="o-prayer"></div>
+          <div class="hm-ptrack" id="hm-ptrack" hidden title="Fills over the last 3 hours before the prayer"><b></b></div><span class="hm-pin" id="hm-pin"></span>
           <a class="hm-health-chip" href="#o-health-g" data-jump="o-health-g" title="Jump to Health"><span class="o-hsum" id="o-health-sum" role="status">Loading…</span></a>
         </article>
 
+        <article class="card hm-jv" id="hm-jv" aria-label="Ask Jarvis">
+          <div class="hm-jv-head">
+            <a class="hm-face" id="hm-face" href="#voice" title="Open Jarvis"></a>
+            <div class="hm-jv-t"><h2>Jarvis</h2><p><span id="hm-jv-state">Ready</span></p></div>
+            <span class="hm-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+            <a class="b sm ghost hm-jv-open" href="#voice">Open chat</a>
+          </div>
+          <div class="hm-said" id="hm-said" aria-live="polite"><p class="hm-said-empty">Ask him anything. His answer shows here.</p></div>
+          <div class="hm-ask" role="search">
+            <span class="hm-ask-ic" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" data-ic="mic"></svg></span>
+            <label class="sr-only" for="o-ask">Ask Jarvis</label>
+            <input id="o-ask" dir="auto" placeholder="Ask Jarvis anything: open Chrome, timer 5 minutes…" autocomplete="off">
+            <div class="hm-modes" role="radiogroup" aria-label="What to do with the text">
+              <button type="button" class="hm-mode on" data-mode="ask" role="radio" aria-checked="true" title="Jarvis does it and answers">Ask</button>
+              <button type="button" class="hm-mode" data-mode="say" role="radio" aria-checked="false" title="Jarvis says this out loud">Say</button>
+              <button type="button" class="hm-mode" data-mode="show" role="radio" aria-checked="false" title="Show this on the phone screen">Show</button>
+            </div>
+            <button class="b primary hm-go" id="o-ask-go" type="button" aria-label="Send"><svg class="i hm-send" viewBox="0 0 24 24" data-ic="back"></svg></button>
+          </div>
+
+          <div class="hm-bar">
+            <span class="muted" id="hm-hint" role="status">Press ↑ in the box to bring back your last question.</span>
+            <a class="b sm" href="#setup">Setup</a>
+          </div>
+        </article>
+      </div>
+
+      <div class="hm-grid" id="hm-grid">
         <article class="card gadget g-phone" data-g="phone" data-name="Phone">
-          <div class="gh"><span class="gi"><svg class="i" viewBox="0 0 24 24" data-ic="phone"></svg></span><b>Phone</b><a class="go" href="#phone">Open</a></div>
+          <div class="gh"><span class="gt"><span class="gi"><svg class="i" viewBox="0 0 24 24" data-ic="phone"></svg></span><b>Phone</b></span><a class="go" href="#phone">Open</a></div>
           <div class="g-big" id="o-batt">—</div>
           <div class="bar batt" id="o-batt-bar"><b style="width:0"></b></div>
           <div class="g-sub" id="o-batt-sub">Loading battery…</div>
@@ -347,13 +390,13 @@
         </article>
 
         <article class="card gadget g-upcoming" id="o-schedule" data-g="upcoming" data-name="Upcoming">
-          <div class="gh"><span class="gi"><svg class="i" viewBox="0 0 24 24" data-ic="bell"></svg></span><b>Upcoming</b><button class="b sm danger" data-ht="cancel" data-o-action="timers" hidden>Cancel timers</button></div>
+          <div class="gh"><span class="gt"><span class="gi"><svg class="i" viewBox="0 0 24 24" data-ic="bell"></svg></span><b>Upcoming</b></span><button class="b sm danger" data-ht="cancel" data-o-action="timers" hidden>Cancel timers</button></div>
           <div class="o-agenda" id="o-timers" role="list" aria-label="Timers"></div>
           <div class="o-agenda" id="o-reminders" role="list" aria-label="Reminders"></div>
         </article>
 
         <article class="card gadget g-ai" id="o-sess-card" tabindex="-1" data-g="ai" data-name="AI sessions">
-          <div class="gh"><span class="gi"><svg class="i" viewBox="0 0 24 24" data-ic="spark"></svg></span><b>AI sessions</b><span class="g-count" id="o-ai">—</span><button class="b sm" id="o-sess-more" style="display:none">Show all</button></div>
+          <div class="gh"><span class="gt"><span class="gi"><svg class="i" viewBox="0 0 24 24" data-ic="spark"></svg></span><b>AI sessions</b></span><span class="g-count" id="o-ai">—</span><button class="b sm" id="o-sess-more" style="display:none">Show all</button></div>
           <div class="g-sub" id="o-ai-sub">&nbsp;</div>
           <div id="sessions"><div class="empty">Loading sessions…</div></div>
           <div id="aiapps" class="row g-pills"></div>
@@ -362,7 +405,7 @@
         </article>
 
         <article class="card gadget g-quick" data-g="quick" data-name="Quick actions">
-          <div class="gh"><span class="gi"><svg class="i" viewBox="0 0 24 24" data-ic="bolt"></svg></span><b>Quick actions</b></div>
+          <div class="gh"><span class="gt"><span class="gi"><svg class="i" viewBox="0 0 24 24" data-ic="bolt"></svg></span><b>Quick actions</b></span></div>
           <div class="hm-tiles">
             <button class="tile" id="o-cam-btn" type="button" disabled><svg class="i" viewBox="0 0 24 24" data-ic="video"></svg><b>Webcam <span class="t-state" id="o-cam">—</span></b><span id="o-cam-sub">&nbsp;</span></button>
             <button class="tile" id="o-pcaudio" type="button" title="All PC sound (YouTube, music…) out of the phone speaker; the PC is muted meanwhile" disabled><svg class="i" viewBox="0 0 24 24" data-ic="headphones"></svg><b>PC sound on phone</b><span id="o-pcaudio-sub">Plays on the PC</span></button>
@@ -376,8 +419,10 @@
         </article>
 
         <article class="card gadget g-health" id="o-health-g" tabindex="-1" data-g="health" data-name="Health">
-          <div class="gh"><span class="gi"><svg class="i" viewBox="0 0 24 24" data-ic="heart"></svg></span><b>Health</b></div>
+          <div class="gh"><span class="gt"><span class="gi"><svg class="i" viewBox="0 0 24 24" data-ic="heart"></svg></span><b>Health</b></span></div>
           <dl class="health" id="health"></dl>
+          <div class="hm-cpu" id="hm-cpu" hidden><div class="hm-cpu-t"><span>CPU, live</span><b id="hm-cpu-n">—</b></div>
+            <svg class="hm-spark" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="hm-sparkfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4c9aff" stop-opacity=".28"/><stop offset="1" stop-color="#4c9aff" stop-opacity="0"/></linearGradient></defs><path class="a"/><path class="l"/></svg></div>
         </article>
       </div>
     </section>
@@ -1211,6 +1256,8 @@
 <script src="/admin/20-github.js"></script>
 <script src="/admin/21-setup.js"></script>
 <script src="/admin/22-home.js"></script>
+<script src="/admin/24-aifind.js"></script>
+<script src="/admin/25-alive.js"></script>
 <script src="/admin/14-init.js"></script>
 </body>
 </html>

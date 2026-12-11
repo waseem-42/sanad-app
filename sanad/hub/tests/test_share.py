@@ -4,9 +4,9 @@ import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-import actions
-import routes_share
-import share
+from pc import actions
+from routes import routes_share
+from drive import share
 
 
 @pytest.fixture
@@ -131,7 +131,7 @@ def test_programs_are_only_shown_never_run(client, shelf, monkeypatch):
 
 
 def test_clipboard_both_ways(client, shelf):
-    import assist
+    from jarvis import assist
     r = client.post("/api/share/clipboard", json={})
     assert r.json()["item"]["from"] == "pc"           # the faked clipboard's text is now on the shelf
     note = client.post("/api/share/text", json={"text": "from phone", "side": "phone"}).json()["item"]
@@ -155,8 +155,8 @@ def test_jarvis_share_tool(shelf, monkeypatch):
 
 def test_hello_tells_the_phone_how_to_reach_the_pc(client, monkeypatch):
     """Sanad Pocket's LAN scan and health check (2026-12-04): app id, PC name, home + Tailscale addresses."""
-    import ports
-    import tailnet
+    from net import ports
+    from net import tailnet
     monkeypatch.setattr(routes_share, "_hello_cache", {"t": 0.0, "ts": None})
     monkeypatch.setattr(ports, "lan_ip", lambda: "192.168.100.3")
     monkeypatch.setattr(tailnet, "self_ip", lambda: "100.101.102.103")
@@ -178,8 +178,8 @@ def test_pocket_seen_ignores_ordinary_browser_requests(client, monkeypatch):
 
 
 def test_hello_never_reports_a_public_or_odd_address(client, monkeypatch):
-    import ports
-    import tailnet
+    from net import ports
+    from net import tailnet
     monkeypatch.setattr(routes_share, "_hello_cache", {"t": 0.0, "ts": None})
     monkeypatch.setattr(ports, "lan_ip", lambda: "8.8.8.8")
     monkeypatch.setattr(tailnet, "self_ip", lambda: "8.8.4.4")
@@ -223,7 +223,7 @@ def test_pocket_latest_tells_the_app_which_build_the_pc_has(client, tmp_path, mo
 def test_shelf_and_drive_are_one_place(tmp_path, monkeypatch):
     """2026-12-05, user: "make the share and the drive together". Shelf files live in Drive's folder with a private
     link until "Get link"; Drive files show on the shelf; Clear all never removes the other Drive files."""
-    import drive
+    from drive import drive
     d = tmp_path / "drive"
     d.mkdir()
     for mod, attr, val in [(drive, "DRIVE_DIR", d), (drive, "LINKS_FILE", tmp_path / "links.json"),
@@ -251,7 +251,7 @@ def test_shelf_and_drive_are_one_place(tmp_path, monkeypatch):
 
 
 def test_old_shelf_files_move_into_drive(tmp_path, monkeypatch):
-    import drive
+    from drive import drive
     d, old = tmp_path / "drive", tmp_path / "old"
     d.mkdir(), old.mkdir()
     for mod, attr, val in [(drive, "DRIVE_DIR", d), (drive, "LINKS_FILE", tmp_path / "links.json"),
@@ -269,9 +269,9 @@ def test_old_shelf_files_move_into_drive(tmp_path, monkeypatch):
 
 
 def test_jarvis_makes_a_link_for_the_phones_file(tmp_path, monkeypatch):
-    import assist
-    import drive
-    import ports
+    from jarvis import assist
+    from drive import drive
+    from net import ports
     d = tmp_path / "drive"
     d.mkdir()
     for mod, attr, val in [(drive, "DRIVE_DIR", d), (drive, "LINKS_FILE", tmp_path / "links.json"), (share, "SHARE_DIR", d),

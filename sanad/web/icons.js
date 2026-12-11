@@ -106,6 +106,14 @@ window.SANAD_UI_ICONS = {
   more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
   /* the Jarvis chat (2026-12-08, Claude-app style) */
   menu: '<path d="M4 7h16M4 12h16M4 17h10"/>',
+  /* /admin sidebar (moved here from admin.html, 2026-12-10) */
+  nav_home: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  nav_buttons: '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/>',
+  nav_jarvis: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  nav_brain: '<circle cx="6" cy="6.5" r="2"/><circle cx="17.5" cy="5" r="2"/><circle cx="12" cy="12.5" r="2.3"/><circle cx="5.5" cy="18.5" r="2"/><circle cx="18" cy="18" r="2"/><path d="M7.6 7.9l2.7 3M16.4 6.7l-3.2 3.9M10.3 14.1l-3.3 3M13.7 14l2.8 2.6"/>',
+  nav_phone: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>',
+  nav_files: '<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.2l2 2h8.8A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><path d="M12 11v5M9.5 13.5L12 11l2.5 2.5"/>',
+  nav_pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   compose: '<path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L13 14l-4 1 1-4z"/>',
   copytext: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   chevdown: '<path d="M6 9l6 6 6-6"/>',

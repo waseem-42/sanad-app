@@ -167,3 +167,52 @@ def test_a_conflict_changes_nothing(git, monkeypatch):
     monkeypatch.setattr(github_sync, "_git", conflicting)
     r = github_sync.update()
     assert not r["ok"] and "sanad/hub/server.py" in r["text"] and ("rebase", "--abort") in fake.calls
+
+
+# ------------------------------------------------------------------ the tests run before an upload (review step 2.4)
+def _tests(monkeypatch, passed, summary="1 failed, 2074 passed (first: tests/test_x.py::test_y)"):
+    ran = []
+    monkeypatch.setattr(github_sync, "_run_tests", lambda **k: (ran.append(1), (passed, summary))[1])
+    return ran
+
+
+def test_failing_tests_stop_the_upload(git, monkeypatch):
+    ran = _tests(monkeypatch, False)
+    fake = git(ahead=1, outgoing=["sanad/hub/a.py"], patch="+a")
+    r = github_sync.upload(save_changes=False)
+    assert ran and not r["ok"] and not fake.did("push")
+    assert "the tests fail (1 failed, 2074 passed (first: tests/test_x.py::test_y))" in r["text"]
+
+
+def test_passing_tests_let_it_go(git, monkeypatch):
+    ran = _tests(monkeypatch, True, "2075 passed in 58s")
+    fake = git(ahead=1, outgoing=["sanad/web/admin/20-github.js"], patch="+a")
+    assert github_sync.upload(save_changes=False)["ok"] and ran and fake.did("push")
+
+
+def test_docs_alone_skip_the_tests(git, monkeypatch):
+    ran = _tests(monkeypatch, False)
+    fake = git(ahead=1, outgoing=["docs/TODO.md", "CHANGELOG.txt"], patch="+a")
+    assert github_sync.upload(save_changes=False)["ok"] and not ran and fake.did("push")
+
+
+def test_needs_tests():
+    assert github_sync.needs_tests(["sanad/hub/server.py"]) and github_sync.needs_tests(["sanad/hub/uv.lock"])
+    assert github_sync.needs_tests(["sanad/phone/setup_j6.sh"])
+    assert not github_sync.needs_tests(["docs/FEATURES.md", "sanad/HANDOFF.md", "CHANGELOG.txt"])
+
+
+def test_summarize_pytest_output():
+    out = ("....F\n=================================== FAILURES ===================================\n"
+           "FAILED tests/test_deck.py::test_walk - AssertionError\n"
+           "========================= 1 failed, 2074 passed in 58.21s =========================\n")
+    assert github_sync.summarize_tests(out) == "1 failed, 2074 passed in 58.21s (first: tests/test_deck.py::test_walk)"
+    assert github_sync.summarize_tests("2075 passed in 52.45s\n") == "2075 passed in 52.45s"
+    assert github_sync.summarize_tests("ERROR tests/test_a.py\n1 error in 0.5s\n").startswith("1 error")
+    assert github_sync.summarize_tests("") == "no output"
+
+
+def test_the_tests_run_with_a_console_python(monkeypatch, tmp_path):
+    (tmp_path / "python.exe").write_text("")
+    monkeypatch.setattr(github_sync.sys, "executable", str(tmp_path / "Sanad.exe"))
+    assert github_sync._python() == str(tmp_path / "python.exe")

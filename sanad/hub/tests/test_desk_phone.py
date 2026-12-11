@@ -5,8 +5,8 @@ import subprocess
 
 import pytest
 
-import adb_link
-import device
+from phone import adb_link
+from phone import device
 
 
 class FakeAdb:

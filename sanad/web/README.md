@@ -11,7 +11,7 @@ Depth: [`../HANDOFF.md`](../HANDOFF.md) ("Rules for UI work"). Project map: [`..
 | `/admin` | the PC (browser or the Windows app), home devices, Tailscale | `admin.html` (markup only) + `admin/` (below), `admin.webmanifest` |
 | `/pocket` | the S22 (Sanad Pocket app or Chrome) | `pocket.html`, `pocket.css`, `pocket.js`, `pocket-net.js` (Network tab), `pocket-chat.js` (Jarvis tab), `pocket.webmanifest` |
 | `/remote` | Sanad Remote: Pocket's Remote tab, a laptop's browser (signed in with the remote password) | `remote.html`, `remote.css`, `remote.js` (plain ES2017) |
-| `/d/…`, `/u/…` on :8770 | anyone with a Drive link (the internet) | `drive_upload.html` (one file, ES5; served by `hub/drive.py`) |
+| `/d/…`, `/u/…` on :8770 | anyone with a Drive link (the internet) | `drive_upload.html` (one file, ES5; served by `hub/drive/drive_routes.py`) |
 
 Shared by all: `theme.css` (fonts, corner radius and motion tokens; no colours), `fonts/` (local woff2, OFL),
 `brand/` (icons and the Cloud, written by `python hub/brand.py`; don't edit by hand), `icons.js` (button icons +
@@ -40,6 +40,7 @@ the six detail pills open on click. Design tokens and components: `docs/DESIGN_S
 | `../icons.js` | button icons, `SANAD_LAYOUT` |
 | `01-core.js` | helpers (`$`, `api()`, `toast()`), `confirmDialog`, tabs + sections (`GROUP`, `markTab`, `show`), the live link `/ws/admin`, connection bar `#conn`, status pills (`renderPills`) |
 | `02-overview.js` | Home: overview, activity feed, health, phone info card |
+| `22-home.js` | Home: icons, clock (rolling seconds, prayer bar), Ask bar, Jarvis card (face, state, chat bubbles `homeBubble*`) |
 | `03-buttons.js` | Buttons: the deck editor |
 | `04-voice.js` | Jarvis → Chat's status, and Settings: voice output, listening, mic, typing |
 | `20-models.js` + `models.css` | Jarvis: the header (thinks with, Switch, Hear him) and Settings → Brain (Talks with, the model chain, Add an API, local scan) and voice cards (after Mila) |
@@ -57,6 +58,7 @@ the six detail pills open on click. Design tokens and components: `docs/DESIGN_S
 | `16-workspace.js` | PC → System, Home → Setup → AI agents |
 | `18-brain.js` | Brain (its own section, `brain.css`): the galaxy after Mila's brain page (Me, Projects, AI skills, Conversations, Plans), search, info card (Read / Copy for an agent / Open / VS Code / edit a fact), the Me folder card, learning + copies |
 | `17-look.js` | the Mila look: card title tabs, top-bar Jarvis chip |
+| `25-alive.js` + `alive.css` | the "desk at night" layer (2026-12-10): the Link line (top bar pills as one wire), Home's hero (clock + Jarvis card) and gadget tabs, eyes that follow the mouse, card light, ripples, Home → Health's live CPU line (`homeCpu`); Brain's cards and Jarvis → Settings' hero, lit list and section icon tiles (copied from the left list); one marked block per page group (Phone, PC, Files, Setup, Buttons) in both files, `ALIVE_RIPPLE` = which page ripples what |
 | `19-remote.js` | PC → Remote: Sanad Remote on/off, who's connected (End), signed-in devices (Forget), the remote password (write-only) |
 | `14-init.js` | start-up, loaded last |
 

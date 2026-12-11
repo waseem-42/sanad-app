@@ -63,9 +63,18 @@ Run **Sanad-Setup.exe** and press **Install**. It:
 - installs Microsoft Edge WebView2 if the PC doesn't have it yet (Windows 11 already does);
 - adds **Sanad** to the desktop and Start menu, optionally starts the hub at every login (visible, on by default), and opens the Sanad window.
 
-When it's done, Sanad opens on **Home → Setup**: **Connect → Open → Try**. Plug in the desk phone,
-open the panel, then tap **Volume up** and check the PC's volume. The starter layout also includes media keys,
-Downloads, Screenshot, Lock PC and Show desktop. No AI is needed for buttons.
+When it's done, Sanad opens on **Home → Setup** and asks how you'll use it:
+
+- **With a desk phone:** **Connect → Open → Try**. Plug in the desk phone, open the panel, then tap **Volume up**
+  and check the PC's volume. The starter layout also includes media keys, Downloads, Screenshot, Lock PC and Show
+  desktop. No AI is needed for buttons.
+- **No phone: control this PC from my laptop:** **Password → Allow → Laptop**. Set the remote password, press
+  **Allow in Windows Firewall** (one Yes on the PC), then open the link Setup shows in the laptop's browser and
+  sign in. Nothing is installed on the laptop, and no one else has to accept anything. Away from home: see
+  [Laptop from anywhere](#laptop-from-anywhere).
+
+Install Sanad-Setup.exe only on the PC you want to control. The laptop only needs a browser (and Tailscale to
+reach the PC from outside).
 
 The page shows one next action. **Voice assistant (Jarvis)** and **Extras** are collapsed optional groups:
 configure them any time. With Jarvis configured, ask *"what's left to set up?"* for the next action.
@@ -117,13 +126,29 @@ press **Find my PC**.
 
 ---
 
+## Laptop from anywhere
+
+Control your PC from a laptop at home or away, with no phone and no one on the other end:
+
+1. **On the PC:** install Sanad (above), choose **No phone: control this PC from my laptop** in Home → Setup, set
+   the remote password and press **Allow in Windows Firewall**.
+2. **On the PC and the laptop:** install [Tailscale](https://tailscale.com/download) and sign in to the **same**
+   Tailscale account on both. Tailscale is free for personal use and only your own devices can join.
+3. **On the laptop:** open the **From anywhere** link from Home → Setup (`http://<PC's Tailscale IP>:8765/remote`,
+   or `http://<pc-name>.<your-tailnet>.ts.net:8765/remote`), sign in with the remote password, and bookmark it.
+   At home the **At home (Wi-Fi)** link works too.
+
+The PC must be on and signed in to Windows (Sanad runs as you, so it can't show the lock screen or UAC prompts).
+Never port-forward 8765: Sanad refuses the internet and lets in only your home network and your own Tailscale
+devices.
+
 ## Optional extras
 
 | Extra | How |
 |---|---|
 | **Webcam** | Install OBS Studio (it brings the virtual camera). Turn the webcam on from the panel or Sanad → Phone. |
 | **Soundboard into Discord** | Install VB-Audio Cable and set Discord's mic to "CABLE Output". |
-| **From outside the home** | Install [Tailscale](https://tailscale.com) on the PC and your phone, then use `http://<PC's Tailscale IP>:8765/admin`. **Don't** port-forward 8765. |
+| **From outside the home** | Install [Tailscale](https://tailscale.com) on the PC and your phone or laptop, then use `http://<PC's Tailscale IP>:8765/admin`. **Don't** port-forward 8765. Laptop steps below. |
 | **Drive links for other people** | Sanad → Files. Public links need the Drive server's port open on your router (Sanad can do it by UPnP); it serves only the link pages. |
 | **Wi-Fi devices / open ports** | Sanad → PC → Network. Open ports works with any router with UPnP on; listing and blocking Wi-Fi devices works with Huawei HG8145-family routers. |
 | **Root** (battery limit, watchdog) | Not needed. If the desk phone is rooted with Magisk, Sanad installs a watchdog and can pause charging at 80 % with ACC. |
@@ -157,7 +182,8 @@ Sanad controls your PC, so it is locked down to your home:
 
 | Problem | Try |
 |---|---|
-| Setup stopped at "Installing Python" | Check the internet connection and run Setup again (it continues). The log is `%LOCALAPPDATA%\Sanad\setup.log`. |
+| Setup stopped at "Installing Python" | Check the internet connection and run Setup again (it continues). The log is `%LOCALAPPDATA%\Sanad\setup.log`. Setup 1.3.1 and older failed on PCs with Python 3.15 (`pyvirtualcam ... cp315`): use the latest Setup. |
+| The laptop can't open the Remote link | On the PC: Home → Setup → **Let your devices reach this PC** (Windows Firewall). At home, set the home network to **Private** in Windows Settings, or use the Tailscale link. Is Tailscale signed in on both, to the same account? |
 | Phone shows `unauthorized` | Unlock the phone and accept the USB debugging prompt. Replug the cable. |
 | Panel says it can't reach the hub | Is the hub running (tray icon)? Replug USB; the hub redoes `adb reverse` by itself. Logs: `%LOCALAPPDATA%\Programs\Sanad\sanad\logs\hub.log`. |
 | Jarvis doesn't hear the wake word | Sanad → Jarvis → Voice: pick the right microphone, and check the phone's Chrome has mic permission. |
@@ -174,9 +200,9 @@ Windows app, plain Java for the phone app. No build step for the pages: edit a f
 |---|---|
 | The panel's buttons | Sanad → Buttons (no code), or `sanad/buttons.json` |
 | What Jarvis says to my own phrases | Sanad → Jarvis → My commands (no code), or `sanad/commands.json` |
-| A new thing Jarvis can do | `sanad/hub/skills.py` (add a `Skill` + a `KNOWLEDGE` line), its handler in `brain.Brain.call_tool` |
-| Jarvis's personality and rules | the `SYSTEM` prompt in `sanad/hub/brain.py` |
-| Jarvis's name / wake word | `sanad/hub/voice.py` (openWakeWord model) and the prompt in `brain.py` |
+| A new thing Jarvis can do | `sanad/hub/jarvis/skills.py` (add a `Skill` + a `KNOWLEDGE` line), its handler in `brain.Brain.call_tool` |
+| Jarvis's personality and rules | the `SYSTEM` prompt in `sanad/hub/jarvis/brain.py` |
+| Jarvis's name / wake word | `sanad/hub/jarvis/voice.py` (openWakeWord model) and the prompt in `brain.py` |
 | Colours, fonts, corners | `sanad/web/theme.css` (shared), `sanad/web/admin/mila.css` (admin), `sanad/web/style.css` (panel) |
 | The phone panel | `sanad/web/index.html`, `app.js`, `style.css` (keep its JS plain ES2017 for old phones) |
 | The admin page | `sanad/web/admin.html` + the numbered files in `sanad/web/admin/` |
@@ -221,9 +247,9 @@ sanad/
 stand/        3D-printable phone stand
 ```
 Rules worth knowing before you change things:
-- **Every feature must be usable by Jarvis**: add a skill and a knowledge entry in `sanad/hub/skills.py`
+- **Every feature must be usable by Jarvis**: add a skill and a knowledge entry in `sanad/hub/jarvis/skills.py`
   (`tests/test_skills.py` fails otherwise).
-- **Tests never act on the real PC**: key presses, mouse moves and app actions go through `hub/actions.py`, which the
+- **Tests never act on the real PC**: key presses, mouse moves and app actions go through `hub/pc/actions.py`, which the
   tests fake.
 - **The phone panel's JavaScript stays plain ES2017** (no `?.`, `??` or modules) so old phones' Chrome still runs it.
 

@@ -11,12 +11,12 @@ from pathlib import Path
 
 import pytest
 
-import actions
-import brain
-import reminders
-import skills
-import tasklist
-import weather
+from pc import actions
+from jarvis import brain
+from jarvis import reminders
+from jarvis import skills
+from jarvis import tasklist
+from jarvis import weather
 from conftest import FakeHub, ask
 
 HUB = Path(__file__).resolve().parent.parent

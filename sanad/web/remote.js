@@ -1,6 +1,6 @@
 "use strict";
 /* Sanad Remote (2026-12-04): this PC's screen on the phone (Sanad Pocket -> Remote) or a laptop's browser, and the
-   mouse + keyboard back. hub/remote_view.py + routes_remote.py; /ws/remote sends JPEG frames (binary) + the pointer.
+   mouse + keyboard back. hub/pc/remote_view.py + routes_remote.py; /ws/remote sends JPEG frames (binary) + the pointer.
    Touch mode: tap = click, hold = right-click, hold then move = drag, swipe = scroll (pans when zoomed), pinch = zoom,
    two-finger drag = scroll, two-finger tap = right-click. Trackpad mode (the default since 2026-12-04, user: "use the
    mouse with trackpad all the time"; switched in the ⋮ menu → Mouse): one finger moves the pointer like a laptop's

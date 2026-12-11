@@ -1,5 +1,5 @@
 "use strict";
-/* Sanad admin page: PC → Remote (2026-12-04), loaded before 14-init.js. Sanad Remote (hub/remote_view.py,
+/* Sanad admin page: PC → Remote (2026-12-04), loaded before 14-init.js. Sanad Remote (hub/pc/remote_view.py,
    routes_remote.py; the page /remote = Pocket → Remote or a laptop's browser): the main switch, who's connected (End),
    signed-in devices (Forget), and the remote password (write-only: never shown on a page; only this PC or a signed-in
    device may change it). Jarvis: "is remote desktop on", "who is connected to my PC". */

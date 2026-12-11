@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 
-import prayer
+from jarvis import prayer
 
 
 def test_admin_schedule_after_isha_and_after_midnight():

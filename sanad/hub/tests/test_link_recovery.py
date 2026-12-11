@@ -12,9 +12,9 @@ import types
 
 import pytest
 
-import adb_link
-import device
-import kiosk
+from phone import adb_link
+from phone import device
+from phone import kiosk
 
 DESK = "J6SERIAL"
 IP = "192.168.1.8"
@@ -461,7 +461,7 @@ def rp(monkeypatch, tmp_path):
         stub = types.ModuleType("server")
         stub.IS_TEST_STUB = True
         monkeypatch.setitem(sys.modules, "server", stub)
-    import routes_phone
+    from routes import routes_phone
     monkeypatch.setattr(routes_phone, "S", stub)
     monkeypatch.setattr(stub, "ui", StubUI(), raising=False)
     monkeypatch.setattr(stub, "settings", {"approvals": {"enabled": True, "rules": False}}, raising=False)
@@ -504,7 +504,7 @@ def test_unknown_words_in_the_path(rp, call):
 
 @pytest.mark.parametrize("body", [b"[]", b'"text"', b"{bad", b'{"tool_input": "x", "cwd": 5}'])
 def test_permission_hook_odd_bodies_mean_no_decision(rp, monkeypatch, body):
-    import aialerts
+    from aitools import aialerts
     monkeypatch.setattr(aialerts, "phone_listening", lambda: False)
     rp.S.ui.clients = set()
     monkeypatch.setattr(rp.S, "night", types.SimpleNamespace(active=False), raising=False)

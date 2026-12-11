@@ -4,7 +4,7 @@
    FatihMakes; the design and behaviour were followed, no code copied: Mila is PyQt, this is a 2D canvas).
    Each idea is a star; stars of one kind gather into a named constellation around a black hole in the middle; lines
    join related ideas (neighbours in a group, and cross links: a project and its AI skills, a talk that names a
-   project). Constellations: Me (hub/me.py's Folder structure.md), Projects, AI skills, Conversations, Plans
+   project). Constellations: Me (hub/jarvis/me.py's Folder structure.md), Projects, AI skills, Conversations, Plans
    (reminders, tasks).
    Mouse: drag turns, right-drag (or Shift+drag) moves, wheel zooms toward the cursor, click a star to focus it,
    double-click empty space or "Home" to go back. Touch: one finger turns, two fingers zoom. Keys on the canvas:
@@ -699,7 +699,7 @@ async function mbTargets() {
   } catch (e) { /* the card still works without the copy list */ }
 }
 function mbAgentText(s) {
-  const folder = (mb.data || {}).folder || "sanad\\me";
+  const folder = (mb.data || {}).folder || "sanad\\data\\me";
   if (s.c === "projects") return `My project "${s.title}" is in ${s.path}. `
     + (s.g === "map" ? `Read "${s.path}\\Folder structure.md" first.` : "It has no Folder structure.md yet: read its README first.")
     + ` About me: "${folder}\\Folder structure.md".`;
@@ -735,7 +735,7 @@ async function loadBrain() {
   try { mbApply(await api("GET", "/api/admin/me")); }
   catch (e) { $("mb-counts").textContent = "Couldn't load the Brain: " + e.message; }
 }
-/* the Skills library card (hub/aiskills.py, 2026-12-10): one folder for every skill, a switch per AI that gets a copy */
+/* the Skills library card (hub/aitools/aiskills.py, 2026-12-10): one folder for every skill, a switch per AI that gets a copy */
 async function mbLibLoad() {
   try { mbLib(await api("GET", "/api/admin/skill-library")); }
   catch (e) { $("mb-lib-ais").innerHTML = `<span class="muted">Couldn't load the library: ${esc(e.message)}</span>`; }
@@ -743,10 +743,88 @@ async function mbLibLoad() {
 function mbLib(d) {
   mb.lib = d;
   $("mb-lib-path").textContent = d.folder;
-  $("mb-lib-count").textContent = d.count + (d.count === 1 ? " skill" : " skills");
+  $("mb-lib-path").title = d.folder;
+  $("mb-lib-count").textContent = "· " + d.count + (d.count === 1 ? " skill" : " skills");
+  const on = d.ais.filter((a) => a.on).length;
+  $("mb-lib-on").textContent = d.ais.length ? `(${on} of ${d.ais.length} on)` : "";
   $("mb-lib-ais").innerHTML = d.ais.length ? d.ais.map((a) => `<div class="row"><label class="switch"><input type="checkbox" data-ai="${esc(a.id)}"${a.on ? " checked" : ""} aria-label="Use the library in ${esc(a.label)}"><span></span></label>`
-      + `<span><b>${esc(a.label)}</b> <span class="mb-lib-where">${esc(a.path)}</span></span></div>`).join("")
+      + `<span class="mb-lib-ai"><b>${esc(a.label)}</b><span class="mb-lib-where" title="${esc(a.path)}">${esc(a.path)}</span></span></div>`).join("")
     : '<span class="muted">No AI with a skills folder was found on this PC (Claude Code, Codex, Agents or Antigravity).</span>';
+  mbSkills(d);
+}
+/* Your skills (2026-12-10): every skill on the PC by category, the best of each first (aiskills.by_category), in the
+   same card as the library. A tile: its name (a button: opens its star in the galaxy = Read it, Copy the whole skill,
+   Give a copy to), Best on the first, a 2-line description, In library / Not in library / Project only, Add / Remove.
+   A re-render (after Add / Remove / New) keeps the list's scroll and puts focus back on the same skill. */
+function mbSkills(d) {
+  const groups = d.groups || [], total = d.total || 0, box = $("mb-sk-list"), top = box.scrollTop;
+  const where = (s) => s.lib ? '<span class="mb-sk-in">In library</span>' : s.project ? "Project only" : "Not in library";
+  box.innerHTML = groups.length ? groups.map((g) => `<section class="mb-sk-cat" data-cat="${esc(g.id)}"><h3 class="mb-sk-h">${esc(g.label)} <span class="muted">${g.skills.length}</span></h3><ul class="mb-lib-list">`
+      + g.skills.map((s) => `<li data-id="${esc(s.id)}" data-lib="${s.lib ? 1 : 0}" data-fav="${s.fav ? 1 : 0}" data-find="${esc((s.name + " " + (s.description || "") + " " + g.label).toLowerCase())}"><div class="mb-lib-skill">`
+        + `<span class="mb-sk-top"><button class="mb-sk-name" type="button" data-star="${esc(s.id)}" title="Open it: read it, copy it or give it to an AI">${esc(s.name)}</button>`
+        + (s.best ? `<span class="mb-best" title="The best ${esc(g.label)} skill${(d.sorted_by || {}).ai ? ", by your local AI" : ": the head of its family, or the one the most AIs have"}">Best</span>` : "")
+        + `<button class="mb-fav${s.fav ? " on" : ""}" type="button" data-fav="${esc(s.id)}" aria-pressed="${!!s.fav}" aria-label="Favorite: ${esc(s.name)}" title="${s.fav ? "A favorite: click to unstar" : "Make it a favorite: it comes first"}"><svg class="i" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg></button></span>`
+        + `<span class="mb-lib-desc" title="${esc(s.description || "")}">${esc(s.description || "No description")}</span></div>`
+        + `<div class="mb-sk-foot"><span class="mb-sk-where" title="${s.places > 1 ? `In ${s.places} skills folders on this PC` : "In one skills folder on this PC"}">${where(s)}</span>`
+        + (s.lib ? `<button class="b sm mb-rm" type="button" data-rm="${esc(s.id)}" aria-label="Remove ${esc(s.name)} from the library">Remove</button>`
+          : `<button class="b sm" type="button" data-add="${esc(s.id)}" aria-label="Add ${esc(s.name)} to the library">Add to library</button>`) + "</div></li>").join("")
+      + "</ul></section>").join("") + '<p class="muted mb-lib-none" hidden></p>'
+    : '<p class="muted">No AI skills on this PC yet: press New skill to write your first one.</p>';
+  const inLib = groups.reduce((n, g) => n + g.skills.filter((s) => s.lib).length, 0);
+  const favs = groups.reduce((n, g) => n + g.skills.filter((s) => s.fav).length, 0);
+  $("mb-sk-show").innerHTML = [["all", "All", total], ["in", "In library", inLib], ["out", "Not in library", total - inLib], ["fav", "★ Favorites", favs]]
+    .map((o) => `<button type="button" data-v="${o[0]}" class="${(mb.skShow || "all") === o[0] ? "on" : ""}" aria-pressed="${(mb.skShow || "all") === o[0]}">${o[1]} <span class="muted">${o[2]}</span></button>`).join("");
+  $("mb-sk-show").hidden = !total;
+  const by = d.sorted_by || {};
+  $("mb-sk-sorted").textContent = by.ai ? `Sorted by your local AI${by.model ? " (" + by.model + ")" : ""}` : "";
+  $("mb-sk-unsort").hidden = !by.ai;
+  $("mb-sk-ai").textContent = by.ai ? "Sort again" : "Sort with my local AI";
+  $("mb-lib-find").hidden = total < 6;
+  mbLibFind();
+  box.scrollTop = top;
+  if (mb.skFocus) {
+    const li = box.querySelector(`li[data-id="${mb.skFocus}"]`);
+    mb.skFocus = "";
+    if (li && !li.hidden) {
+      li.classList.add("mb-sk-new");
+      li.scrollIntoView({ block: "nearest" });
+      (li.querySelector(mb.skFocusSel || "button[data-add],button[data-rm]") || li.querySelector("button")).focus({ preventScroll: true });
+      mb.skFocusSel = "";
+      setTimeout(() => li.classList.remove("mb-sk-new"), 1600);
+    }
+  }
+}
+/* show: All / In library / Not in library, then the Find box (name, description or category); empty categories hide */
+function mbLibFind() {
+  const q = $("mb-lib-find").hidden ? "" : $("mb-lib-find").value.trim().toLowerCase(), show = mb.skShow || "all";
+  const rows = Array.from($("mb-sk-list").querySelectorAll("li[data-find]"));
+  let shown = 0;
+  rows.forEach((li) => {
+    li.hidden = (!!q && li.dataset.find.indexOf(q) < 0) || (show === "in" && li.dataset.lib !== "1") || (show === "out" && li.dataset.lib === "1")
+      || (show === "fav" && li.dataset.fav !== "1");
+    if (!li.hidden) shown++;
+  });
+  Array.from($("mb-sk-list").querySelectorAll(".mb-sk-cat")).forEach((c) => { c.hidden = !c.querySelector("li[data-find]:not([hidden])"); });
+  const none = $("mb-sk-list").querySelector(".mb-lib-none");
+  if (none) {
+    none.hidden = shown > 0;
+    none.textContent = q ? "No skill matches." : show === "in" ? "Your library is empty: press Add all to library, or Add to library on a skill."
+      : show === "fav" ? "No favorites yet: press the ☆ on a skill." : "Every skill is in your library.";
+  }
+  const d = mb.lib || {};
+  $("mb-sk-count").textContent = (q || show !== "all") && rows.length ? `${shown} of ${rows.length} shown` : (d.total ? `${d.total} on this PC · ${d.count} in your library` : "");
+}
+/* a tile's name: its star in the galaxy, which holds Read it, Copy the whole skill and Give a copy to */
+function mbSkillStar(id) {
+  const i = mb.g ? mb.g.items.findIndex((x) => x.id === "s:" + id) : -1;
+  if (i < 0) { toast("Press Scan again (Your Me folder) to see this skill in the galaxy.", "err"); return; }
+  $("mb-sky").scrollIntoView({ behavior: mb.still ? "auto" : "smooth", block: "start" });
+  mbFocus(i);
+}
+function mbLibForm(open) {
+  $("mb-lib-new").hidden = !open;
+  $("mb-lib-new-btn").setAttribute("aria-expanded", String(open));
+  if (open) $("mb-lib-name").focus(); else $("mb-lib-new-btn").focus();
 }
 async function mbLibDo(body, btn) {
   if (btn) btn.disabled = true;
@@ -774,14 +852,83 @@ async function mbLibDo(body, btn) {
     box.disabled = true;
     await mbLibDo({ do: box.checked ? "connect" : "disconnect", target: box.dataset.ai });
   });
+  $("mb-lib-new-btn").onclick = () => mbLibForm($("mb-lib-new").hidden);
+  $("mb-lib-cancel").onclick = () => mbLibForm(false);
+  $("mb-lib-new").addEventListener("keydown", (e) => { if (e.key === "Escape") mbLibForm(false); });
+  $("mb-lib-find").addEventListener("input", mbLibFind);
+  /* the local AI's sort (Bionic only; ~10-30 s): the button says it's working, the list re-renders in its order */
+  $("mb-sk-ai").onclick = async () => {
+    const b = $("mb-sk-ai"), was = b.textContent;
+    b.disabled = true;
+    b.textContent = "Sorting…";
+    try {
+      const r = await api("POST", "/api/admin/skill-library", { do: "sort" });
+      toast(r.text, "ok");
+      mbLib(r.library);
+    } catch (err) { toast(err.message, "err"); b.textContent = was; }
+    finally { b.disabled = false; }
+  };
+  $("mb-sk-unsort").onclick = async () => {
+    try { const r = await api("POST", "/api/admin/skill-library", { do: "unsort" }); toast(r.text, "ok"); mbLib(r.library); }
+    catch (err) { toast(err.message, "err"); }
+  };
+  $("mb-lib-find").addEventListener("keydown", (e) => { if (e.key === "Escape" && e.target.value) { e.target.value = ""; mbLibFind(); } });
+  $("mb-sk-show").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-v]");
+    if (!b) return;
+    mb.skShow = b.dataset.v;
+    Array.from($("mb-sk-show").children).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); });
+    mbLibFind();
+  });
+  $("mb-sk-list").addEventListener("click", async (e) => {
+    const star = e.target.closest("button[data-star]");
+    if (star) { mbSkillStar(star.dataset.star); return; }
+    const fav = e.target.closest("button[data-fav]");
+    if (fav) {
+      fav.disabled = true;
+      try {
+        const on = fav.getAttribute("aria-pressed") !== "true";
+        const r = await api("POST", "/api/admin/skill-library", { do: "favorite", name: fav.dataset.fav, on });
+        toast(r.text, "ok");
+        mb.skFocus = fav.dataset.fav;
+        mb.skFocusSel = "button[data-fav]";
+        mbLib(r.library);
+      } catch (err) { toast(err.message, "err"); fav.disabled = false; }
+      return;
+    }
+    const add = e.target.closest("button[data-add]");
+    if (add) {
+      add.disabled = true;
+      try {
+        const r = await api("POST", "/api/admin/aiskills/" + encodeURIComponent(add.dataset.add) + "/install", { target: "library" });
+        toast(r.text || "Added", r.ok ? "ok" : "err");
+        if (r.ok) { mb.skFocus = add.dataset.add; loadBrain(); } else add.disabled = false;
+      } catch (err) { toast(err.message, "err"); add.disabled = false; }
+      return;
+    }
+    const b = e.target.closest("button[data-rm]");
+    if (!b) return;
+    const s = (mb.lib.skills || []).find((x) => x.id === b.dataset.rm) || { id: b.dataset.rm, name: b.dataset.rm };
+    if (!await confirmDialog(`${s.name} leaves your library and the AIs that use it. A copy goes to Brain backups.`, { title: "Remove this skill?", ok: "Remove" })) return;
+    b.disabled = true;
+    try {
+      const r = await api("DELETE", "/api/admin/aiskills/" + encodeURIComponent(s.id) + "/library");
+      toast(r.text, "ok");
+      mb.skFocus = s.id;
+      loadBrain();
+    } catch (err) { toast(err.message, "err"); b.disabled = false; }
+  });
   $("mb-lib-add").onclick = async () => {
-    const name = $("mb-lib-name").value.trim(), text = $("mb-lib-text").value.trim();
-    if (!name || !text) { toast("Give it a name and its instructions first.", "err"); (name ? $("mb-lib-text") : $("mb-lib-name")).focus(); return; }
-    const r = await mbLibDo({ do: "create", name, description: $("mb-lib-desc").value.trim(), text }, $("mb-lib-add"));
-    if (r) { $("mb-lib-name").value = ""; $("mb-lib-desc").value = ""; $("mb-lib-text").value = ""; }
+    const name = $("mb-lib-name").value.trim(), desc = $("mb-lib-desc").value.trim(), text = $("mb-lib-text").value.trim();
+    if (!name || !desc || !text) { toast("Give it a name, when to use it and its instructions first.", "err"); (!name ? $("mb-lib-name") : !desc ? $("mb-lib-desc") : $("mb-lib-text")).focus(); return; }
+    const r = await mbLibDo({ do: "create", name, description: desc, text }, $("mb-lib-add"));
+    if (r) {
+      mb.skFocus = ((r.library.skills || []).find((x) => x.name.toLowerCase() === name.toLowerCase().replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "")) || {}).id || "";   // the reload under way lands on it
+      $("mb-lib-name").value = ""; $("mb-lib-desc").value = ""; $("mb-lib-text").value = ""; mbLibForm(false);
+    }
   };
 })();
-/* the GitHub card (hub/github_account.py): status, connect with a token, disconnect. The token is never shown again. */
+/* the GitHub card (hub/jarvis/github_account.py): status, connect with a token, disconnect. The token is never shown again. */
 async function mbGitHubLoad() {
   try { mbGitHub(await api("GET", "/api/admin/github-account")); }
   catch (e) { mbGitHub(null, "Couldn't ask the hub: " + e.message); }
@@ -829,7 +976,7 @@ function mbApply(d) {
   }).join("");
   /* the Me folder card */
   const ct = d.counts || {};
-  $("mb-path").textContent = d.folder || "sanad\\me";
+  $("mb-path").textContent = d.folder || "sanad\\data\\me";
   $("mb-scanned").textContent = d.scanned ? `${ct.projects || 0} projects (${ct.mapped || 0} with a map) · ${ct.skills || 0} AI skills · scanned ${ago(d.scanned)}` : "Not scanned yet";
   const kinds = d.categories || [], kind = $("mb-kind"), cur = kind.value;
   kind.innerHTML = kinds.map((c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join("");
@@ -911,7 +1058,7 @@ $("mb-learned").addEventListener("click", async (e) => {
   $("mb-open").onclick = () => mbOpen((mb.data || {}).folder, "folder");
   $("mb-code").onclick = () => mbOpen((mb.data || {}).folder, "code");
   $("mb-copy").onclick = () => {
-    const f = (mb.data || {}).folder || "sanad\\me";
+    const f = (mb.data || {}).folder || "sanad\\data\\me";
     mbCopy(`Before you start, read "${f}\\Folder structure.md": it says who I am, my rules for AIs, and where my projects (projects.md) and AI skills (skills.md) are.`);
   };
   $("mb-restore").onclick = async () => {

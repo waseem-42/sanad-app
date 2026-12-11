@@ -53,7 +53,7 @@ def test_refused(name):
 # --- LanOnly + Tailscale: only the user's own tailnet devices, never the whole 100.64/10 (ISP CGNAT) range ---
 
 def test_tailnet_only_known_devices(monkeypatch):
-    import tailnet
+    from net import tailnet
     from server import LanOnly
     monkeypatch.setattr(tailnet, "read_ips", lambda: frozenset({"100.101.102.103"}))
     monkeypatch.setattr(tailnet, "_ips", frozenset())

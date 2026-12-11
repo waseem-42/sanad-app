@@ -3,11 +3,11 @@ import asyncio
 
 import pytest
 
-import approvals
-import learn
-import me
+from aitools import approvals
+from jarvis import learn
+from jarvis import me
 from conftest import ask
-from phrases import ALLOW, ALWAYS
+from jarvis.phrases import ALLOW, ALWAYS
 
 
 # ------------------------------------------------------------------ approval rules
@@ -33,6 +33,16 @@ from phrases import ALLOW, ALWAYS
     ("rm -rf build", "rm -rf build"),
     ("git status && rm -rf /", "git status && rm -rf /"),
     ("foo -m bar", "foo -m bar"),
+    # 2026-12-10 review: options / forms that run a program never get a wide rule
+    ("rg --pre=evil.bat foo", "rg --pre=evil.bat foo"),
+    ("rg foo src", "rg foo src"),
+    ("sort --compress-program=evil.bat x", "sort --compress-program=evil.bat x"),
+    ("git fetch --upload-pack=evil.bat origin", "git fetch --upload-pack=evil.bat origin"),
+    ("git grep foo", "git grep foo"),
+    ("git reflog expire --expire=now --all", "git reflog expire --expire=now --all"),
+    ("git log --output=C:/x.bat", "git log --output=C:/x.bat"),
+    ("Get-Content (Start-Process calc)", "Get-Content (Start-Process calc)"),
+    ("echo {calc}", "echo {calc}"),
 ])
 def test_command_prefix(cmd, prefix):
     assert approvals.command_prefix(cmd) == prefix
@@ -71,6 +81,19 @@ CWD = r"C:\Projects\Sanad"
     (rule("fetch", "python.org", ""), "WebFetch", {"url": "https://evilpython.org/"}, CWD, False),
     (rule("tool", "WebSearch"), "WebSearch", {"query": "x"}, CWD, True),
     (rule("tool", "ExitPlanMode"), "ExitPlanMode", {"plan": "x"}, CWD, False),
+    # 2026-12-10 review: rules that used to auto-approve running a program
+    (rule("command", "Get-Content"), "PowerShell", {"command": "Get-Content (Start-Process calc)"}, CWD, False),
+    (rule("command", "echo"), "PowerShell", {"command": "echo (Invoke-WebRequest http://x)"}, CWD, False),
+    (rule("command", "Get-ChildItem"), "PowerShell", {"command": "Get-ChildItem -Recurse"}, CWD, False),   # exact only
+    (rule("command", "Get-ChildItem -Recurse"), "PowerShell", {"command": "Get-ChildItem -Recurse"}, CWD, True),
+    (rule("command", "ls"), "PowerShell", {"command": "ls (calc)"}, CWD, False),
+    (rule("command", "ls"), "Bash", {"command": "ls (calc)"}, CWD, False),
+    (rule("command", "rg"), "Bash", {"command": "rg --pre=evil.bat foo"}, CWD, False),
+    (rule("command", "sort"), "Bash", {"command": "sort --compress-program=evil.bat x"}, CWD, False),
+    (rule("command", "git fetch"), "Bash", {"command": "git fetch --upload-pack=evil.bat origin"}, CWD, False),
+    (rule("command", "git log"), "Bash", {"command": "git log --output=x.bat"}, CWD, False),
+    (rule("command", "git log"), "Bash", {"command": "git log --oneline -5"}, CWD, True),
+    (rule("tool", "Monitor"), "Monitor", {"command": "calc"}, CWD, False),        # a tool that runs a command
 ])
 def test_rule_matches(r, tool, ti, cwd, ok):
     assert approvals.rule_matches(r, tool, ti, cwd) is ok
@@ -85,6 +108,9 @@ def test_suggest_rule():
     assert approvals.suggest_rule("Edit", {"file_path": r"C:\Windows\x.ini"}, CWD) is None      # outside the project
     assert approvals.suggest_rule("ExitPlanMode", {"plan": "x"}, CWD) is None
     assert approvals.suggest_rule("WebFetch", {"url": "https://www.github.com/a"}, CWD)["value"] == "github.com"
+    r = approvals.suggest_rule("PowerShell", {"command": "Get-ChildItem -Recurse src"}, CWD)
+    assert r["value"] == "Get-ChildItem -Recurse src" and "commands" not in r["label"]       # PowerShell: exact only
+    assert approvals.suggest_rule("Monitor", {"command": "tail -f x.log"}, CWD) is None
 
 
 def test_one_off_scripts_get_no_always_and_labels_stay_short():

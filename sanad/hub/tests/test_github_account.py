@@ -2,8 +2,8 @@
 GitHub's API is a fake (_get); the token file is a temp file (conftest.no_real_pc); DPAPI is real (Windows)."""
 import pytest
 
-import github_account as ga
-import me
+from jarvis import github_account as ga
+from jarvis import me
 
 GOOD = "github_pat_" + "A1b2C3d4E5" * 5
 CLASSIC = "ghp_" + "x" * 36
@@ -156,7 +156,7 @@ async def test_admin_routes(monkeypatch, me_dir):
 
 
 async def test_jarvis_github_account_tool(monkeypatch, me_dir):
-    import brain
+    from jarvis import brain
     import server
     monkeypatch.setattr(ga, "_get", FakeGitHub())
     b = brain.Brain(server.ui)

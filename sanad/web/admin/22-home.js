@@ -11,12 +11,13 @@
 
 /* ---------------------------------------------------------------- icons */
 function homeIcons(root) {
-  const icons = window.SANAD_ICONS || {};
+  const icons = Object.assign({}, window.SANAD_UI_ICONS || {}, window.SANAD_ICONS || {});
   (root || document).querySelectorAll("svg[data-ic]").forEach((svg) => {
     if (!svg.firstChild && icons[svg.dataset.ic]) svg.innerHTML = icons[svg.dataset.ic];
     svg.setAttribute("aria-hidden", "true");
   });
 }
+homeIcons($("nav"));   /* sidebar icons: SANAD_UI_ICONS nav_* in icons.js */
 homeIcons($("tab-overview"));
 ["tab-phone", "tab-saver", "tab-prayer"].forEach((id) => homeIcons($(id)));   /* the Phone page's icons (2026-12-07) */
 
@@ -30,6 +31,33 @@ function homeClock() {
   if (el._t !== clock) { el._t = clock; el.innerHTML = clock; }
   $("hm-greet").textContent = greet;
   $("hm-date").textContent = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const ar = $("hm-date-ar");
+  if (ar && !ar.textContent) try { ar.textContent = now.toLocaleDateString("ar", { weekday: "long" }); } catch (e) { /* no Arabic locale */ }
+  if (ar && now.getHours() === 0 && now.getMinutes() === 0) ar.textContent = "";   /* a new day: write it again */
+  homeSeconds(now.getSeconds());
+  homePrayerTrack(now.getTime());
+}
+/* the seconds roll over (2026-12-10): the old digit slides down and out, the new one in from above (alive.css) */
+function homeSeconds(s) {
+  const box = $("hm-sec");
+  if (!box || box._s === s) return;
+  box._s = s;
+  const text = String(s).padStart(2, "0"), old = box.querySelector("b:not(.out)"), b = document.createElement("b");
+  b.textContent = text;
+  if (old) { old.classList.add("out"); setTimeout(() => old.remove(), 400); }
+  box.append(b);
+}
+/* the bar under the next prayer fills over its last 3 hours, so a glance says how close it is */
+function homePrayerTrack(now) {
+  const track = $("hm-ptrack"), np = typeof status === "object" && status && status.next_prayer;
+  if (!track) return;
+  const left = np ? np.at - now : -1, win = 3 * 3600e3;
+  track.hidden = !(left > 0 && left < 24 * 3600e3);
+  const pin = $("hm-pin"), mins = Math.ceil(left / 60000);
+  const text = track.hidden ? "" : mins < 60 ? `in ${mins} min` : `in ${Math.floor(mins / 60)} h ${mins % 60} min`;
+  if (pin && pin.textContent !== text) pin.textContent = text;
+  if (track.hidden) return;
+  track.firstChild.style.transform = `scaleX(${Math.max(0.02, 1 - left / win).toFixed(3)})`;
 }
 homeClock();
 setInterval(() => { if (tab === "overview" && !document.hidden) homeClock(); }, 1000);
@@ -62,11 +90,66 @@ function homeSend() {
   homeLast = text;
   const mode = homeMode, sent = HOME_MODES[mode].send(text);
   input.value = "";
+  if (mode === "ask") homeBubbleAsk(text);
   /* a failed send (run() already said why) gives the text back, unless something new was typed meanwhile */
   if (sent && typeof sent.then === "function") sent.then((r) => {
-    if (r === undefined) { if (!input.value) input.value = text; }
-    else if (mode === "ask") toast("Sent to Jarvis. His answer shows under the Ask bar.", "ok");
+    if (r === undefined) { if (!input.value) input.value = text; if (mode === "ask") homeBubbleFail(); }
   });
+}
+/* ---------------------------------------------------------------- Jarvis's card: chat bubbles (2026-12-10)
+   your question, his thinking dots, then his answer typed out. Every reply he gives (voice too) lands here. */
+let homePending = null, homeTypeT = 0;
+function homeBubble(who, text) {
+  const box = $("hm-said");
+  const empty = box.querySelector(".hm-said-empty");
+  if (empty) empty.remove();
+  const b = document.createElement("div");
+  b.className = "hm-bubble " + who;
+  b.dir = "auto";
+  if (text != null) b.textContent = text;
+  box.append(b);
+  while (box.children.length > 4) box.firstChild.remove();
+  return b;
+}
+function homeBubbleAsk(text) {
+  $("hm-said").textContent = "";
+  homeBubble("me", text);
+  homePending = homeBubble("him");
+  homePending.innerHTML = '<span class="hm-dots" aria-label="Jarvis is thinking"><i></i><i></i><i></i></span>';
+  const mine = homePending;
+  setTimeout(() => {     /* no reply came back (some actions only act): don't leave the dots forever */
+    if (homePending !== mine) return;
+    homePending = null;
+    mine.classList.add("quiet");
+    mine.textContent = "Done, no spoken answer.";
+  }, 45000);
+}
+function homeBubbleFail() {
+  if (!homePending) return;
+  homePending.classList.add("err");
+  homePending.textContent = "That didn't reach Jarvis. Your text is back in the box.";
+  homePending = null;
+}
+function homeBubbleReply(text, ms) {
+  const b = homePending || ($("hm-said").textContent = "", homeBubble("him"));
+  homePending = null;
+  clearTimeout(homeTypeT);
+  const calm = document.documentElement.classList.contains("is-hidden")
+    || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const done = () => {
+    b.textContent = text;
+    const small = document.createElement("small");
+    small.textContent = "just now" + (ms ? ` · ${(ms / 1000).toFixed(1)} s` : "");
+    b.append(small);
+  };
+  if (calm || text.length > 400) { done(); return; }
+  b.innerHTML = '<span class="tx"></span><span class="hm-caret"></span>';
+  const tx = b.firstChild, step = Math.max(1, Math.round(text.length / 90));
+  let k = 0;
+  (function type() {
+    k += step; tx.textContent = text.slice(0, k);
+    if (k < text.length) homeTypeT = setTimeout(type, 18); else done();
+  })();
 }
 /* the wiring was lost in fa096cc (2026-12-06), so Send, Enter and the Ask / Say / Show buttons did nothing; back 2026-12-07 */
 $$("#tab-overview .hm-mode").forEach((b) => b.onclick = () => { homeSetMode(b.dataset.mode); $("o-ask").focus(); });
@@ -83,9 +166,30 @@ function homeReply(it) {
   const hint = $("hm-hint"), state = $("tab-overview").dataset.homeState;
   if (!hint || state === "offline" || state === "error") return;
   const text = String(it.text);
-  hint.textContent = "Jarvis: " + (text.length > 220 ? text.slice(0, 219) + "…" : text);
-  hint.title = text;
+  homeBubbleReply(text, it.ms);
 }
+
+/* ---------------------------------------------------------------- Jarvis's card: his face and state
+   a copy of the top bar's Cloud (moods from 15-share.js brandMood/brandVoice, which list "hm-cloud" too); the state
+   line mirrors the chip's (#mstate, written by 17-look.js lookState) */
+(function homeJarvis() {
+  const src = $("mchip-cloud");
+  if (src && !$("hm-cloud")) {
+    const c = src.cloneNode(true);
+    c.id = "hm-cloud";
+    c.setAttribute("aria-hidden", "true");
+    $("hm-face").append(c);
+  }
+  const st = $("mstate"), chip = $("mchip"), out = $("hm-jv-state"), card = $("hm-jv");
+  if (!st || !chip) return;
+  const sync = () => {
+    out.textContent = st.textContent || "Ready";
+    card.dataset.tone = (chip.className.match(/\b(ok|busy|warn|bad)\b/) || [""])[0];
+  };
+  sync();
+  new MutationObserver(sync).observe(st, { childList: true, characterData: true, subtree: true });
+  new MutationObserver(sync).observe(chip, { attributes: true, attributeFilter: ["class"] });
+})();
 
 /* ---------------------------------------------------------------- Phone page: the panel preview (2026-12-07)
    (user: "in On the phone panel make it like that Preview"): a small copy of the phone panel; each extra is a <label>

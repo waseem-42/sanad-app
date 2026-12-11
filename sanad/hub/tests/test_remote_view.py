@@ -9,15 +9,17 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+
+from conftest import HUB_CODE, hub_file
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-import pcaudio
-import remote_view
+from phone import pcaudio
+from pc import remote_view
 import server  # noqa: F401  (first: routes_remote imports it)
-import routes_remote
-import skills
+from routes import routes_remote
+from jarvis import skills
 
 PASSWORD = "Correct-Horse-42"
 WEB = Path(__file__).resolve().parents[2] / "web"
@@ -282,7 +284,7 @@ def test_no_capture_without_a_session(client, monkeypatch):
 
 # ------------------------------------------------------------------ Jarvis + pages
 async def test_jarvis_end_and_status(monkeypatch):
-    import tailnet
+    from net import tailnet
     monkeypatch.setattr(tailnet, "self_ip", lambda: "100.1.2.3")
     monkeypatch.setattr(server.ui, "event", AsyncMock())
     assert await server.ui.remote_desktop("end") == "Nobody is connected right now."
@@ -329,8 +331,9 @@ def test_rustdesk_is_gone():
     """The user (2026-12-04): "it should be only my Sanad"."""
     hub_dir = Path(__file__).resolve().parents[1]
     assert not (hub_dir / "remote.py").exists() and not (hub_dir.parent / "remote").exists()
-    for f in ("routes_remote.py", "remote_view.py", "server.py"):         # code (skills.py's search words may say it)
-        assert "rustdesk" not in re.sub(r"(?s)\"\"\".*?\"\"\"|#.*", "", (hub_dir / f).read_text(encoding="utf-8")).lower(), f
+    code = ["routes_remote.py", "remote_view.py", "server.py", "loops.py"] + [p.name for p in HUB_CODE if p.name.startswith("ui_")]
+    for f in code:         # code (skills.py's search words may say it)
+        assert "rustdesk" not in re.sub(r"(?s)\"\"\".*?\"\"\"|#.*", "", hub_file(f).read_text(encoding="utf-8")).lower(), f
     for f in ("remote.html", "remote.js", "admin.html", "admin/19-remote.js"):
         assert "rustdesk" not in (WEB / f).read_text(encoding="utf-8").lower(), f
 

@@ -75,7 +75,9 @@ async function ghCmd(cmd, button) {
   let status;
   try {
     const message = $("gh-message").value;
-    const j = await api("POST", "/api/admin/github/" + cmd, cmd === "upload" ? { save: true, message } : {});
+    // an upload runs the unit tests first (~1 min, up to 7): wait longer than the usual 3 min
+    const j = await api("POST", "/api/admin/github/" + cmd, cmd === "upload" ? { save: true, message } : {},
+                        { timeout: 540000 });
     status = j.status;
     if (!j.ok) throw new Error(j.text || "GitHub did not complete the request.");
     toast(j.text, "ok");

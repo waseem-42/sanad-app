@@ -5,11 +5,11 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-import brain
-import gemini_live
-import models
+from jarvis import brain
+from jarvis import gemini_live
+from jarvis import models
 import setup_guide
-import skills
+from jarvis import skills
 
 KEY = "AIza" + "Xy9_" * 9
 
@@ -29,7 +29,9 @@ def test_key_is_checked_saved_and_never_echoed(tmp_path, monkeypatch):
     # Home → Setup saves it through the same check
     monkeypatch.setattr(gemini_live, "KEY_FILE", tmp_path / "other.key")
     said = asyncio.run(setup_guide.act("gemini_key", {"key": KEY}, {}, lambda s: None))
-    assert KEY not in said and (tmp_path / "other.key").read_text(encoding="utf-8").strip() == KEY
+    import secret_file                                  # saved encrypted for this Windows user (review step 2.7)
+    assert KEY not in said and secret_file.read(tmp_path / "other.key") == KEY
+    assert KEY.encode() not in (tmp_path / "other.key").read_bytes()
 
 
 def test_no_key_means_off_even_when_talk_is_saved():
@@ -105,8 +107,9 @@ class Brain:
     def __init__(self):
         self.calls: list[tuple] = []
 
-    def system(self, cloud=False):
-        return "You are Jarvis, think with Gemma running locally."
+    def system(self, cloud=False, think=None):
+        s = "You are Jarvis, think with Gemma running locally."
+        return s.replace("think with Gemma running locally", "think with " + think) if think else s
 
     async def call_tool(self, name, args):
         self.calls.append((name, args))
@@ -296,7 +299,7 @@ async def test_gemini_voice_is_silent_while_typing_or_quiet(hub_settings, monkey
     server, s = hub_settings
     queued = []
 
-    async def queue(wav, where, gen, barge=True):
+    async def queue(wav, where, gen, barge=True, stream=False):
         queued.append(where)
         return 1.0
     monkeypatch.setattr(server.ui, "_queue_wav", queue)
@@ -457,5 +460,119 @@ async def test_a_one_shot_turn_stops_a_repeated_tool_call(monkeypatch):
 
 
 def test_gemini_replies_only_in_arabic_or_english():
-    talk = NS(brain=NS(system=lambda cloud=False: "x " + gemini_live.ENGLISH_ONLY + "y"))
+    talk = NS(brain=NS(system=lambda cloud=False, think=None: "x " + gemini_live.ENGLISH_ONLY + "y"),
+              model_used="", cfg=lambda: {})
     assert gemini_live.ONLY_AR_EN in gemini_live.LiveTalk.system(talk)
+
+
+def test_gemini_system_prompt_says_it_thinks_with_gemini():
+    from jarvis.brain import Brain
+    b = Brain.__new__(Brain)
+    b.engine, b.groq_model, b.apps, b.aliases = "groq", "llama-3.3-70b-versatile", [], {}
+    b.local_name = lambda: "Qwen3.5 4B"
+    b._hub_list = lambda *a, **k: []
+    talk = gemini_live.LiveTalk(None, b, lambda: {})
+    try:
+        s = talk.system()
+    except AttributeError:
+        pytest.skip("Brain.system needs more state here")
+    assert "Gemini" in s and "Groq" not in s and "Qwen" not in s and "running locally" not in s
+
+
+async def test_the_client_is_built_once_per_key(monkeypatch):
+    import sys
+    made = []
+    fake = NS(Client=lambda api_key, http_options: made.append(api_key) or NS(key=api_key))
+    monkeypatch.setitem(sys.modules, "google", NS(genai=fake))
+    monkeypatch.setitem(sys.modules, "google.genai", fake)
+    keys = ["a", "a", "b"]
+    monkeypatch.setattr(gemini_live, "key", lambda: keys.pop(0))
+    live = gemini_live.LiveTalk(None, None, lambda: {})
+    assert live._client() is live._client() and live._client().key == "b" and made == ["a", "b"]
+
+
+# ------------------------------------------------------------------ 2026-12-10: "the audio cuts out between sentences"
+def _fake_stream(server, rate=24000):
+    import threading as th
+    st = server._PcStream.__new__(server._PcStream)        # no real output device in tests
+    st.rate, st.device, st._buf, st._lock, st.last, st.closed = rate, None, bytearray(), th.Lock(), 0.0, False
+    return st
+
+
+def test_the_pc_voice_stream_plays_pieces_back_to_back(hub_settings):
+    """Two pieces written one after the other come out as one unbroken sound; silence only once nothing waits."""
+    import numpy as np
+    server, _ = hub_settings
+    st = _fake_stream(server)
+    st.write(np.full(300, 1000, np.int16).tobytes())
+    st.write(np.full(300, 2000, np.int16).tobytes())
+    assert st.pending() == pytest.approx(600 / 24000)
+    out = np.zeros((512, 1), np.int16)
+    st._cb(out, 512, None, None)
+    assert (out[:300, 0] == 1000).all() and (out[300:512, 0] == 2000).all()       # no gap between the pieces
+    out = np.full((512, 1), 7, np.int16)
+    st._cb(out, 512, None, None)
+    assert (out[:88, 0] == 2000).all() and (out[88:, 0] == 0).all()                # then silence, not old audio
+    st.write(b"\x01\x00" * 100)
+    st.stopped = True                                                             # pc_stop("speech"): emptied
+    assert st.pending() == 0 and st.stopped is False
+
+
+async def test_gemini_pieces_go_to_the_open_stream_and_kokoro_waits_for_them(hub_settings, monkeypatch):
+    server, s = hub_settings
+    order = []
+    monkeypatch.setattr(server, "stream_on_pc", lambda wav: order.append("stream"))
+    monkeypatch.setattr(server, "pc_stream_drain", lambda: order.append("drain"))
+    monkeypatch.setattr(server, "play_on_pc", lambda wav: order.append("clip"))
+    monkeypatch.setattr(server.ui, "_quiet", 0)
+    monkeypatch.setattr(server.ui, "_reply_where", "", raising=False)
+    monkeypatch.setattr(server.ui, "_speech", None)
+    s["talk_mode"], s["speaker"] = "voice", "pc"
+    gen = server.ui._speech_gen
+    await server.ui.play_pcm(b"\x00\x00" * 2400, 24000, gen)
+    await server.ui.play_pcm(b"\x00\x00" * 2400, 24000, gen)
+    await server.ui._queue_wav(gemini_live.wav(b"\x00\x00" * 2400), "pc", gen)
+    for _ in range(100):
+        if len(order) == 4:
+            break
+        await asyncio.sleep(0.01)
+    assert order == ["stream", "stream", "drain", "clip"]
+
+
+def test_small_pieces_after_the_first():
+    assert gemini_live.NEXT_S <= 0.5 < gemini_live.FIRST_S
+
+
+# ------------------------------------------------------------------ the google-genai API surface (review step 4.3)
+def test_google_genai_surface_gemini_live_uses():
+    """Builds the real SDK objects and checks the real method signatures, offline (no key, no network): a
+    google-genai upgrade that renames something Live depends on fails here, not in the middle of a call."""
+    import inspect
+
+    from google import genai
+    from google.genai import live, types
+    lt = gemini_live.LiveTalk(hub=None, brain=None, settings_of=lambda: {})
+    for kw in ({}, {"call": True, "resume": "handle-1"}, {"tools": False}):
+        cfg = lt._config("Kore", "be brief", **kw)
+        assert isinstance(cfg, types.LiveConnectConfig) and cfg.response_modalities == ["AUDIO"]
+    assert lt._config("Kore", None).system_instruction                    # the preview config
+    assert lt._config("Kore", "x", call=True, resume="h").session_resumption.handle == "h"
+    assert lt._config("Kore", "x").realtime_input_config.automatic_activity_detection.disabled is True
+    tool = gemini_live._schema([{"name": "t", "description": "d", "parameters": {"type": "object", "properties": {}}}])
+    assert tool[0].function_declarations[0].name == "t"
+    client = genai.Client(api_key="AIza" + "x" * 35, http_options={"api_version": "v1beta"})
+    assert callable(client.aio.live.connect)
+    wanted = {"send_client_content": {"turns", "turn_complete"},
+              "send_realtime_input": {"audio", "video", "activity_start", "activity_end"},
+              "send_tool_response": {"function_responses"}}
+    for name, params in wanted.items():
+        assert params <= set(inspect.signature(getattr(live.AsyncSession, name)).parameters), name
+    types.Content(role="user", parts=[types.Part(text="hi")])
+    types.Blob(data=b"\0\0", mime_type="audio/pcm;rate=16000")
+    types.ActivityStart(), types.ActivityEnd()
+    r = types.FunctionResponse(id="1", name="n", response={"result": "ok"}, parts=[types.FunctionResponsePart(
+        inline_data=types.FunctionResponseBlob(mime_type="image/jpeg", data=b"x"))])
+    assert r.parts[0].inline_data.mime_type == "image/jpeg"
+    msg = types.LiveServerMessage()                                        # fields the receive loop reads
+    for field in ("server_content", "tool_call", "go_away", "session_resumption_update"):
+        assert hasattr(msg, field), field

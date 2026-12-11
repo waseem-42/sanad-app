@@ -25,7 +25,7 @@ import org.json.JSONObject;
 
 /** AI notifications (2026-12-05, user: "if the AI working and they ask me for something I get notification on my
  *  phone from Sanad"). While it's on, a small foreground service asks the PC for new alerts with a long poll
- *  (GET /api/pocket/alerts?after=&boot=&wait=50, hub/aialerts.py): Claude Code or Codex wants a permission, asks a
+ *  (GET /api/pocket/alerts?after=&boot=&wait=50, hub/aitools/aialerts.py): Claude Code or Codex wants a permission, asks a
  *  question, or waits for the user's reply. Each one is a heads-up notification; it goes away by itself when the
  *  user answers on the PC (a "clear" alert for that session). Only the PC's home / Tailscale addresses are ever
  *  asked (Hub.candidates); no push service, nothing leaves the user's own network.

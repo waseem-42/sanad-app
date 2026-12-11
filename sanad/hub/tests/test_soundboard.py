@@ -3,7 +3,7 @@ import asyncio
 
 import numpy as np
 
-import soundboard
+from pc import soundboard
 
 
 def test_second_tap_stops_the_sound():

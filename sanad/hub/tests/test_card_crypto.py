@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-import phonestore as ps
+from drive import phonestore as ps
 
 
 @pytest.fixture(autouse=True)

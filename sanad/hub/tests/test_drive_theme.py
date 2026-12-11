@@ -2,7 +2,7 @@
 theme.css and the fonts are read from sanad/web; the upload link lives in tmp_path (box), never the user's drive."""
 from starlette.testclient import TestClient
 
-import drive
+from drive import drive
 from test_drive_media import box  # noqa: F401  (fixture: drive.* in a temp folder)
 
 

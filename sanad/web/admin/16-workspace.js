@@ -8,7 +8,7 @@ const workspaceBytes = (bytes) => bytes >= 2 ** 30 ? `${(bytes / 2 ** 30).toFixe
 function workspaceTab(name) {
   clearTimeout(systemTimer);
   if (name === "system") { loadSystem(); loadGithub(); systemToolsOpen(); }
-  if (name === "setup") loadSkillInventory();      /* AI agents (moved from the Skills page, 2026-12-08) */
+  if (name === "setup") { loadSkillInventory(); loadAiFound(); }   /* AI agents (moved from the Skills page, 2026-12-08) + Check for AI (24-aifind.js) */
   if (name === "brain") loadBrain();
 }
 renderDetailState("loading");

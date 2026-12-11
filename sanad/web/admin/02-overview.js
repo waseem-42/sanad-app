@@ -11,7 +11,7 @@ function renderHomeState(state) {
   const hint = $("hm-hint");
   if (hint) {
     hint.textContent = { loading: "Loading the hub's status…", offline: "The hub is offline. This page reconnects by itself.",
-      error: "Couldn’t read the hub's status. Trying again every 10 seconds." }[state] || "Jarvis's answer shows here. Press ↑ for the last one.";
+      error: "Couldn’t read the hub's status. Trying again every 10 seconds." }[state] || "Press ↑ in the box to bring back your last question.";
     hint.classList.toggle("err", state === "error" || state === "offline");
   }
   for (const card of $$(".card", home)) {
@@ -233,7 +233,7 @@ function renderSessions() {
   oSyncActions();
   const until = (ms) => { if (!ms) return ""; const m = Math.max(0, Math.round((ms - Date.now()) / 60000)); return m < 60 ? m + "m" : m < 2880 ? Math.floor(m / 60) + "h " + (m % 60) + "m" : Math.round(m / 1440) + "d"; };
   oSet($("o-quota"), (status.quota || []).map((p) => `<span class="pill ${p.error ? "" : "ok"}"><i></i><span><b>${esc(p.profile)}</b>${p.plan ? " " + esc(p.plan) : ""}
-    ${p.limits && p.limits.length ? p.limits.map((l) => `${esc(l.label)} ${Math.round(l.pct)}%${l.resets ? " (resets in " + until(l.resets) + ")" : ""}`).join(" · ") : esc(p.error || "")}</span></span>`).join(""));
+    ${p.limits && p.limits.length ? p.limits.map((l) => `${esc(l.label)} ${Math.round(l.pct)}%${l.resets ? " (resets in " + until(l.resets) + ")" : ""}`).join(" · ") : esc(p.error || p.note || "")}</span></span>`).join(""));
   const md = status.media, oa = status.onair || {};
   oSet($("o-extra"), (md ? `<span class="pill ${md.playing ? "ok" : ""}"><i></i><span>${md.playing ? "Playing" : "Paused"}: ${esc(md.title)}${md.artist ? " — " + esc(md.artist) : ""} · ${esc(md.app)}</span></span>` : "")
     + ((oa.mic || []).length || (oa.cam || []).length ? `<span class="pill bad"><i></i><span>On air: ${esc([...(oa.cam || []), ...(oa.mic || [])].join(", "))}</span></span>` : ""));
@@ -342,7 +342,9 @@ setInterval(() => { if ((tab === "phone" || tab === "overview") && !document.hid
 function battBar(el, b, acc) {
   el.querySelector("b").style.width = b.level + "%";
   el.querySelector("b").style.background = b.level < 20 ? "var(--bad)" : b.temp >= 42 ? "var(--warn)" : "var(--ok)";
-  el.querySelectorAll(".mark").forEach((m) => m.remove());
+  el.querySelectorAll(".mark, .win").forEach((m) => m.remove());
+  /* the band ACC keeps the battery in, drawn on the bar (2026-12-10) */
+  if (acc && acc.pause > acc.resume) el.insertAdjacentHTML("afterbegin", `<span class="win" style="left:${acc.resume}%;width:${acc.pause - acc.resume}%" title="ACC keeps it between ${acc.resume}% and ${acc.pause}%"></span>`);
   if (acc && acc.pause) for (const v of [acc.resume, acc.pause]) el.insertAdjacentHTML("beforeend", `<span class="mark" style="left:${v}%" title="ACC ${v === acc.pause ? "pause" : "resume"} ${v}%"></span>`);
 }
 function renderPhone() {
@@ -353,7 +355,7 @@ function renderPhone() {
     $("o-batt").textContent = "—";
     $("o-batt-sub").textContent = p.error || (p.linked ? "Battery status unavailable" : "Phone not connected");
     $("o-batt-bar").querySelector("b").style.width = "0";
-    $("o-batt-bar").querySelectorAll(".mark").forEach((m) => m.remove());
+    $("o-batt-bar").querySelectorAll(".mark, .win").forEach((m) => m.remove());
     return;
   }
   const b = p.battery, acc = p.acc || {};

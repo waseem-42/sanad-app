@@ -6,7 +6,7 @@ import time
 
 import uvicorn
 
-from config import HOST, PORT
+import datadir                      # no hub imports: config is imported only after the data folder migration
 
 HUB_MUTEX = "Local\\Sanad.Hub"     # held while a hub runs; the Sanad window reads it as "a hub is starting / running"
 _held = None                        # the handle, kept for the life of the process (Windows frees it when the process ends)
@@ -14,6 +14,7 @@ _held = None                        # the handle, kept for the life of the proce
 
 def wait_for_port(seconds: float = 20) -> None:
     """After /api/admin/restart the old hub may still hold the port for a moment."""
+    from config import HOST, PORT
     end = time.time() + seconds
     while time.time() < end:
         with socket.socket() as s:
@@ -57,7 +58,12 @@ if __name__ == "__main__":
     if _held is None:
         print("Another Sanad hub is already running.", file=sys.stderr)
         sys.exit(0)
+    # runtime state -> sanad/data/ (once; review step 3.4b): with the mutex held (no other hub uses the files) and
+    # before config is imported (its paths are fixed then). server.init() writes what moved to hub.log.
+    datadir.migrate()
     if waiting:
         wait_for_port()
-    from server import app      # after the wait: importing the server opens hub.log, audio and adb
-    uvicorn.run(app, host=HOST, port=PORT, log_level="warning")
+    from config import HOST, PORT
+    import server
+    server.init()               # after the wait: hub.log, settings.json, history (importing it does nothing)
+    uvicorn.run(server.app, host=HOST, port=PORT, log_level="warning")

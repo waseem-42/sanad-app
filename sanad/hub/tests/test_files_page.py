@@ -5,10 +5,10 @@ import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-import drive
+from drive import drive
 import server  # noqa: F401  (routes_net needs server imported first)
-import routes_net
-import share
+from routes import routes_net
+from drive import share
 
 
 @pytest.fixture

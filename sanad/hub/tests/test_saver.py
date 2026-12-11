@@ -12,7 +12,7 @@ def saver(tmp_path, monkeypatch):
     ui = SimpleNamespace(push_settings=AsyncMock())
     stub = SimpleNamespace(ui=ui)
     monkeypatch.setitem(sys.modules, "server", stub)
-    routes = importlib.import_module("routes_admin")
+    routes = importlib.import_module("routes.routes_admin")
     monkeypatch.setattr(routes, "S", stub)
     monkeypatch.setattr(routes, "GIF_DIR", tmp_path)
     monkeypatch.setattr(routes.routes_phone, "GIF_DIR", tmp_path)

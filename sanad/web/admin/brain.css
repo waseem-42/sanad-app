@@ -70,22 +70,110 @@
 .mb-info .mb-give { display: flex; gap: .375rem; align-items: center; }
 .mb-info .mb-give select { flex: 1; min-width: 0; }
 
-.mb-below { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: var(--t-space-lg, 20px); margin-top: var(--t-space-lg, 20px); }
+/* each card is as tall as its content (stretching left the short cards half empty next to the library) */
+.mb-below { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: var(--t-space-lg, 20px); margin-top: var(--t-space-lg, 20px); align-items: start; }
+/* 2026-12-10 (user: "it doesn't fit"): the grid gap spaces the cards; workspace.css's stacked-card margin
+   (.workspace-card + .workspace-card) pushed every card but the first ~14px lower, so their tops didn't line up */
+.mb-below > .workspace-card { margin-top: 0; }
+/* 2026-12-10 (user: "make the skills library horizontal, everything together in the same box"; later: skills by
+   category right below the brain, Your skills and the library kept in the same box): ONE full-width card, first under
+   the galaxy (as a narrow column it was taller than the screen), its skills side by side */
+#mb-lib-card { grid-column: 1 / -1; order: -1; }
 .mb-acts { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-.mb-sub { margin: 1rem 0 .5rem; font-size: var(--t-fs-sm, 13px); font-weight: 600; color: var(--muted); }
+/* a section inside a card: a hairline above, the heading in text colour so the card reads as parts, a count beside it */
+.mb-sub { margin: 1.125rem 0 .625rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: .875rem; font-weight: 600; color: var(--text); }
+.mb-sub .muted { font-weight: 400; }
 .mb-add { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: .5rem; }
 .mb-add textarea { grid-column: 1 / -1; resize: vertical; }
 .mb-add #mb-add { grid-column: 1 / -1; justify-self: start; }
 #mb-path { overflow-wrap: anywhere; }
 /* Skills library card (2026-12-10) */
-.mb-lib-ais { display: flex; flex-direction: column; gap: .375rem; }
-.mb-lib-ais .row { gap: .5rem; align-items: center; }
-.mb-lib-ais .mb-lib-where { font-size: var(--t-fs-xs, 12px); color: var(--muted); overflow-wrap: anywhere; }
-.mb-lib-new { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: .5rem; }
-.mb-lib-new textarea { grid-column: 1 / -1; resize: vertical; }
-.mb-lib-new #mb-lib-add { grid-column: 1 / -1; justify-self: start; }
-@media (max-width: 40rem) { .mb-lib-new { grid-template-columns: 1fr; } }
-.mb-opt { display: inline-flex; align-items: center; gap: .4rem; font-size: var(--t-fs-sm, 13px); color: var(--muted); }
+/* the library folder: one quiet line under the intro, cut with … (the full path is its title) */
+.mb-pathline { display: block; margin-top: .375rem; padding: .3rem .55rem; border-radius: .5rem; background: var(--card2); color: var(--muted);
+  font-size: .8125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mb-lib-card > .mb-acts { margin-top: .875rem; }
+/* AIs: a switch, the name, its folder on one line under it */
+/* as many columns as fit (each AI at least 18rem, so its folder usually shows whole), so 8 AIs stay a few rows */
+.mb-lib-ais { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: .5rem 1rem; }
+/* admin.css's stacked-row margin (.row + .row) pushed every AI but the first down in the grid: the gap spaces them */
+.mb-lib-ais .row { gap: .625rem; align-items: center; flex-wrap: nowrap; min-width: 0; margin-top: 0; }
+.mb-lib-ai { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.mb-lib-ai .mb-lib-where { font-size: .8125rem; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* skills: tiles side by side, as many per row as fit (each at least 16rem), wrapping to the next row, all inside ONE
+   box that scrolls itself past ~4 rows (nothing spills out of the card). A tile: name, a two-line description (full
+   text in its title), a quiet Remove at its bottom right that only turns red on hover / focus */
+.mb-lib-find { width: 100%; margin-bottom: .5rem; }
+.mb-lib-find[hidden] { display: none; }
+.mb-lib-list { list-style: none; margin: 0; padding: .625rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: .625rem; max-height: 26rem; overflow-y: auto; overscroll-behavior: contain;
+  border: 1px solid var(--line2); border-radius: .75rem; background: var(--card2); }
+.mb-lib-list li { display: flex; flex-direction: column; justify-content: space-between; gap: .5rem; min-width: 0;
+  padding: .625rem .75rem; border: 1px solid var(--line); border-radius: .625rem; background: var(--card); }
+.mb-lib-list li.muted { grid-column: 1 / -1; border: 0; background: none; }   /* Loading… / empty / No skill matches */
+.mb-lib-list li[hidden] { display: none; }
+.mb-lib-skill { display: flex; flex-direction: column; gap: .125rem; min-width: 0; }
+.mb-lib-skill b { overflow-wrap: anywhere; }
+/* plaintext: an Arabic description reads right to left (pankey-channel's was jumbled left to right) */
+.mb-lib-desc { font-size: .8125rem; color: var(--muted); line-height: 1.45; overflow: hidden; unicode-bidi: plaintext; text-align: start;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+/* Your skills (2026-12-10): Find + the All / In library / Not in library switch on one line (wrapping on a phone),
+   then the categories stacked inside ONE box that scrolls itself, each a heading + its tile grid */
+.mb-sk-tools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .875rem 0 .5rem; }
+.mb-sk-tools .mb-lib-find { flex: 1 1 14rem; width: auto; margin: 0; }
+.mb-sk-tools .seg { flex: none; flex-wrap: nowrap; }
+.mb-sk-tools .seg button { white-space: nowrap; }
+.mb-sk-tools .seg[hidden] { display: none; }
+.mb-sk-list { max-height: 34rem; overflow-y: auto; overscroll-behavior: contain; padding: .25rem .625rem .625rem;
+  border: 1px solid var(--line2); border-radius: .75rem; background: var(--card2); }
+.mb-sk-list > .muted { margin: .5rem 0; }
+.mb-sk-cat[hidden] { display: none; }
+.mb-sk-h { margin: .75rem .125rem .5rem; font-size: .875rem; font-weight: 600; color: var(--text); }
+.mb-sk-h .muted { font-weight: 400; }
+.mb-sk-list .mb-lib-list { max-height: none; overflow: visible; padding: 0; border: 0; background: none; }
+.mb-best { display: inline-block; margin-inline-start: .375rem; padding: 0 .4rem; border-radius: 999px; font-size: .6875rem;
+  font-weight: 600; line-height: 1.5; vertical-align: middle; color: var(--accent); border: 1px solid var(--accent); }
+/* the name is a button (opens its star: Read it, Copy the whole skill, Give a copy to): looks like the bold name,
+   underlines on hover / focus so it reads as clickable */
+.mb-sk-top { display: flex; align-items: center; gap: .375rem; min-width: 0; }
+.mb-sk-name { padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: start;
+  cursor: pointer; overflow-wrap: anywhere; min-width: 0; }
+.mb-sk-name:hover, .mb-sk-name:focus-visible { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.mb-sk-top .mb-best { margin-inline-start: 0; flex: none; }
+/* the star (2026-12-10, favorites): at the tile's top right; outline = not a favorite, filled accent = a favorite */
+.mb-fav { flex: none; margin-inline-start: auto; display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem;
+  padding: 0; border: 0; border-radius: .5rem; background: none; color: var(--dim); cursor: pointer; }
+.mb-fav .i { width: 1.05rem; height: 1.05rem; fill: none; stroke: currentColor; }
+.mb-fav:hover, .mb-fav:focus-visible { color: var(--accent); background: var(--card2); }
+.mb-fav.on { color: var(--accent); }
+.mb-fav.on .i { fill: currentColor; }
+/* who sorted the list + Sort with my local AI, at the end of the top buttons (wraps under them on a phone) */
+.mb-sk-sort { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-inline-start: auto; }
+.mb-sk-sort .muted { font-size: .8125rem; }
+.mb-sk-in { color: var(--ok); font-weight: 600; }
+/* the skill you just added / removed / wrote: a short accent ring so you see where it went */
+.mb-lib-list li.mb-sk-new { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); transition: box-shadow .3s, border-color .3s; }
+/* Skills library section: its folder (cut with …) + Open folder + Update the AIs now on one line */
+.mb-lib-head { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.mb-lib-head .mb-pathline { flex: 1 1 16rem; min-width: 0; margin: 0; }
+.mb-sk-foot { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-width: 0; }
+.mb-sk-where { font-size: .75rem; color: var(--dim); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mb-rm { flex: none; align-self: flex-end; color: var(--muted); }
+.mb-rm:hover, .mb-rm:focus-visible { color: var(--bad); border-color: var(--bad); }
+/* the New skill form opens under the buttons: labels above the fields, full width (the placeholder was cut off) */
+.mb-lib-new { display: flex; flex-direction: column; gap: .625rem; margin-top: .875rem; padding: 0 .875rem .875rem; border: 1px solid var(--line2); border-radius: .75rem; background: var(--card2); }
+.mb-lib-new[hidden] { display: none; }
+.mb-lib-new .mb-sub { border-top: 0; margin: 0; padding-top: .875rem; }
+.mb-lbl { display: flex; flex-direction: column; gap: .3rem; font-size: .8125rem; color: var(--muted); }
+.mb-lbl input, .mb-lbl textarea { width: 100%; }
+.mb-lbl textarea { resize: vertical; }
+.mb-opt { display: inline-flex; align-items: center; gap: .4rem; font-size: .8125rem; color: var(--muted); }
+/* Learning card: the label above its control, so the three choices stay on one line and the copies label doesn't wrap */
+#mb-learn-card .field { grid-template-columns: 1fr; gap: .4rem; }
+#mb-learn-card .seg { display: flex; flex-wrap: nowrap; justify-self: stretch; }
+#mb-learn-card .seg button { flex: 1 1 auto; white-space: nowrap; }
+.mb-diary { justify-content: space-between; flex-wrap: nowrap; padding-top: .75rem; margin-top: .25rem; border-top: 1px solid var(--line); }
+.mb-diary .mb-opt { flex: 1; min-width: 0; }
+.mb-diary button { flex: none; }
 #mb-learned:empty { display: none; }
 #mb-learned { margin-bottom: .75rem; }
 #mb-backups { flex: 1; min-width: 0; }
@@ -99,4 +187,6 @@
   .mb-hint { display: none; }
   .mb-info { left: .75rem; right: .75rem; bottom: .75rem; width: auto; max-width: none; max-height: calc(100% - 11rem); }
   .mb-add { grid-template-columns: 1fr; }
+  #mb-learn-card .seg { flex-wrap: wrap; }
+  .mb-diary { flex-wrap: wrap; }
 }

@@ -1,6 +1,6 @@
 """The harmless Windows "client dropped its socket" traceback is skipped on every loop (hub + Drive servers);
 anything else still reaches asyncio's normal handler. hub.log had 450+ of these from the Drive threads."""
-import drive
+from drive import drive
 
 
 class Loop:

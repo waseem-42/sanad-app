@@ -4,11 +4,11 @@ to a real model: conftest points providers and the usage file at temp folders.""
 import httpx
 import pytest
 
-import brain
-import claude_live
-import groq
-import models
-import providers
+from jarvis import brain
+from jarvis import claude_live
+from jarvis import groq
+from jarvis import models
+from jarvis import providers
 
 
 def test_chain_default_is_the_old_behaviour():

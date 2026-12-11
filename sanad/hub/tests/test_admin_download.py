@@ -3,8 +3,8 @@ never counted as a public download, nothing outside the Drive folder."""
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-import drive
-import routes_share
+from drive import drive
+from routes import routes_share
 
 
 def make_client():

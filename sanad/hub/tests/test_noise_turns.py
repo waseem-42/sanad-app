@@ -4,8 +4,8 @@ spoken "Sorry, I didn't catch that." Nothing here talks to a model: the chain an
 import numpy as np
 import pytest
 
-import brain
-import gemini_live
+from jarvis import brain
+from jarvis import gemini_live
 
 LOG_NOISE = [
     ("Hats, Saat, la, la, la, la, la, la, la, la, la, la.", "word loop"),
@@ -116,7 +116,7 @@ def test_gemini_gets_the_arabic_rule_instead_of_english_only(jarvis):
 
 # ------------------------------------------------------------------ voice.py: the language check
 def test_arabic_check_only_while_gemini_is_on():
-    import voice as voice_mod
+    from jarvis import voice as voice_mod
     v = voice_mod.Voice.__new__(voice_mod.Voice)
     checks = []
 

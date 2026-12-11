@@ -1,6 +1,6 @@
 import json
 
-import workspace
+from aitools import workspace
 
 
 def test_mcp_inventory_excludes_command_secrets(tmp_path, monkeypatch):

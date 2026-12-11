@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock
 import pytest
 
 import server
-import routes_admin
-import routes_share
+from routes import routes_admin
+from routes import routes_share
 
 
 @pytest.mark.parametrize(("serial", "linked", "expected", "tailscale_ip"), [

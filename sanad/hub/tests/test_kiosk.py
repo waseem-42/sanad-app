@@ -1,7 +1,7 @@
 """kiosk.keep_awake: puts the panel's "never" screen timeout back after Samsung lowers it (2026-11-24)."""
 import pytest
 
-import kiosk
+from phone import kiosk
 
 
 @pytest.fixture
@@ -50,7 +50,7 @@ def test_an_android_emulator_is_never_the_desk_phone(monkeypatch):
     """Testing Sanad Pocket on an emulator must not move the panel onto it (2026-12-04): emulator-5554 has no ":" in its
     name, so it looked like a USB phone when adb listed it first."""
     import subprocess
-    import adb_link
+    from phone import adb_link
     listing = "List of devices attached\nemulator-5554\tdevice\na1b2c3d4e5f60718\tdevice\n"
     monkeypatch.setattr(adb_link, "adb", lambda *a, **k: subprocess.CompletedProcess(a, 0, listing, ""))
     assert adb_link._devices() == [("a1b2c3d4e5f60718", "device")]

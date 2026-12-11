@@ -3,7 +3,7 @@ import io
 import os
 import zipfile
 
-import zipstream
+from drive import zipstream
 
 
 def entries(files):

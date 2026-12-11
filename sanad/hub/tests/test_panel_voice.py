@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock
 import pytest
 
 import server
-import routes_admin
-from brain import Brain
+from routes import routes_admin
+from jarvis.brain import Brain
 from starlette.websockets import WebSocketDisconnect
 
 

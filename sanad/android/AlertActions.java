@@ -15,7 +15,7 @@ import org.json.JSONObject;
 
 /** Answering Claude from the phone (2026-12-05, user: "if Claude needs an answer, I can answer it from my phone and
  *  he can keep working"). A notification button (Allow / Deny / Always, or one of a question's answers) lands here;
- *  the choice goes to the PC (POST /api/approval/<aid>/<decision> or /answer, hub/routes_phone.py), which hands it to
+ *  the choice goes to the PC (POST /api/approval/<aid>/<decision> or /answer, hub/routes/routes_phone.py), which hands it to
  *  Claude Code's waiting PermissionRequest hook. The PC's own prompt is up at the same time: first answer wins. */
 public final class AlertActions extends BroadcastReceiver {
     static final String ACTION = "app.sanad.pocket.AI_ANSWER";

@@ -1,7 +1,7 @@
 import pytest
 
-import lan
-import ports
+from net import lan
+from net import ports
 
 
 @pytest.fixture(autouse=True)

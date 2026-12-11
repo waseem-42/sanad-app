@@ -7,10 +7,10 @@ from pathlib import Path
 import httpx
 import pytest
 
-import agent_registry
-import lan
-import providers
-import router as router_mod
+from aitools import agent_registry
+from net import lan
+from jarvis import providers
+from net import router as router_mod
 
 WEB = Path(__file__).resolve().parents[2] / "web"
 
